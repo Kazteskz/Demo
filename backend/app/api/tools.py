@@ -1,0 +1,14 @@
+"""HTTP-адреса инструментов: список для фронтенда, который строит по нему страницы."""
+
+from fastapi import APIRouter
+
+from app.services import tools as tools_service
+from app.tools.base import ToolInfo
+
+router = APIRouter(prefix="/api/tools", tags=["Инструменты"])
+
+
+@router.get("", response_model=list[ToolInfo])
+def list_tools() -> list[ToolInfo]:
+    """Все зарегистрированные инструменты с описанием входных файлов."""
+    return tools_service.list_tools()

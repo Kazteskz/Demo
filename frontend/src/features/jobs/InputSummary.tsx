@@ -1,0 +1,47 @@
+/** Загруженные файлы задания и выбор листа для тех входов, где он предусмотрен. */
+import { FileExcelOutlined } from '@ant-design/icons';
+import { Select, Typography } from 'antd';
+import type { Job, ToolInfo } from '@/shared/api/types';
+
+interface Props {
+  tool: ToolInfo;
+  job: Job;
+  disabled: boolean;
+  onSelectSheet: (key: string, sheet: string) => void;
+}
+
+/** Строка на каждый вход: имя файла и, если у входа sheet_select, список листов книги. */
+export function InputSummary({ tool, job, disabled, onSelectSheet }: Props) {
+  return (
+    <div className="flex flex-col gap-3 rounded-lg bg-gray-50 p-4">
+      {tool.inputs.map((input) => {
+        const item = job.inputs[input.key];
+        if (!item) return null;
+        return (
+          <div key={input.key} className="flex flex-wrap items-center gap-x-6 gap-y-2">
+            <span className="flex min-w-0 items-center gap-2">
+              <FileExcelOutlined className="text-lg !text-green-600" />
+              <Typography.Text strong ellipsis className="max-w-md">
+                {item.filename}
+              </Typography.Text>
+            </span>
+            {input.sheet_select && item.sheets.length > 0 && (
+              <label className="flex items-center gap-2">
+                <Typography.Text type="secondary">Лист:</Typography.Text>
+                <Select
+                  className="min-w-72"
+                  value={item.sheet ?? undefined}
+                  placeholder="Выберите лист"
+                  status={item.sheet ? undefined : 'error'}
+                  disabled={disabled}
+                  options={item.sheets.map((name) => ({ value: name, label: name }))}
+                  onChange={(name: string) => onSelectSheet(input.key, name)}
+                />
+              </label>
+            )}
+          </div>
+        );
+      })}
+    </div>
+  );
+}

@@ -1,0 +1,69 @@
+"""HTTP-адреса заданий: загрузка и проверка файлов, запуск, скачивание результата."""
+
+from fastapi import APIRouter, Request
+from fastapi.responses import FileResponse
+from pydantic import BaseModel
+from starlette.datastructures import UploadFile as StarletteUploadFile
+
+from app.services import jobs as jobs_service
+from app.services.jobs import Job
+
+router = APIRouter(prefix="/api", tags=["Задания"])
+
+
+# Тело запроса — multipart, поле формы на каждый вход инструмента (имя поля = ToolInput.key).
+# Набор полей зависит от инструмента, поэтому схема описана вручную.
+_UPLOAD_SCHEMA = {
+    "requestBody": {
+        "required": True,
+        "content": {
+            "multipart/form-data": {
+                "schema": {
+                    "type": "object",
+                    "additionalProperties": {"type": "string", "format": "binary"},
+                }
+            }
+        },
+    }
+}
+
+
+@router.post("/tools/{tool_id}/jobs", response_model=Job, openapi_extra=_UPLOAD_SCHEMA)
+async def create_job(tool_id: str, request: Request) -> Job:
+    """Создаёт задание из загруженных файлов и сразу проверяет их; ошибки — в job.issues."""
+    form = await request.form()
+    uploads: dict[str, tuple[str, bytes]] = {}
+    for key, value in form.multi_items():
+        if isinstance(value, StarletteUploadFile):
+            uploads[key] = (value.filename or key, await value.read())
+    return jobs_service.create_job(tool_id, uploads)
+
+
+@router.get("/jobs/{job_id}", response_model=Job)
+def get_job(job_id: str) -> Job:
+    """Текущее состояние задания."""
+    return jobs_service.get_job(job_id)
+
+
+class SheetChoice(BaseModel):
+    """Выбор листов: ключ входа (ToolInput.key) → имя листа."""
+
+    sheets: dict[str, str]
+
+
+@router.post("/jobs/{job_id}/sheets", response_model=Job)
+def select_sheets(job_id: str, choice: SheetChoice) -> Job:
+    """Меняет лист и проверяет файл заново."""
+    return jobs_service.select_sheets(job_id, choice.sheets)
+
+
+@router.post("/jobs/{job_id}/run", response_model=Job)
+def run_job(job_id: str) -> Job:
+    """Запускает обработку проверенного задания."""
+    return jobs_service.run_job(job_id)
+
+
+@router.get("/jobs/{job_id}/files/{filename}", response_class=FileResponse)
+def download(job_id: str, filename: str) -> FileResponse:
+    """Скачивание готового файла с исходным (русским) именем."""
+    return FileResponse(jobs_service.output_path(job_id, filename), filename=filename)

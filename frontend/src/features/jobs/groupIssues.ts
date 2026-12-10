@@ -1,0 +1,52 @@
+/** Объединение одинаковых проблем: одна запись на сообщение вместо строки таблицы на каждую ячейку. */
+import type { Issue } from '@/shared/api/types';
+
+/** Проблема со всеми строками и столбцами, где она встретилась. */
+export interface IssueGroup {
+  key: string;
+  severity: Issue['severity'];
+  message: string;
+  sheet: string | null;
+  /** Номера строк Excel по возрастанию, без повторов; пусто — проблема относится к файлу целиком. */
+  rows: number[];
+  columns: string[];
+}
+
+/** Группирует по типу, листу и тексту сообщения; порядок групп — по первому появлению. */
+export function groupIssues(issues: Issue[]): IssueGroup[] {
+  const groups = new Map<string, IssueGroup>();
+  for (const issue of issues) {
+    const sheet = issue.sheet ?? null;
+    const key = JSON.stringify([issue.severity, sheet, issue.message]);
+    let group = groups.get(key);
+    if (!group) {
+      group = {
+        key,
+        severity: issue.severity,
+        message: issue.message,
+        sheet,
+        rows: [],
+        columns: [],
+      };
+      groups.set(key, group);
+    }
+    if (issue.row != null && !group.rows.includes(issue.row)) group.rows.push(issue.row);
+    if (issue.column && !group.columns.includes(issue.column)) group.columns.push(issue.column);
+  }
+  const result = [...groups.values()];
+  for (const group of result) group.rows.sort((a, b) => a - b);
+  return result;
+}
+
+/** Сжимает номера строк в диапазоны: [5, 6, 7, 10] → «5–7, 10». */
+export function formatRows(rows: number[]): string {
+  const parts: string[] = [];
+  let i = 0;
+  while (i < rows.length) {
+    let j = i;
+    while (j + 1 < rows.length && rows[j + 1] === rows[j]! + 1) j++;
+    parts.push(j > i ? `${rows[i]}–${rows[j]}` : String(rows[i]));
+    i = j + 1;
+  }
+  return parts.join(', ');
+}

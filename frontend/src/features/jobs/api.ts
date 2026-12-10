@@ -1,0 +1,37 @@
+/** Запросы заданий: загрузка файлов с проверкой, запуск, ссылка на скачивание результата. */
+import { api, unwrap } from '@/shared/api/client';
+import type { Job } from '@/shared/api/types';
+
+/** Создаёт задание: каждый файл — поле формы с именем ключа входа (ToolInput.key). */
+export async function createJob(toolId: string, files: Record<string, File>): Promise<Job> {
+  const form = new FormData();
+  for (const [key, file] of Object.entries(files)) form.append(key, file, file.name);
+  return unwrap(
+    await api.POST('/api/tools/{tool_id}/jobs', {
+      params: { path: { tool_id: toolId } },
+      // Схема тела описана как произвольные поля-файлы; отправляем FormData как есть
+      body: form as unknown as Record<string, string>,
+      bodySerializer: (body) => body as unknown as FormData,
+    }),
+  );
+}
+
+/** Запускает обработку проверенного задания. */
+export async function runJob(jobId: string): Promise<Job> {
+  return unwrap(await api.POST('/api/jobs/{job_id}/run', { params: { path: { job_id: jobId } } }));
+}
+
+/** Адрес для скачивания готового файла задания. */
+export function downloadUrl(jobId: string, filename: string): string {
+  return `/api/jobs/${jobId}/files/${encodeURIComponent(filename)}`;
+}
+
+/** Меняет выбранные листы (ключ входа → лист); сервер сразу проверяет файл заново. */
+export async function selectSheets(jobId: string, sheets: Record<string, string>): Promise<Job> {
+  return unwrap(
+    await api.POST('/api/jobs/{job_id}/sheets', {
+      params: { path: { job_id: jobId } },
+      body: { sheets },
+    }),
+  );
+}

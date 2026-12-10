@@ -1,0 +1,11 @@
+/** Короткие имена для типов API из сгенерированной schema.d.ts. Руками типы API не пишутся. */
+import type { components } from './schema';
+
+type Schemas = components['schemas'];
+
+export type ToolInfo = Schemas['ToolInfo'];
+export type ToolInput = Schemas['ToolInput'];
+export type AppMeta = Schemas['AppMeta'];
+export type Job = Schemas['Job'];
+export type JobStatus = Schemas['JobStatus'];
+export type Issue = Schemas['Issue'];

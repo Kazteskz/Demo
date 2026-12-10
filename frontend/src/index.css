@@ -1,0 +1,6 @@
+/*
+ * Глобальные стили. Порядок слоёв важен: базовые стили Tailwind (base) не ломают antd,
+ * а утилиты Tailwind (utilities) могут переопределять стили компонентов antd.
+ */
+@layer theme, base, antd, components, utilities;
+@import 'tailwindcss';

@@ -1,0 +1,83 @@
+[project]
+name = "app"
+version = "0.1.0"
+description = "Инструменты обработки Excel для инженеров-энергетиков"
+requires-python = ">=3.12"
+dependencies = [
+    "fastapi[standard]>=0.115",
+    "pydantic>=2.8",
+    "pydantic-settings>=2.4",
+    "sqlalchemy>=2.0",
+    "alembic>=1.13",
+    "python-calamine>=0.2",
+    "openpyxl>=3.1",
+    "xlsxwriter>=3.2",
+    "pandas>=2.2",
+]
+
+[dependency-groups]
+dev = [
+    "pytest>=8",
+    "ruff>=0.6",
+    "pyright>=1.1.380",
+    "import-linter>=2.1",
+    "pandas-stubs",
+]
+
+[tool.uv]
+package = false
+
+[tool.ruff]
+line-length = 110
+target-version = "py312"
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP", "SIM", "RUF"]
+# В строках интерфейса намеренно встречается кириллица, похожая на латиницу
+ignore = ["RUF001", "RUF002", "RUF003"]
+
+[tool.pyright]
+typeCheckingMode = "basic"
+pythonVersion = "3.12"
+include = ["app", "tests"]
+venvPath = "."
+venv = ".venv"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+
+[tool.importlinter]
+root_package = "app"
+include_external_packages = true
+
+[[tool.importlinter.contracts]]
+name = "Слои: api → services → tools → domain"
+type = "layers"
+layers = ["app.api", "app.services", "app.tools", "app.domain"]
+
+[[tool.importlinter.contracts]]
+name = "domain — чистая логика без файлов, БД и HTTP"
+type = "forbidden"
+source_modules = ["app.domain"]
+forbidden_modules = [
+    "app.infra",
+    "openpyxl",
+    "python_calamine",
+    "xlsxwriter",
+    "sqlalchemy",
+    "fastapi",
+]
+
+[[tool.importlinter.contracts]]
+name = "Excel-библиотеки только в infra.excel"
+type = "forbidden"
+source_modules = ["app.api", "app.services", "app.tools", "app.core"]
+forbidden_modules = ["openpyxl", "python_calamine", "xlsxwriter"]
+# Через app.infra.excel — можно, напрямую — нельзя
+allow_indirect_imports = true
+
+[[tool.importlinter.contracts]]
+name = "infra не зависит от верхних слоёв"
+type = "forbidden"
+source_modules = ["app.infra"]
+forbidden_modules = ["app.api", "app.services", "app.tools", "app.domain"]

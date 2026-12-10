@@ -1,0 +1,28 @@
+/** Корень приложения: провайдеры antd (тема, русская локаль), TanStack Query (запросы к API) и роутер. */
+import { StyleProvider } from '@ant-design/cssinjs';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { App as AntApp, ConfigProvider } from 'antd';
+import ruRU from 'antd/locale/ru_RU';
+import { RouterProvider } from 'react-router';
+import { router } from './router';
+import { theme } from './theme';
+
+/** Кэш запросов: одна повторная попытка, без перезапроса при возврате на вкладку. */
+const queryClient = new QueryClient({
+  defaultOptions: { queries: { retry: 1, refetchOnWindowFocus: false } },
+});
+
+/** Подключает провайдеры и роутер. StyleProvider кладёт стили antd в CSS-слой antd (см. index.css). */
+export function App() {
+  return (
+    <StyleProvider layer>
+      <ConfigProvider locale={ruRU} theme={theme}>
+        <AntApp>
+          <QueryClientProvider client={queryClient}>
+            <RouterProvider router={router} />
+          </QueryClientProvider>
+        </AntApp>
+      </ConfigProvider>
+    </StyleProvider>
+  );
+}
