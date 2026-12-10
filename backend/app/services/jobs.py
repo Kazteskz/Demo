@@ -1,6 +1,8 @@
 """Сценарий задания: загрузка файлов → проверка (validate) → [смена листа] → запуск (run) → скачивание."""
 
 import logging
+from collections.abc import Iterator
+from contextlib import contextmanager
 from datetime import UTC, datetime
 from enum import StrEnum
 from pathlib import Path
@@ -17,7 +19,8 @@ from app.tools.registry import get_tool
 
 log = logging.getLogger(__name__)
 
-MAX_UPLOAD_BYTES = 50 * 1024 * 1024
+MAX_UPLOAD_MB = 50
+MAX_UPLOAD_BYTES = MAX_UPLOAD_MB * 1024 * 1024
 
 
 class JobStatus(StrEnum):
@@ -80,17 +83,27 @@ def _describe_input(path: Path, input_def: ToolInput) -> JobInput:
     return JobInput(filename=path.name, sheets=sheets, sheet=default)
 
 
-def _validate(storage: JobStorage, tool: Tool, job: Job) -> Job:
-    """Проверяет файлы задания и выставляет статус invalid/ready; сбой проверки — AppError."""
+@contextmanager
+def _failure_guard(storage: JobStorage, job: Job, stage: str) -> Iterator[None]:
+    """Непредвиденный сбой инструмента: в лог с трассировкой, задание — failed, пользователю — номер задания.
+
+    stage — что делали («проверке файла», «обработке»), для сообщения.
+    """
     try:
-        job.issues = tool.validate(_tool_files(storage, job))
+        yield
     except Exception:
-        log.exception("Сбой проверки, задание %s, инструмент %s", job.id, job.tool_id)
+        log.exception("Сбой при %s, задание %s, инструмент %s", stage, job.id, job.tool_id)
         job.status = JobStatus.FAILED
         _save(storage, job)
         raise AppError(
-            f"Внутренняя ошибка при проверке файла. Передайте разработчику номер задания {job.id}."
+            f"Внутренняя ошибка при {stage}. Передайте разработчику номер задания {job.id}."
         ) from None
+
+
+def _validate(storage: JobStorage, tool: Tool, job: Job) -> Job:
+    """Проверяет файлы задания и выставляет статус invalid/ready; сбой проверки — AppError."""
+    with _failure_guard(storage, job, "проверке файла"):
+        job.issues = tool.validate(_tool_files(storage, job))
     job.status = JobStatus.INVALID if has_errors(job.issues) else JobStatus.READY
     return _save(storage, job)
 
@@ -106,7 +119,7 @@ def create_job(tool_id: str, uploads: dict[str, tuple[str, bytes]]) -> Job:
         raise AppError("Не загружены файлы: " + ", ".join(f"«{m}»" for m in missing))
     for filename, content in uploads.values():
         if len(content) > MAX_UPLOAD_BYTES:
-            raise AppError(f"Файл «{filename}» больше {MAX_UPLOAD_BYTES // 1024 // 1024} МБ.")
+            raise AppError(f"Файл «{filename}» больше {MAX_UPLOAD_MB} МБ.")
 
     storage = _storage()
     job_id = storage.create()
@@ -165,15 +178,8 @@ def run_job(job_id: str) -> Job:
 
     storage = _storage()
     tool = get_tool(job.tool_id)
-    try:
+    with _failure_guard(storage, job, "обработке"):
         outputs = tool.run(_tool_files(storage, job), storage.output_dir(job.id))
-    except Exception:
-        log.exception("Сбой обработки, задание %s, инструмент %s", job.id, job.tool_id)
-        job.status = JobStatus.FAILED
-        _save(storage, job)
-        raise AppError(
-            f"Внутренняя ошибка при обработке. Передайте разработчику номер задания {job.id}."
-        ) from None
     job.outputs = [path.name for path in outputs]
     job.status = JobStatus.DONE
     return _save(storage, job)

@@ -1,10 +1,12 @@
 """HTTP-адреса заданий: загрузка и проверка файлов, запуск, скачивание результата."""
 
 from fastapi import APIRouter, Request
+from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import FileResponse
 from pydantic import BaseModel
 from starlette.datastructures import UploadFile as StarletteUploadFile
 
+from app.core.errors import AppError
 from app.services import jobs as jobs_service
 from app.services.jobs import Job
 
@@ -30,13 +32,19 @@ _UPLOAD_SCHEMA = {
 
 @router.post("/tools/{tool_id}/jobs", response_model=Job, openapi_extra=_UPLOAD_SCHEMA)
 async def create_job(tool_id: str, request: Request) -> Job:
-    """Создаёт задание из загруженных файлов и сразу проверяет их; ошибки — в job.issues."""
+    """Создаёт задание из загруженных файлов и сразу проверяет их; ошибки — в job.issues.
+
+    Обработчик async только ради чтения формы; файл больше лимита отклоняется до чтения в память.
+    """
     form = await request.form()
     uploads: dict[str, tuple[str, bytes]] = {}
     for key, value in form.multi_items():
         if isinstance(value, StarletteUploadFile):
+            if value.size is not None and value.size > jobs_service.MAX_UPLOAD_BYTES:
+                raise AppError(f"Файл «{value.filename}» больше {jobs_service.MAX_UPLOAD_MB} МБ.")
             uploads[key] = (value.filename or key, await value.read())
-    return jobs_service.create_job(tool_id, uploads)
+    # Проверка Excel — долгая синхронная работа: в пуле потоков, чтобы не блокировать сервер для других
+    return await run_in_threadpool(jobs_service.create_job, tool_id, uploads)
 
 
 @router.get("/jobs/{job_id}", response_model=Job)

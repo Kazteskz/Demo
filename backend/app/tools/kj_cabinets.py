@@ -1,31 +1,25 @@
 """Инструмент «КЖ + шкафы»: связка логики domain/tools/kj_cabinets с чтением КЖ и Словаря и записью."""
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from pathlib import Path
 
-from app.core.issues import Issue
+from app.core.issues import tag_file
 from app.domain.kj.filename import KjFileName
 from app.domain.tools.kj_cabinets import logic
 from app.infra.excel import edit_workbook, write_table
-from app.tools.base import ToolFile, ToolInfo, ToolInput
-from app.tools.kj_input import next_kj_name, open_kj_book, open_xlsx
+from app.tools.base import Prepared, PreparedTool, ToolFile, ToolInfo, ToolInput
+from app.tools.kj_input import next_kj_name, open_kj_book, open_xlsx, substation_file
 
 
-def _tag(issues: list[Issue], label: str) -> list[Issue]:
-    """Помечает проблемы именем входного файла."""
-    return [issue.model_copy(update={"file": label}) for issue in issues]
+@dataclass(frozen=True)
+class _Data:
+    """Готовые значения ячеек и ненайденные шкафы, имя КЖ (для имён результатов)."""
+
+    result: logic.Result
+    name: KjFileName | None
 
 
-@dataclass
-class _Prepared:
-    """Итог чтения и проверки: проблемы, имя КЖ и готовый результат (None, если файлы не прочитаны)."""
-
-    issues: list[Issue] = field(default_factory=list)
-    name: KjFileName | None = None
-    result: logic.Result | None = None
-
-
-class KjCabinetsTool:
+class KjCabinetsTool(PreparedTool[_Data]):
     """КЖ + Словарь → КЖ «Ред N+1» с названиями шкафов и «<ПС>. Шкафы. Ошибки.xlsx» (ненайденные шкафы)."""
 
     info = ToolInfo(
@@ -48,39 +42,28 @@ class KjCabinetsTool:
         ],
     )
 
-    def _prepare(self, files: dict[str, ToolFile]) -> _Prepared:
-        """Читает и проверяет оба файла; если оба прочитаны и в Словаре есть лист — сразу строит результат."""
+    def prepare(self, files: dict[str, ToolFile]) -> Prepared[_Data]:
+        """КЖ (листы, шапки, номера шкафов) и Словарь; шкафы, которых нет в Словаре, — предупреждения."""
         kj, kj_issues = open_kj_book(files["kj"].path)
         dictionary, dict_issues = open_xlsx(files["dict"].path)
-        prepared = _Prepared(issues=_tag(kj_issues, logic.KJ_LABEL) + _tag(dict_issues, logic.DICT_LABEL))
+        issues = tag_file(kj_issues, logic.KJ_LABEL) + tag_file(dict_issues, logic.DICT_LABEL)
         if kj is None or dictionary is None:
-            return prepared
+            return Prepared(issues)
 
-        prepared.name = kj.name
-        prepared.issues += logic.check_sheets(kj.sheets, dictionary)
+        issues += logic.check_sheets(kj.sheets, dictionary)
         layouts, kj_check = logic.plan(kj.sheets)
-        prepared.issues += kj_check
+        issues += kj_check
         if logic.DICT_SHEET not in dictionary:
-            return prepared
+            return Prepared(issues)
         cabinets, dict_check = logic.read_dictionary(dictionary[logic.DICT_SHEET])
-        prepared.issues += dict_check + logic.missing_cabinets(kj.sheets, layouts, cabinets)
-        prepared.result = logic.fill_names(kj.sheets, layouts, cabinets)
-        return prepared
+        issues += dict_check + logic.missing_cabinets(kj.sheets, layouts, cabinets)
+        return Prepared(issues, _Data(logic.fill_names(kj.sheets, layouts, cabinets), kj.name))
 
-    def validate(self, files: dict[str, ToolFile]) -> list[Issue]:
-        """Проверяет КЖ (листы, шапки, номера шкафов) и Словарь; шкафов нет в Словаре — предупреждения."""
-        return self._prepare(files).issues
-
-    def run(self, files: dict[str, ToolFile], out_dir: Path) -> list[Path]:
-        """Сохраняет КЖ следующей редакции и файл ошибок; вызывается только после validate без ошибок."""
-        prepared = self._prepare(files)
-        result, name = prepared.result, prepared.name
-        if result is None:
-            raise ValueError("run вызван для непрошедших проверку файлов")
-        kj_path = out_dir / next_kj_name(files["kj"].path, name, "шкафы")
-        prefix = f"{name.substation}. " if name else ""
-        errors_path = out_dir / f"{prefix}{logic.ERRORS_TITLE}.xlsx"
-
+    def produce(self, data: _Data, files: dict[str, ToolFile], out_dir: Path) -> list[Path]:
+        """КЖ следующей редакции с названиями шкафов и файл ненайденных шкафов."""
+        result = data.result
+        kj_path = out_dir / next_kj_name(files["kj"].path, data.name, "шкафы")
+        errors_path = out_dir / substation_file(data.name, logic.ERRORS_TITLE)
         edit_workbook(files["kj"].path, kj_path, values=result.values, highlights=result.highlights)
         write_table(
             errors_path,

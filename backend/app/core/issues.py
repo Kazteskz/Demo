@@ -33,3 +33,8 @@ class Issue(BaseModel):
 def has_errors(issues: list[Issue]) -> bool:
     """Есть ли среди проблем блокирующие запуск инструмента."""
     return any(i.severity is Severity.ERROR for i in issues)
+
+
+def tag_file(issues: list[Issue], label: str) -> list[Issue]:
+    """Копии проблем с указанием входного файла (для инструментов с несколькими входами)."""
+    return [issue.model_copy(update={"file": label}) for issue in issues]

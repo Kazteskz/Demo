@@ -1,13 +1,24 @@
 """Инструмент «Проверка КЖ»: связка логики domain/tools/kj_compare с чтением двух КЖ и записью результатов."""
 
+from dataclasses import dataclass, replace
 from pathlib import Path
 
-from app.core.issues import Issue, Severity
+from app.core.issues import Issue, Severity, tag_file
 from app.domain.kj.filename import KjFileName
 from app.domain.tools.kj_compare import logic
 from app.infra.excel import highlight_cells, merged_ranges, write_table
-from app.tools.base import ToolFile, ToolInfo, ToolInput
-from app.tools.kj_input import KjInput, next_kj_name, open_kj
+from app.tools.base import Prepared, PreparedTool, ToolFile, ToolInfo, ToolInput
+from app.tools.kj_input import next_kj_name, open_kj, substation_file
+
+
+@dataclass(frozen=True)
+class _Data:
+    """Проверенные листы обоих КЖ, план сравнения и имя нового КЖ (для имён результатов)."""
+
+    old: logic.KjSheet
+    new: logic.KjSheet
+    plan: logic.SheetPlan
+    name: KjFileName | None
 
 
 def _revision_issues(old: KjFileName | None, new: KjFileName | None) -> list[Issue]:
@@ -37,16 +48,6 @@ def _revision_issues(old: KjFileName | None, new: KjFileName | None) -> list[Iss
     return issues
 
 
-def _output_names(new_path: Path, name: KjFileName | None, sheet: str) -> tuple[str, str]:
-    """Имена результатов: КЖ «Ред N+1» и «<ПС>. Шкафы. Ошибки» (с листом, если он не основной).
-
-    Без разобранного имени: КЖ — «<имя нового файла> (проверка)», ошибки — «Шкафы. Ошибки».
-    """
-    kj = next_kj_name(new_path, name, "проверка")
-    errors = f"{logic.ERRORS_TITLE}{logic.output_suffix(sheet)}.xlsx"
-    return kj, f"{name.substation}. {errors}" if name else errors
-
-
 def _sheet_input(key: str, title: str, description: str) -> ToolInput:
     """Вход-КЖ с выбором листа; по умолчанию — «Вновь прокладываемый кабель»."""
     return ToolInput(
@@ -54,7 +55,7 @@ def _sheet_input(key: str, title: str, description: str) -> ToolInput:
     )
 
 
-class KjCompareTool:
+class KjCompareTool(PreparedTool[_Data]):
     """Старый и новый КЖ (по листу из каждого) → новый КЖ «Ред N+1» с заливкой и «<ПС>. Шкафы. Ошибки»."""
 
     info = ToolInfo(
@@ -70,50 +71,27 @@ class KjCompareTool:
         ],
     )
 
-    def _open(self, files: dict[str, ToolFile]) -> tuple[KjInput | None, KjInput | None, list[Issue]]:
-        """Открывает выбранные листы обоих КЖ; проблемы уровня файла помечены, к какому файлу относятся."""
+    def prepare(self, files: dict[str, ToolFile]) -> Prepared[_Data]:
+        """Оба файла, выбранные листы, шапки и номера шкафов во всех кабелях; проблемы помечены файлом."""
         old, old_issues = open_kj(files["old"].path, files["old"].sheet, name_note="")
         new, new_issues = open_kj(files["new"].path, files["new"].sheet)
-        issues = [i.model_copy(update={"file": logic.OLD_LABEL}) for i in old_issues]
-        issues += [i.model_copy(update={"file": logic.NEW_LABEL}) for i in new_issues]
-        return old, new, issues
-
-    def _sheets(self, files: dict[str, ToolFile], old: KjInput, new: KjInput) -> tuple[logic.KjSheet, ...]:
-        """Выбранные листы для сравнения (без объединённых ячеек — они нужны только при запуске)."""
-        return (
-            logic.KjSheet(files["old"].sheet or "", old.rows),
-            logic.KjSheet(files["new"].sheet or "", new.rows),
-        )
-
-    def validate(self, files: dict[str, ToolFile]) -> list[Issue]:
-        """Проверяет оба файла, выбранные листы, шапки и номера шкафов во всех кабелях."""
-        old, new, issues = self._open(files)
+        issues = tag_file(old_issues, logic.OLD_LABEL) + tag_file(new_issues, logic.NEW_LABEL)
         if old is None or new is None:
-            return issues
-        old_sheet, new_sheet = self._sheets(files, old, new)
-        _, plan_issues = logic.plan(old_sheet, new_sheet)
-        return issues + _revision_issues(old.name, new.name) + plan_issues
+            return Prepared(issues)
+        sheets = logic.KjSheet(old.sheet, old.rows), logic.KjSheet(new.sheet, new.rows)
+        sheet_plan, plan_issues = logic.plan(*sheets)
+        issues += _revision_issues(old.name, new.name) + plan_issues
+        return Prepared(issues, _Data(*sheets, sheet_plan, new.name) if sheet_plan else None)
 
-    def run(self, files: dict[str, ToolFile], out_dir: Path) -> list[Path]:
-        """Сохраняет новый КЖ с заливкой на выбранном листе и файл ошибок; только после успешной validate."""
-        old, new, _ = self._open(files)
-        if old is None or new is None:
-            raise ValueError("run вызван для непрошедших проверку файлов")
-        old_sheet, new_sheet = self._sheets(files, old, new)
-        sheet_plan, _ = logic.plan(old_sheet, new_sheet)
-        if sheet_plan is None:
-            raise ValueError("run вызван для непрошедших проверку файлов")
-        old_sheet = logic.KjSheet(
-            old_sheet.name, old_sheet.rows, merged_ranges(files["old"].path)[old_sheet.name]
-        )
-        new_sheet = logic.KjSheet(
-            new_sheet.name, new_sheet.rows, merged_ranges(files["new"].path)[new_sheet.name]
-        )
-        result = logic.compare(sheet_plan, old_sheet, new_sheet)
+    def produce(self, data: _Data, files: dict[str, ToolFile], out_dir: Path) -> list[Path]:
+        """Новый КЖ с заливкой на выбранном листе и файл удалённых и новых кабелей."""
+        old = replace(data.old, merged=merged_ranges(files["old"].path)[data.old.name])
+        new = replace(data.new, merged=merged_ranges(files["new"].path)[data.new.name])
+        result = logic.compare(data.plan, old, new)
 
-        kj_name, errors_name = _output_names(files["new"].path, new.name, new_sheet.name)
-        kj_path, errors_path = out_dir / kj_name, out_dir / errors_name
-        highlight_cells(files["new"].path, kj_path, {new_sheet.name: result.highlights})
+        kj_path = out_dir / next_kj_name(files["new"].path, data.name, "проверка")
+        errors_path = out_dir / substation_file(data.name, logic.ERRORS_TITLE + logic.output_suffix(new.name))
+        highlight_cells(files["new"].path, kj_path, {new.name: result.highlights})
         write_table(
             errors_path,
             sheet="Ошибки",

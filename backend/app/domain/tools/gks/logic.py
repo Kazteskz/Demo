@@ -10,11 +10,21 @@
 """
 
 import re
+from collections.abc import Sequence
 from dataclasses import dataclass
 
 from app.core.issues import Issue, Severity
 from app.domain.kj.checks import CellRef, check_length, parse_length
-from app.domain.kj.table import Rows, TableLayout, cell, locate_columns, normalize_header
+from app.domain.kj.table import (
+    Rows,
+    TableLayout,
+    cable_rows,
+    cell,
+    header_width,
+    locate_columns,
+    normalize_header,
+)
+from app.domain.kj.text import clean
 
 DEFAULT_SHEET = "Вновь прокладываемый кабель"
 OUTPUT_SUFFIX = "ГСИКБ"
@@ -35,6 +45,7 @@ COLUMN_TITLES = {
     "fact": "Длина (м), факт",
 }
 _OPTIONAL_COLUMNS: dict[str, tuple[str, ...]] = {"fact": ("факт",), "note": ("примечание",)}
+_HEADER_HINT = "Нужен шаблонный КЖ: столбцы A–J, шапка в первых двух строках."
 _EXISTING_RE = re.compile(r"существующ", re.IGNORECASE)
 _FIBER_RE = re.compile(r"FO\b", re.IGNORECASE)
 
@@ -73,19 +84,9 @@ def _optional_column(rows: Rows, data_start: int, variants: tuple[str, ...]) -> 
     return None
 
 
-def _cable_rows(rows: Rows, layout: TableLayout) -> list[tuple[int, list[object]]]:
-    """Строки с заполненным номером кабеля: (индекс с 0, строка)."""
-    result: list[tuple[int, list[object]]] = []
-    for index in range(layout.data_start, len(rows)):
-        row = list(rows[index])
-        if str(cell(row, layout.columns["number"]) or "").strip():
-            result.append((index, row))
-    return result
-
-
-def _is_existing(row: list[object], layout: GksLayout) -> bool:
+def _is_existing(row: Sequence[object], layout: GksLayout) -> bool:
     """Существующий кабель (по «Примечанию»): в спецификацию не входит."""
-    return layout.note is not None and bool(_EXISTING_RE.search(str(cell(row, layout.note) or "")))
+    return layout.note is not None and bool(_EXISTING_RE.search(clean(cell(row, layout.note))))
 
 
 def validate(rows: Rows, sheet: str) -> tuple[GksLayout | None, list[Issue]]:
@@ -93,23 +94,23 @@ def validate(rows: Rows, sheet: str) -> tuple[GksLayout | None, list[Issue]]:
 
     Столбцы ищутся по заголовкам, поэтому их порядок не важен.
     """
-    table, issues = locate_columns(rows, sheet, GKS_COLUMNS)
+    table, issues = locate_columns(rows, sheet, GKS_COLUMNS, COLUMN_TITLES, _HEADER_HINT)
     if table is None:
-        return None, [i.model_copy(update={"message": _column_message(i.message)}) for i in issues]
+        return None, issues
     layout = GksLayout(
         table=table,
         fact=_optional_column(rows, table.data_start, _OPTIONAL_COLUMNS["fact"]),
         note=_optional_column(rows, table.data_start, _OPTIONAL_COLUMNS["note"]),
     )
 
-    width = _header_width(rows, table)
+    width = header_width(rows, table)
     outside: list[int] = []
-    for index, row in _cable_rows(rows, table):
+    for index, row in cable_rows(rows, table):
         excel_row = index + 1
         for key, col in (("length", table.columns["length"]), ("fact", layout.fact)):
             if col is not None:
                 issues += check_length(cell(row, col), CellRef(sheet, excel_row, COLUMN_TITLES[key]))
-        if not _is_existing(row, layout) and not str(cell(row, table.columns["brand"]) or "").strip():
+        if not _is_existing(row, layout) and not clean(cell(row, table.columns["brand"])):
             issues.append(
                 Issue(
                     severity=Severity.ERROR,
@@ -120,7 +121,7 @@ def validate(rows: Rows, sheet: str) -> tuple[GksLayout | None, list[Issue]]:
                     column=COLUMN_TITLES["brand"],
                 )
             )
-        if any(str(v or "").strip() for v in row[width:]):
+        if any(clean(v) for v in row[width:]):
             outside.append(excel_row)
 
     for excel_row in outside:
@@ -137,21 +138,6 @@ def validate(rows: Rows, sheet: str) -> tuple[GksLayout | None, list[Issue]]:
     return layout, issues
 
 
-def _header_width(rows: Rows, table: TableLayout) -> int:
-    """Ширина таблицы: до последнего непустого заголовка в шапке, где бы ни стоял столбец «Примечание»."""
-    width = 0
-    for row in rows[: table.data_start]:
-        for index, value in enumerate(row):
-            if str(value or "").strip():
-                width = max(width, index + 1)
-    return width
-
-
-def _column_message(message: str) -> str:
-    """Сообщение о ненайденном столбце с подсказкой про шаблон КЖ."""
-    return message.split(". Проверьте")[0] + ". Нужен шаблонный КЖ: столбцы A–J, шапка в первых двух строках."
-
-
 def _format_number(value: float) -> str:
     """1.5 → «1.5», 7.0 → «7» (как в эталоне)."""
     return str(int(value)) if value.is_integer() else str(value)
@@ -162,11 +148,11 @@ def build(rows: Rows, layout: GksLayout) -> list[SpecRow]:
     table = layout.table
     pieces: dict[tuple[str, float], int] = {}
     totals: dict[str, float] = {}
-    for _, row in _cable_rows(rows, table):
+    for _, row in cable_rows(rows, table):
         if _is_existing(row, layout):
             continue
-        brand = str(cell(row, table.columns["brand"]) or "").strip()
-        cores = str(cell(row, table.columns["cores"]) or "").strip().replace(".", ",")
+        brand = clean(cell(row, table.columns["brand"]))
+        cores = clean(cell(row, table.columns["cores"])).replace(".", ",")
         length = parse_length(cell(row, table.columns["length"])) or 0.0
         if _FIBER_RE.search(cores):
             pieces[(brand, length)] = pieces.get((brand, length), 0) + 1

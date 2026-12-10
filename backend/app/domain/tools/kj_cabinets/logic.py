@@ -10,10 +10,10 @@
 from collections.abc import Mapping
 from dataclasses import dataclass
 
-from app.core.issues import Issue, Severity
-from app.domain.kj.checks import CellRef, check_endpoint
+from app.core.issues import Issue, Severity, tag_file
+from app.domain.kj.checks import CellRef, check_endpoint, check_endpoints
 from app.domain.kj.endpoint import parse_endpoint
-from app.domain.kj.table import COLUMN_TITLES, Rows, TableLayout, cell, locate_columns
+from app.domain.kj.table import COLUMN_TITLES, Rows, TableLayout, cable_rows, cell, locate_columns
 
 KJ_SHEETS = ("Вновь прокладываемый кабель", "Демонтируемый кабель")
 DICT_SHEET = "Словарь"
@@ -28,6 +28,7 @@ DICT_COLUMNS: dict[str, tuple[str, ...]] = {
     "name": ("название шкафа", "наименование шкафа"),
 }
 _DICT_TITLES = {"number": "Номер шкафа", "name": "Название шкафа"}
+_DICT_HINT = "В Словаре должны быть столбцы «Номер шкафа» и «Название шкафа»."
 _MISSING_HINT = (
     "Ячейки останутся без названия и будут выделены жёлтым. Чтобы этого избежать, добавьте шкаф в Словарь."
 )
@@ -60,11 +61,6 @@ class Result:
     misses: list[Miss]
 
 
-def _tag(issues: list[Issue], label: str) -> list[Issue]:
-    """Помечает проблемы именем входного файла."""
-    return [issue.model_copy(update={"file": label}) for issue in issues]
-
-
 def _error(code: str, message: str, sheet: str | None = None, row: int | None = None) -> Issue:
     """Ошибка без привязки к столбцу."""
     return Issue(severity=Severity.ERROR, code=code, message=message, sheet=sheet, row=row)
@@ -76,11 +72,9 @@ def read_dictionary(rows: Rows) -> tuple[dict[str, Cabinet], list[Issue]]:
     Номер проверяется по тем же правилам, что в КЖ. Ошибки: нет столбцов, пустое название, один номер
     с разными названиями. Номер с прибором («=D03+U1-F1») — предупреждение: в КЖ ищется только номер шкафа.
     """
-    layout, issues = locate_columns(rows, DICT_SHEET, DICT_COLUMNS)
+    layout, issues = locate_columns(rows, DICT_SHEET, DICT_COLUMNS, _DICT_TITLES, _DICT_HINT)
     if layout is None:
-        return {}, _tag(
-            [i.model_copy(update={"message": _dict_column_message(i.message)}) for i in issues], DICT_LABEL
-        )
+        return {}, tag_file(issues, DICT_LABEL)
 
     cabinets: dict[str, Cabinet] = {}
     first_row: dict[str, int] = {}
@@ -134,14 +128,7 @@ def read_dictionary(rows: Rows) -> tuple[dict[str, Cabinet], list[Issue]]:
             continue
         cabinets.setdefault(key, Cabinet(number=key, name=name))
         first_row.setdefault(key, excel_row)
-    return cabinets, _tag(issues, DICT_LABEL)
-
-
-def _dict_column_message(message: str) -> str:
-    """Сообщение о ненайденном столбце Словаря (вместо общего текста про шапку КЖ)."""
-    return (
-        message.split(". Проверьте")[0] + ". В Словаре должны быть столбцы «Номер шкафа» и «Название шкафа»."
-    )
+    return cabinets, tag_file(issues, DICT_LABEL)
 
 
 def check_sheets(kj: Mapping[str, Rows], dictionary: Mapping[str, Rows]) -> list[Issue]:
@@ -166,10 +153,10 @@ def check_sheets(kj: Mapping[str, Rows], dictionary: Mapping[str, Rows]) -> list
                     sheet=sheet,
                 )
             )
-    issues = _tag(issues, KJ_LABEL)
+    issues = tag_file(issues, KJ_LABEL)
     if DICT_SHEET not in dictionary:
         found = _quoted(tuple(dictionary))
-        issues += _tag(
+        issues += tag_file(
             [_error("file.no_sheet", f"В Словаре нет листа «{DICT_SHEET}». В файле есть листы: {found}.")],
             DICT_LABEL,
         )
@@ -193,21 +180,8 @@ def plan(kj: Mapping[str, Rows]) -> tuple[dict[str, TableLayout], list[Issue]]:
         if layout is None:
             continue
         layouts[sheet] = layout
-        for index, row in _cable_rows(kj[sheet], layout):
-            for key in ("from", "to"):
-                ref = CellRef(sheet=sheet, row=index + 1, column=COLUMN_TITLES[key])
-                issues += check_endpoint(cell(row, layout.columns[key]), ref)
-    return layouts, _tag(issues, KJ_LABEL)
-
-
-def _cable_rows(rows: Rows, layout: TableLayout) -> list[tuple[int, list[object]]]:
-    """Строки данных с заполненным номером кабеля: (индекс с 0, строка)."""
-    result: list[tuple[int, list[object]]] = []
-    for index in range(layout.data_start, len(rows)):
-        row = list(rows[index])
-        if str(cell(row, layout.columns["number"]) or "").strip():
-            result.append((index, row))
-    return result
+        issues += check_endpoints(kj[sheet], layout, sheet)
+    return layouts, tag_file(issues, KJ_LABEL)
 
 
 def missing_cabinets(
@@ -219,7 +193,7 @@ def missing_cabinets(
     """
     issues: list[Issue] = []
     for sheet, layout in layouts.items():
-        for index, row in _cable_rows(kj[sheet], layout):
+        for index, row in cable_rows(kj[sheet], layout):
             for key in ("from", "to"):
                 endpoint = parse_endpoint(cell(row, layout.columns[key]))
                 if endpoint is not None and endpoint.cabinet not in cabinets:
@@ -245,7 +219,7 @@ def fill_names(
     for sheet, layout in layouts.items():
         values = result.values.setdefault(sheet, {})
         marks = result.highlights.setdefault(sheet, set())
-        for index, row in _cable_rows(kj[sheet], layout):
+        for index, row in cable_rows(kj[sheet], layout):
             for key in ("from", "to"):
                 col = layout.columns[key]
                 raw = cell(row, col)

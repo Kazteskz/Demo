@@ -10,10 +10,11 @@
 import re
 from dataclasses import dataclass
 
+from app.domain.kj.text import clean
+
 # Номер начинается с первого «=»; название бывает приклеено без пробела («Шкаф №1=X00+W1»).
 # Сокращённый номер без функции («+A_PATCH») — последнее слово, начинающееся с «+».
 _DESIGNATION_RE = re.compile(r"(=\S*)\s*$|(?:^|\s)(\+\S*)\s*$")
-_INVISIBLE_RE = re.compile(r"[\u200b-\u200f\u2060\ufeff]")
 _PARTS_RE = re.compile(r"^(?P<function>=[^+\-\s]*)?(?P<location>\+[^\-\s]*)?(?P<device>-.*)?$")
 
 
@@ -36,7 +37,7 @@ class Endpoint:
 
 def parse_endpoint(value: object) -> Endpoint | None:
     """Возвращает None, если в ячейке нет обозначения, начинающегося с «=» или «+»."""
-    raw = "" if value is None else _INVISIBLE_RE.sub("", str(value)).replace("\xa0", " ").strip()
+    raw = clean(value)
     match = _DESIGNATION_RE.search(raw)
     if not match:
         return None

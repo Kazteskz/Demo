@@ -19,9 +19,10 @@ class KjBook:
 
 @dataclass(frozen=True)
 class KjInput:
-    """Прочитанный КЖ: строки нужного листа и разобранное имя файла (None, если не по шаблону)."""
+    """Прочитанный КЖ: выбранный лист (имя и строки) и разобранное имя файла (None, если не по шаблону)."""
 
     rows: Rows
+    sheet: str
     name: KjFileName | None
 
 
@@ -52,19 +53,21 @@ def open_xlsx(path: Path) -> tuple[dict[str, Rows] | None, list[Issue]]:
         ]
 
 
-def open_kj_book(
-    path: Path, name_note: str = "Результат получит имя по умолчанию."
-) -> tuple[KjBook | None, list[Issue]]:
+DEFAULT_NAME_NOTE = "Результат получит имя по умолчанию."
+
+
+def open_kj_book(path: Path, name_note: str | None = DEFAULT_NAME_NOTE) -> tuple[KjBook | None, list[Issue]]:
     """Открывает КЖ целиком (все листы): как open_xlsx, плюс проверка имени файла.
 
-    Имя не по шаблону — предупреждение, name_note объясняет инженеру, чем это грозит (пустая строка — ничем).
+    Имя не по шаблону — предупреждение; name_note объясняет инженеру, чем это грозит («» — ничем).
+    None — имя не проверяется (инструменту оно не нужно).
     """
     sheets, issues = open_xlsx(path)
     if sheets is None:
         return None, issues
 
     name = parse_kj_filename(path.name)
-    if name is None:
+    if name is None and name_note is not None:
         issues.append(
             Issue(
                 severity=Severity.WARNING,
@@ -77,7 +80,7 @@ def open_kj_book(
 
 
 def open_kj(
-    path: Path, sheet: str | None, name_note: str = "Результат получит имя по умолчанию."
+    path: Path, sheet: str | None, name_note: str | None = DEFAULT_NAME_NOTE
 ) -> tuple[KjInput | None, list[Issue]]:
     """Открывает КЖ и достаёт выбранный пользователем лист sheet; ошибка, если лист не выбран или его нет.
 
@@ -95,7 +98,7 @@ def open_kj(
                 sheet=sheet,
             )
         ]
-    return KjInput(rows=book.sheets[sheet], name=book.name), issues
+    return KjInput(rows=book.sheets[sheet], sheet=sheet, name=book.name), issues
 
 
 def next_kj_name(path: Path, name: KjFileName | None, fallback: str) -> str:
@@ -107,3 +110,8 @@ def next_kj_name(path: Path, name: KjFileName | None, fallback: str) -> str:
     if name is None or revision is None:
         return f"{path.stem} ({fallback}).xlsx"
     return f"{name.substation}. Кабельный журнал. Ред {revision + 1}.xlsx"
+
+
+def substation_file(name: KjFileName | None, title: str) -> str:
+    """Имя результата «<ПС>. <title>.xlsx»; без разобранного имени КЖ — «<title>.xlsx»."""
+    return f"{name.substation}. {title}.xlsx" if name else f"{title}.xlsx"

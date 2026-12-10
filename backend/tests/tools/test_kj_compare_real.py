@@ -35,7 +35,10 @@ def yellow(path: Path, sheet: str) -> set[str]:
 @pytest.mark.skipif(not REFERENCE.exists(), reason="нет docs/ с реальными КЖ")
 def test_matches_reference(tmp_path: Path) -> None:
     files = {"old": ToolFile(OLD, SHEET), "new": ToolFile(NEW, SHEET)}
-    kj, errors = KjCompareTool().run(files, tmp_path)
+    tool = KjCompareTool()
+    data = tool.prepare(files).data  # проверку эталон не проходит (кириллица), поэтому produce напрямую
+    assert data is not None
+    kj, errors = tool.produce(data, files, tmp_path)
 
     # Имена файлов не по шаблону «<ПС>. Кабельный журнал. Ред <N>» — результат получает имя по умолчанию
     assert kj.name == "PAS_TURKIBAS кабельный журнал. Ред 16 (проверка).xlsx"

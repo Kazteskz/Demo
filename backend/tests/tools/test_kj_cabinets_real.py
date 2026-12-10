@@ -1,8 +1,8 @@
 """Прогон «КЖ + шкафы» на реальных файлах из docs/03 (локально; без папки docs тест пропускается).
 
 Эталон Ред 15 = Ред 14 + Словарь. Ред 14 содержит кириллицу в номерах («=Е08+U1»), которую старая программа
-молча исправляла, а наша проверка не пропускает. Поэтому run вызывается напрямую, а расхождения с эталоном
-допускаются только там, где они сводятся к кириллическим двойникам латинских букв.
+молча исправляла, а наша проверка не пропускает. Поэтому вызывается produce, минуя проверку,
+а расхождения с эталоном допускаются только там, где они сводятся к кириллическим двойникам латинских букв.
 """
 
 from pathlib import Path
@@ -22,7 +22,10 @@ LATIN = str.maketrans("АВЕКМНОРСТХ", "ABEKMHOPCTX")
 
 @pytest.mark.skipif(not REFERENCE.exists(), reason="нет docs/ с реальными файлами")
 def test_matches_reference(tmp_path: Path) -> None:
-    kj, errors = KjCabinetsTool().run({"kj": ToolFile(KJ), "dict": ToolFile(DICTIONARY)}, tmp_path)
+    tool, files = KjCabinetsTool(), {"kj": ToolFile(KJ), "dict": ToolFile(DICTIONARY)}
+    data = tool.prepare(files).data  # проверку эталон не проходит (кириллица), поэтому produce напрямую
+    assert data is not None
+    kj, errors = tool.produce(data, files, tmp_path)
     assert (kj.name, errors.name) == (
         "ПС Жетысу. Кабельный журнал. Ред 15.xlsx",
         "ПС Жетысу. Шкафы. Ошибки.xlsx",

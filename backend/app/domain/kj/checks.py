@@ -1,10 +1,13 @@
 """Проверки ячеек кабельного журнала по общим требованиям из docs/*Описание*.docx."""
 
 import re
+from collections.abc import Callable
 from dataclasses import dataclass
 
 from app.core.issues import Issue, Severity
 from app.domain.kj.endpoint import parse_endpoint
+from app.domain.kj.table import COLUMN_TITLES, Rows, TableLayout, cable_rows, cell
+from app.domain.kj.text import clean
 
 _CYRILLIC_RE = re.compile(r"[А-Яа-яЁё]")
 _PATCH_RE = re.compile(r"patch", re.IGNORECASE)
@@ -115,3 +118,41 @@ def check_length(value: object, ref: CellRef) -> list[Issue]:
             )
         ]
     return []
+
+
+def check_endpoints(rows: Rows, layout: TableLayout, sheet: str) -> list[Issue]:
+    """check_endpoint для «Откуда» и «Куда» каждого кабеля листа."""
+    issues: list[Issue] = []
+    for index, row in cable_rows(rows, layout):
+        for key in ("from", "to"):
+            ref = CellRef(sheet=sheet, row=index + 1, column=COLUMN_TITLES[key])
+            issues += check_endpoint(cell(row, layout.columns[key]), ref)
+    return issues
+
+
+def check_duplicates(
+    rows: Rows, layout: TableLayout, sheet: str, consequence: str, key: Callable[[object], str] = clean
+) -> list[Issue]:
+    """Предупреждение на каждый повтор номера кабеля; consequence — чем повтор грозит в этом инструменте.
+
+    key приводит номер к виду для сравнения (например, без внешних скобок).
+    """
+    issues: list[Issue] = []
+    seen: dict[str, int] = {}
+    for index, row in cable_rows(rows, layout):
+        number = key(cell(row, layout.columns["number"]))
+        if number not in seen:
+            seen[number] = index + 1
+            continue
+        issues.append(
+            Issue(
+                severity=Severity.WARNING,
+                code="kj.duplicate_cable",
+                message=f"Кабель «{number}» уже встречался в строке {seen[number]}. {consequence}",
+                sheet=sheet,
+                row=index + 1,
+                column=COLUMN_TITLES["number"],
+                value=number,
+            )
+        )
+    return issues

@@ -7,10 +7,11 @@
 
 from dataclasses import dataclass
 
-from app.core.issues import Issue, Severity
-from app.domain.kj.checks import CellRef, check_endpoint
+from app.core.issues import Issue
+from app.domain.kj.checks import check_duplicates, check_endpoints
 from app.domain.kj.endpoint import parse_endpoint
-from app.domain.kj.table import COLUMN_TITLES, Rows, TableLayout, cell, locate_columns
+from app.domain.kj.table import Rows, TableLayout, cable_rows, cell, locate_columns
+from app.domain.kj.text import clean
 
 # Лист по умолчанию; пользователь может выбрать другой
 DEFAULT_SHEET = "Вновь прокладываемый кабель"
@@ -32,7 +33,7 @@ class SksCable:
 
 def cable_number(value: object) -> str:
     """Номер кабеля без внешних скобок: «(=D00-W1R01*)» → «=D00-W1R01*»."""
-    text = "" if value is None else str(value).replace("​", "").strip()
+    text = clean(value)
     if text.startswith("(") and text.endswith(")"):
         text = text[1:-1].strip()
     return text
@@ -60,32 +61,10 @@ def validate(rows: Rows, sheet: str = DEFAULT_SHEET) -> tuple[TableLayout | None
     layout, issues = locate_columns(rows, sheet)
     if layout is None:
         return None, issues
-
-    seen: dict[str, int] = {}
-    for index in range(layout.data_start, len(rows)):
-        row = rows[index]
-        excel_row = index + 1
-        number = cable_number(cell(row, layout.columns["number"]))
-        if not number:
-            continue
-        for key in ("from", "to"):
-            ref = CellRef(sheet=sheet, row=excel_row, column=COLUMN_TITLES[key])
-            issues += check_endpoint(cell(row, layout.columns[key]), ref)
-        if number in seen:
-            issues.append(
-                Issue(
-                    severity=Severity.WARNING,
-                    code="kj.duplicate_cable",
-                    message=f"Кабель «{number}» уже встречался в строке {seen[number]}. "
-                    "В результат попадёт только первая строка.",
-                    sheet=sheet,
-                    row=excel_row,
-                    column=COLUMN_TITLES["number"],
-                    value=number,
-                )
-            )
-        else:
-            seen[number] = excel_row
+    issues += check_endpoints(rows, layout, sheet)
+    issues += check_duplicates(
+        rows, layout, sheet, "В результат попадёт только первая строка.", key=cable_number
+    )
     return layout, issues
 
 
@@ -97,14 +76,14 @@ def output_title(sheet: str) -> str:
 def build(rows: Rows, layout: TableLayout) -> list[SksCable]:
     """Строит таблицу СКС: без кабелей внутри шкафа и повторов, отсортированную по номеру кабеля.
 
-    Строки без номера кабеля или без разбираемых номеров шкафов пропускаются (их ловит validate).
+    Строки без разбираемых номеров шкафов пропускаются (их ловит validate).
     """
     cables: dict[str, SksCable] = {}
-    for row in rows[layout.data_start :]:
+    for _, row in cable_rows(rows, layout):
         number = cable_number(cell(row, layout.columns["number"]))
         start = parse_endpoint(cell(row, layout.columns["from"]))
         end = parse_endpoint(cell(row, layout.columns["to"]))
-        if not number or start is None or end is None or number in cables:
+        if start is None or end is None or number in cables:
             continue
         if start.cabinet == end.cabinet:
             continue

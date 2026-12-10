@@ -60,8 +60,13 @@ scripts/       # сборка, запуск, служба, бэкап
   Строку в `message` не писать: одинаковые сообщения фронтенд сводит в одну запись со списком строк
   (`features/jobs/groupIssues`). Очевидных подсказок вида «вероятно, имелось в виду …» не добавлять.
 - Новый инструмент: логика в `domain/tools/<id>/logic.py` (чистые функции над строками листа), связка с файлами —
-  класс в `tools/<id>.py` (`info: ToolInfo`, `validate(files) -> list[Issue]`, `run(files, out_dir) -> list[Path]`),
-  регистрация в `tools/catalog.py`. Образец — `sks_cable`. Фронтенд строит страницу сам по `GET /api/tools`.
+  класс в `tools/<id>.py`, наследник `PreparedTool[T]`: `info`, `prepare(files) -> Prepared[T]` (прочитать
+  и проверить, данные — только если строить можно) и `produce(data, files, out_dir)`. `validate`/`run` даёт
+  базовый класс: `run` с ошибками во входе невозможен. Регистрация в `tools/catalog.py`. Образец — `sks_cable`.
+  Фронтенд строит страницу сам по `GET /api/tools`.
+- Общее для КЖ уже есть, не дублировать: `domain/kj/text` (`clean`, `normalize`), `table` (`locate_columns`,
+  `cable_rows`, `header_width`), `checks` (`check_endpoints`, `check_duplicates`, `check_length`),
+  `core/issues.tag_file`, `tools/kj_input` (`open_kj`, `open_xlsx`, `next_kj_name`, `substation_file`).
 - Общая проверка входного КЖ (xlsx, читается, лист есть, имя по шаблону) — `tools/kj_input.open_kj`; столбцы
   ищутся по заголовкам (`domain/kj/table.locate_columns`), не по буквам.
 - Задание: `POST /api/tools/{id}/jobs` (multipart, поле формы = `ToolInput.key`) сохраняет файлы и сразу вызывает

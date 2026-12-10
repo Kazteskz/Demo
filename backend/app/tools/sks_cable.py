@@ -2,14 +2,16 @@
 
 from pathlib import Path
 
-from app.core.issues import Issue
+from app.domain.kj.table import TableLayout
 from app.domain.tools.sks_cable import logic
 from app.infra.excel import write_table
-from app.tools.base import ToolFile, ToolInfo, ToolInput
-from app.tools.kj_input import open_kj
+from app.tools.base import Prepared, PreparedTool, ToolFile, ToolInfo, ToolInput
+from app.tools.kj_input import KjInput, open_kj
+
+type _Data = tuple[KjInput, TableLayout]
 
 
-class SksCableTool:
+class SksCableTool(PreparedTool[_Data]):
     """КЖ (выбранный лист) → «<ПС>. Кабель для СКС. Ред <N>.xlsx» (№ кабеля, Откуда, Куда)."""
 
     info = ToolInfo(
@@ -28,33 +30,24 @@ class SksCableTool:
         ],
     )
 
-    def validate(self, files: dict[str, ToolFile]) -> list[Issue]:
-        """Проверяет файл, шапку и номера шкафов во всех кабелях выбранного листа."""
-        kj_file = files["kj"]
-        kj, issues = open_kj(kj_file.path, kj_file.sheet)
-        if kj is None or kj_file.sheet is None:
-            return issues
-        _, sheet_issues = logic.validate(kj.rows, kj_file.sheet)
-        return issues + sheet_issues
+    def prepare(self, files: dict[str, ToolFile]) -> Prepared[_Data]:
+        """Файл, шапка и номера шкафов во всех кабелях выбранного листа."""
+        kj, issues = open_kj(files["kj"].path, files["kj"].sheet)
+        if kj is None:
+            return Prepared(issues)
+        layout, sheet_issues = logic.validate(kj.rows, kj.sheet)
+        return Prepared(issues + sheet_issues, (kj, layout) if layout else None)
 
-    def run(self, files: dict[str, ToolFile], out_dir: Path) -> list[Path]:
-        """Строит таблицу и сохраняет один xlsx; вызывается только после validate без ошибок."""
-        kj_file = files["kj"]
-        kj, _ = open_kj(kj_file.path, kj_file.sheet)
-        if kj is None or kj_file.sheet is None:
-            raise ValueError("run вызван для непрошедшего проверку файла")
-        layout, _ = logic.validate(kj.rows, kj_file.sheet)
-        if layout is None:
-            raise ValueError("run вызван для непрошедшего проверку файла")
-
-        cables = logic.build(kj.rows, layout)
-        title = logic.output_title(kj_file.sheet)
+    def produce(self, data: _Data, files: dict[str, ToolFile], out_dir: Path) -> list[Path]:
+        """Один xlsx: кабели между разными шкафами, по номеру кабеля."""
+        kj, layout = data
+        title = logic.output_title(kj.sheet)
         path = out_dir / (kj.name.derived(title) if kj.name else f"{title}.xlsx")
         write_table(
             path,
             sheet=logic.OUTPUT_TITLE,
             headers=logic.OUTPUT_HEADERS,
-            rows=[(c.number, c.from_cabinet, c.to_cabinet) for c in cables],
+            rows=[(c.number, c.from_cabinet, c.to_cabinet) for c in logic.build(kj.rows, layout)],
             widths=(22, 18, 18),
         )
         return [path]
