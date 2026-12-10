@@ -6,24 +6,28 @@ export interface IssueGroup {
   key: string;
   severity: Issue['severity'];
   message: string;
+  /** Какой из входных файлов (у инструментов с несколькими входами), иначе null. */
+  file: string | null;
   sheet: string | null;
   /** Номера строк Excel по возрастанию, без повторов; пусто — проблема относится к файлу целиком. */
   rows: number[];
   columns: string[];
 }
 
-/** Группирует по типу, листу и тексту сообщения; порядок групп — по первому появлению. */
+/** Группирует по типу, файлу, листу и тексту сообщения; порядок групп — по первому появлению. */
 export function groupIssues(issues: Issue[]): IssueGroup[] {
   const groups = new Map<string, IssueGroup>();
   for (const issue of issues) {
     const sheet = issue.sheet ?? null;
-    const key = JSON.stringify([issue.severity, sheet, issue.message]);
+    const file = issue.file ?? null;
+    const key = JSON.stringify([issue.severity, file, sheet, issue.message]);
     let group = groups.get(key);
     if (!group) {
       group = {
         key,
         severity: issue.severity,
         message: issue.message,
+        file,
         sheet,
         rows: [],
         columns: [],

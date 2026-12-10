@@ -19,6 +19,7 @@ const columns: ColumnsType<IssueGroup> = [
     onFilter: (value, group) => group.severity === value,
   },
   { title: 'Что не так и как исправить', dataIndex: 'message' },
+  { title: 'Файл', dataIndex: 'file', width: 120, render: (v: string | null) => v ?? '—' },
   { title: 'Лист', dataIndex: 'sheet', width: 200, render: (v: string | null) => v ?? '—' },
   {
     title: 'Строки',
@@ -35,14 +36,21 @@ const columns: ColumnsType<IssueGroup> = [
   },
 ];
 
-/** Одинаковые проблемы (то же сообщение на том же листе) показываются одной строкой со списком строк Excel. */
+/**
+ * Одинаковые проблемы (то же сообщение в том же файле и на том же листе) показываются одной строкой
+ * со списком строк Excel. Столбец «Файл» — только если проблемы помечены файлом (инструмент с несколькими входами).
+ */
 export function IssuesTable({ issues }: { issues: Issue[] }) {
+  const groups = groupIssues(issues);
+  const withFile = groups.some((g) => g.file);
   return (
     <Table<IssueGroup>
       size="small"
       rowKey="key"
-      columns={columns}
-      dataSource={groupIssues(issues)}
+      columns={
+        withFile ? columns : columns.filter((c) => !('dataIndex' in c && c.dataIndex === 'file'))
+      }
+      dataSource={groups}
       pagination={{ pageSize: 20, hideOnSinglePage: true, showSizeChanger: false }}
     />
   );

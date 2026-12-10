@@ -17,11 +17,13 @@ class Issue(BaseModel):
 
     `message` пишется для инженера: где ошибка и как её исправить.
     `row` — номер строки как в Excel (с 1), `column` — заголовок столбца или буква.
+    `file` — какой из входных файлов (нужно, когда их несколько, например «Старый КЖ»).
     """
 
     severity: Severity
     code: str
     message: str
+    file: str | None = None
     sheet: str | None = None
     row: int | None = None
     column: str | None = None

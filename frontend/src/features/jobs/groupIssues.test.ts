@@ -33,3 +33,13 @@ describe('formatRows', () => {
     expect(formatRows([])).toBe('');
   });
 });
+
+describe('groupIssues по файлам', () => {
+  it('одинаковые сообщения из разных файлов не объединяются', () => {
+    const groups = groupIssues([
+      { ...cyrillic(5), file: 'Старый КЖ' },
+      { ...cyrillic(5), file: 'Новый КЖ' },
+    ]);
+    expect(groups.map((g) => g.file)).toEqual(['Старый КЖ', 'Новый КЖ']);
+  });
+});

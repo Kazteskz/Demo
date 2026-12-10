@@ -21,6 +21,11 @@ class KjFileName:
         """Имя выходного файла той же ПС и редакции, например «ПС Жетысу. Кабель для СКС. Ред 14.xlsx»."""
         return f"{self.substation}. {title}. Ред {self.revision}.xlsx"
 
+    @property
+    def revision_number(self) -> int | None:
+        """Редакция числом; None, если она не целое число (например «14.1»)."""
+        return int(self.revision) if self.revision.isdigit() else None
+
 
 def parse_kj_filename(name: str) -> KjFileName | None:
     """Разбирает имя файла (с расширением или без); None, если имя не по шаблону.

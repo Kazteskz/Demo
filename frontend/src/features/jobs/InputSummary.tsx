@@ -10,7 +10,7 @@ interface Props {
   onSelectSheet: (key: string, sheet: string) => void;
 }
 
-/** Строка на каждый вход: имя файла и, если у входа sheet_select, список листов книги. */
+/** Строка на каждый вход: имя файла (при нескольких входах — с названием входа) и список листов, если он нужен. */
 export function InputSummary({ tool, job, disabled, onSelectSheet }: Props) {
   return (
     <div className="flex flex-col gap-3 rounded-lg bg-gray-50 p-4">
@@ -21,6 +21,9 @@ export function InputSummary({ tool, job, disabled, onSelectSheet }: Props) {
           <div key={input.key} className="flex flex-wrap items-center gap-x-6 gap-y-2">
             <span className="flex min-w-0 items-center gap-2">
               <FileExcelOutlined className="text-lg !text-green-600" />
+              {tool.inputs.length > 1 && (
+                <Typography.Text type="secondary">{input.title}:</Typography.Text>
+              )}
               <Typography.Text strong ellipsis className="max-w-md">
                 {item.filename}
               </Typography.Text>

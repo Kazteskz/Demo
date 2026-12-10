@@ -28,7 +28,7 @@ export function FileDrop({ input, file, disabled, onSelect }: Props) {
         {file ? file.name : input.title}
       </Typography.Text>
       <Typography.Text type="secondary" className="block px-6 text-sm">
-        {file ? 'Перетащите другой файл, чтобы заменить' : input.description}
+        {file ? `${input.title}: перетащите другой файл, чтобы заменить` : input.description}
       </Typography.Text>
     </Upload.Dragger>
   );
