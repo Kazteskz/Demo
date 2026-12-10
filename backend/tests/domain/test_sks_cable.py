@@ -75,3 +75,13 @@ def test_missing_column() -> None:
     layout, issues = logic.validate(rows)
     assert layout is None
     assert [i.code for i in issues] == ["table.missing_column"]
+
+
+def test_column_order_does_not_matter() -> None:
+    rows = kj_rows(("(=K1)", "Шкаф\n=D01+U1-F1", "=X00+W1-B1"), ("=K2", "=D02+U1", "=D03+U1"))
+    order = [6, 0, 5, 3, 1, 4, 2, 7]  # «Куда» первым, «№ кабеля» в середине
+    shuffled = [[row[i] for i in order] for row in rows]
+    layout, issues = logic.validate(rows)
+    shuffled_layout, shuffled_issues = logic.validate(shuffled)
+    assert layout is not None and shuffled_layout is not None
+    assert (shuffled_issues, logic.build(shuffled, shuffled_layout)) == (issues, logic.build(rows, layout))

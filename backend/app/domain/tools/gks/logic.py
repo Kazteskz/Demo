@@ -89,7 +89,10 @@ def _is_existing(row: list[object], layout: GksLayout) -> bool:
 
 
 def validate(rows: Rows, sheet: str) -> tuple[GksLayout | None, list[Issue]]:
-    """Шапка, длины числом (без «-») и марка у каждого кабеля; данные правее «Примечания» — предупреждение."""
+    """Шапка, длины числом (без «-») и марка у каждого кабеля; данные правее шапки — предупреждение.
+
+    Столбцы ищутся по заголовкам, поэтому их порядок не важен.
+    """
     table, issues = locate_columns(rows, sheet, GKS_COLUMNS)
     if table is None:
         return None, [i.model_copy(update={"message": _column_message(i.message)}) for i in issues]
@@ -99,6 +102,7 @@ def validate(rows: Rows, sheet: str) -> tuple[GksLayout | None, list[Issue]]:
         note=_optional_column(rows, table.data_start, _OPTIONAL_COLUMNS["note"]),
     )
 
+    width = _header_width(rows, table)
     outside: list[int] = []
     for index, row in _cable_rows(rows, table):
         excel_row = index + 1
@@ -116,7 +120,7 @@ def validate(rows: Rows, sheet: str) -> tuple[GksLayout | None, list[Issue]]:
                     column=COLUMN_TITLES["brand"],
                 )
             )
-        if layout.note is not None and any(str(v or "").strip() for v in row[layout.note + 1 :]):
+        if any(str(v or "").strip() for v in row[width:]):
             outside.append(excel_row)
 
     for excel_row in outside:
@@ -124,13 +128,23 @@ def validate(rows: Rows, sheet: str) -> tuple[GksLayout | None, list[Issue]]:
             Issue(
                 severity=Severity.WARNING,
                 code="gks.outside_table",
-                message="Заполнены ячейки правее столбца «Примечание». В спецификацию они не попадают; "
+                message="Заполнены ячейки правее последнего столбца шапки. В спецификацию они не попадают; "
                 "по ТЗ данных вне таблицы быть не должно.",
                 sheet=sheet,
                 row=excel_row,
             )
         )
     return layout, issues
+
+
+def _header_width(rows: Rows, table: TableLayout) -> int:
+    """Ширина таблицы: до последнего непустого заголовка в шапке, где бы ни стоял столбец «Примечание»."""
+    width = 0
+    for row in rows[: table.data_start]:
+        for index, value in enumerate(row):
+            if str(value or "").strip():
+                width = max(width, index + 1)
+    return width
 
 
 def _column_message(message: str) -> str:

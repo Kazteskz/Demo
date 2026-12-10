@@ -75,3 +75,19 @@ def test_cyrillic_cabinet_gets_both_error_and_missing_warning() -> None:
     layouts, issues = logic.plan(kj)
     issues += logic.missing_cabinets(kj, layouts, cabinets)
     assert [(i.code, i.row) for i in issues] == [("endpoint.cyrillic", 3), ("dict.missing", 3)]
+
+
+def test_column_order_does_not_matter() -> None:
+    order = [6, 0, 5, 3, 1, 4, 2, 7]
+    rows = kj_rows(("=K1", "=D03+U1-F1", "=X00+W1"))
+    kj = {NEW: [[row[i] for i in order] for row in rows], OLD: kj_rows()}
+    cabinets, _ = logic.read_dictionary(dictionary(("=D03+U1", "ОПУ: АТ-1"), ("=X00+W1", "ОПУ: СМиУ")))
+    layouts, issues = logic.plan(kj)
+    assert issues == []
+    result = logic.fill_names(kj, layouts, cabinets)
+    assert result.values[NEW] == {(2, 2): "ОПУ: АТ-1\n=D03+U1", (2, 0): "ОПУ: СМиУ\n=X00+W1"}
+
+
+def test_dictionary_columns_order_does_not_matter() -> None:
+    cabinets, issues = logic.read_dictionary([["Название шкафа", "Номер шкафа"], ["ОПУ: АТ-1", "=D03+U1"]])
+    assert (issues, list(cabinets)) == ([], ["=D03+U1"])

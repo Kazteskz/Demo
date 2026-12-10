@@ -64,3 +64,15 @@ def test_missing_columns() -> None:
     assert layout is None
     assert {i.code for i in issues} == {"table.missing_column"}
     assert "шаблонный КЖ" in issues[0].message
+
+
+def test_column_order_does_not_matter() -> None:
+    rows = gks_rows(
+        ("NYCY", "3x1.5", 5, ""), ("6XV8100", "2xFO", 7, ""), ("LiYCY", "2x1", "", "Существующий кабель")
+    )
+    order = [9, 3, 7, 0, 2, 5, 1, 8, 6, 4]  # «Примечание» — первым, «Марка» и «Жильность» — местами
+    shuffled = [[row[i] for i in order] for row in rows]
+    layout, issues = logic.validate(shuffled, SHEET)
+    assert issues == []
+    assert layout is not None
+    assert logic.build(shuffled, layout) == build(rows)
