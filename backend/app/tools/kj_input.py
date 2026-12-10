@@ -30,14 +30,8 @@ def _error(code: str, message: str, sheet: str | None = None) -> Issue:
     return Issue(severity=Severity.ERROR, code=code, message=message, sheet=sheet)
 
 
-def open_kj_book(
-    path: Path, name_note: str = "Результат получит имя по умолчанию."
-) -> tuple[KjBook | None, list[Issue]]:
-    """Открывает КЖ целиком (все листы).
-
-    Ошибки: не .xlsx (в т.ч. старый .xls), файл не читается. Имя не по шаблону — предупреждение,
-    name_note объясняет инженеру, чем это грозит (пустая строка — ничем).
-    """
+def open_xlsx(path: Path) -> tuple[dict[str, Rows] | None, list[Issue]]:
+    """Читает все листы книги. Ошибки: не .xlsx (в т.ч. старый .xls), файл не читается."""
     if path.suffix.lower() != ".xlsx":
         return None, [
             _error(
@@ -47,7 +41,7 @@ def open_kj_book(
             )
         ]
     try:
-        sheets = read_workbook(path)
+        return read_workbook(path), []
     except WorkbookReadError:
         return None, [
             _error(
@@ -57,7 +51,18 @@ def open_kj_book(
             )
         ]
 
-    issues: list[Issue] = []
+
+def open_kj_book(
+    path: Path, name_note: str = "Результат получит имя по умолчанию."
+) -> tuple[KjBook | None, list[Issue]]:
+    """Открывает КЖ целиком (все листы): как open_xlsx, плюс проверка имени файла.
+
+    Имя не по шаблону — предупреждение, name_note объясняет инженеру, чем это грозит (пустая строка — ничем).
+    """
+    sheets, issues = open_xlsx(path)
+    if sheets is None:
+        return None, issues
+
     name = parse_kj_filename(path.name)
     if name is None:
         issues.append(
@@ -91,3 +96,14 @@ def open_kj(
             )
         ]
     return KjInput(rows=book.sheets[sheet], name=book.name), issues
+
+
+def next_kj_name(path: Path, name: KjFileName | None, fallback: str) -> str:
+    """Имя КЖ следующей редакции «<ПС>. Кабельный журнал. Ред <N+1>.xlsx».
+
+    Если имя не по шаблону или редакция не целое число — «<имя исходного файла> (<fallback>).xlsx».
+    """
+    revision = name.revision_number if name else None
+    if name is None or revision is None:
+        return f"{path.stem} ({fallback}).xlsx"
+    return f"{name.substation}. Кабельный журнал. Ред {revision + 1}.xlsx"

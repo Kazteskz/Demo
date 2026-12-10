@@ -7,7 +7,7 @@ from app.domain.kj.filename import KjFileName
 from app.domain.tools.kj_compare import logic
 from app.infra.excel import highlight_cells, merged_ranges, write_table
 from app.tools.base import ToolFile, ToolInfo, ToolInput
-from app.tools.kj_input import KjInput, open_kj
+from app.tools.kj_input import KjInput, next_kj_name, open_kj
 
 
 def _revision_issues(old: KjFileName | None, new: KjFileName | None) -> list[Issue]:
@@ -42,11 +42,7 @@ def _output_names(new_path: Path, name: KjFileName | None, sheet: str) -> tuple[
 
     Без разобранного имени: КЖ — «<имя нового файла> (проверка)», ошибки — «Шкафы. Ошибки».
     """
-    revision = name.revision_number if name else None
-    if name is None or revision is None:
-        kj = f"{new_path.stem} (проверка).xlsx"
-    else:
-        kj = f"{name.substation}. {logic.KJ_TITLE}. Ред {revision + 1}.xlsx"
+    kj = next_kj_name(new_path, name, "проверка")
     errors = f"{logic.ERRORS_TITLE}{logic.output_suffix(sheet)}.xlsx"
     return kj, f"{name.substation}. {errors}" if name else errors
 

@@ -19,7 +19,6 @@ from app.domain.kj.table import COLUMN_TITLES, Rows, TableLayout, cell, locate_c
 DEFAULT_SHEET = "Вновь прокладываемый кабель"
 OLD_LABEL = "Старый КЖ"
 NEW_LABEL = "Новый КЖ"
-KJ_TITLE = "Кабельный журнал"
 ERRORS_TITLE = "Шкафы. Ошибки"
 ERRORS_HEADERS = ("Строка", "№ кабеля", "Ошибка")
 REMOVED = "Кабель удален"
