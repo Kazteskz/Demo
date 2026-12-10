@@ -10,12 +10,12 @@ def write_table(
     path: Path,
     sheet: str,
     headers: Sequence[str],
-    rows: Sequence[Sequence[str]],
+    rows: Sequence[Sequence[str | int | float]],
     widths: Sequence[int] | None = None,
 ) -> None:
-    """Один лист: жирная шапка с автофильтром и закреплением, значения — строго текстом.
+    """Один лист: жирная шапка с автофильтром и закреплением.
 
-    Текст пишется через write_string, поэтому «=D00+W1» не превращается в формулу.
+    Строки пишутся через write_string, поэтому «=D00+W1» не превращается в формулу; числа — числами.
     """
     workbook = xlsxwriter.Workbook(str(path))
     try:
@@ -26,7 +26,10 @@ def write_table(
             worksheet.write_string(0, col, title, header_format)
         for row_index, row in enumerate(rows, start=1):
             for col, value in enumerate(row):
-                worksheet.write_string(row_index, col, value, cell_format)
+                if isinstance(value, str):
+                    worksheet.write_string(row_index, col, value, cell_format)
+                else:
+                    worksheet.write_number(row_index, col, value, cell_format)
         for col, width in enumerate(widths or [20] * len(headers)):
             worksheet.set_column(col, col, width)
         worksheet.freeze_panes(1, 0)

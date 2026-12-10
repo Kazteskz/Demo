@@ -1,5 +1,6 @@
 """Список всех инструментов приложения: регистрируются здесь, порядок — порядок карточек на главной."""
 
+from app.tools.gks import GksTool
 from app.tools.kj_cabinets import KjCabinetsTool
 from app.tools.kj_compare import KjCompareTool
 from app.tools.registry import all_tools, register
@@ -13,3 +14,4 @@ def register_all() -> None:
     register(SksCableTool())
     register(KjCompareTool())
     register(KjCabinetsTool())
+    register(GksTool())
