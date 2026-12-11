@@ -84,7 +84,7 @@ def _optional_column(rows: Rows, data_start: int, variants: tuple[str, ...]) -> 
     return None
 
 
-def _is_existing(row: Sequence[object], layout: GksLayout) -> bool:
+def is_existing(row: Sequence[object], layout: GksLayout) -> bool:
     """Существующий кабель (по «Примечанию»): в спецификацию не входит."""
     return layout.note is not None and bool(_EXISTING_RE.search(clean(cell(row, layout.note))))
 
@@ -110,7 +110,7 @@ def validate(rows: Rows, sheet: str) -> tuple[GksLayout | None, list[Issue]]:
         for key, col in (("length", table.columns["length"]), ("fact", layout.fact)):
             if col is not None:
                 issues += check_length(cell(row, col), CellRef(sheet, excel_row, COLUMN_TITLES[key]))
-        if not _is_existing(row, layout) and not clean(cell(row, table.columns["brand"])):
+        if not is_existing(row, layout) and not clean(cell(row, table.columns["brand"])):
             issues.append(
                 Issue(
                     severity=Severity.ERROR,
@@ -149,7 +149,7 @@ def build(rows: Rows, layout: GksLayout) -> list[SpecRow]:
     pieces: dict[tuple[str, float], int] = {}
     totals: dict[str, float] = {}
     for _, row in cable_rows(rows, table):
-        if _is_existing(row, layout):
+        if is_existing(row, layout):
             continue
         brand = clean(cell(row, table.columns["brand"]))
         cores = clean(cell(row, table.columns["cores"])).replace(".", ",")

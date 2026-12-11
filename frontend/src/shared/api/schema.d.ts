@@ -56,6 +56,8 @@ export interface paths {
         /**
          * Create Job
          * @description Создаёт задание из загруженных файлов и сразу проверяет их; ошибки — в job.issues.
+         *
+         *     Обработчик async только ради чтения формы; файл больше лимита отклоняется до чтения в память.
          */
         post: operations["create_job_api_tools__tool_id__jobs_post"];
         delete?: never;

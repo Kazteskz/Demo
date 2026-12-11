@@ -1,0 +1,92 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project version="4">
+  <component name="AirWorkflowSchedules"><![CDATA[{}]]></component>
+  <component name="AutoImportSettings">
+    <option name="autoReloadType" value="ALL" />
+  </component>
+  <component name="ChangeListManager">
+    <list default="true" id="124e360a-096c-41db-8168-8cf0732942de" name="Changes" comment="">
+      <change afterPath="$PROJECT_DIR$/backend/app/domain/tools/ks_materials/__init__.py" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/backend/app/domain/tools/ks_materials/dictionary.py" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/backend/app/domain/tools/ks_materials/logic.py" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/backend/app/domain/tools/ks_materials/norms.py" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/backend/app/tools/ks_materials.py" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/backend/tests/api/test_ks_materials_api.py" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/backend/tests/domain/test_ks_materials.py" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/backend/tests/tools/test_ks_materials_real.py" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/CLAUDE.md" beforeDir="false" afterPath="$PROJECT_DIR$/CLAUDE.md" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/backend/app/domain/tools/gks/logic.py" beforeDir="false" afterPath="$PROJECT_DIR$/backend/app/domain/tools/gks/logic.py" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/backend/app/infra/excel/writer.py" beforeDir="false" afterPath="$PROJECT_DIR$/backend/app/infra/excel/writer.py" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/backend/app/tools/catalog.py" beforeDir="false" afterPath="$PROJECT_DIR$/backend/app/tools/catalog.py" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/frontend/src/shared/api/schema.d.ts" beforeDir="false" afterPath="$PROJECT_DIR$/frontend/src/shared/api/schema.d.ts" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/frontend/tsconfig.app.json" beforeDir="false" afterPath="$PROJECT_DIR$/frontend/tsconfig.app.json" afterDir="false" />
+    </list>
+    <option name="SHOW_DIALOG" value="false" />
+    <option name="HIGHLIGHT_CONFLICTS" value="true" />
+    <option name="HIGHLIGHT_NON_ACTIVE_CHANGELIST" value="false" />
+    <option name="LAST_RESOLUTION" value="IGNORE" />
+  </component>
+  <component name="Git.Settings">
+    <option name="RECENT_GIT_ROOT_PATH" value="$PROJECT_DIR$" />
+  </component>
+  <component name="ProjectColorInfo">{
+  &quot;associatedIndex&quot;: 1,
+  &quot;fromUser&quot;: false
+}</component>
+  <component name="ProjectId" id="3NJzHN4Zyt5phJUHsvHmBSrrdKw" />
+  <component name="ProjectViewState">
+    <option name="hideEmptyMiddlePackages" value="true" />
+    <option name="showLibraryContents" value="true" />
+  </component>
+  <component name="PropertiesComponent"><![CDATA[{
+  "keyToString": {
+    "ModuleVcsDetector.initialDetectionPerformed": "true",
+    "RunOnceActivity.ShowReadmeOnStart": "true",
+    "RunOnceActivity.git.unshallow": "true",
+    "RunOnceActivity.typescript.service.memoryLimit.init": "true",
+    "git-widget-placeholder": "main",
+    "javascript.preferred.runtime.type.id": "node",
+    "last_opened_file_path": "/Users/khalfin94gmail.com/Documents/Demo",
+    "node.js.detected.package.eslint": "true",
+    "node.js.detected.package.tslint": "true",
+    "node.js.selected.package.eslint": "(autodetect)",
+    "node.js.selected.package.tslint": "(autodetect)",
+    "nodejs_package_manager_path": "npm",
+    "python.packages.toolwindow.project.migrated.to.right.top.v2": "true",
+    "settings.editor.selected.configurable": "com.dp.ai.tool.code.settings.CodeAssistSettingsConfigurable",
+    "ts.external.directory.path": "/Users/khalfin94gmail.com/Documents/Demo/frontend/node_modules/typescript/lib"
+  }
+}]]></component>
+  <component name="SharedIndexes">
+    <attachedChunks>
+      <set>
+        <option value="bundled-js-predefined-d6986cc7102b-9f26556bf277-JavaScript-PY-263.8311.194" />
+        <option value="bundled-python-sdk-bd0420dd69d0-f23a76ab2c22-com.jetbrains.pycharm.pro.sharedIndexes.bundled-PY-263.8311.194" />
+      </set>
+    </attachedChunks>
+  </component>
+  <component name="TaskManager">
+    <task active="true" id="Default" summary="Default task">
+      <changelist id="124e360a-096c-41db-8168-8cf0732942de" name="Changes" comment="" />
+      <created>1796979869927</created>
+      <option name="number" value="Default" />
+      <option name="presentableId" value="Default" />
+      <updated>1796979869927</updated>
+      <workItem from="1796979871202" duration="17000" />
+      <workItem from="1796979927215" duration="148000" />
+      <workItem from="1796980084781" duration="2147000" />
+    </task>
+    <servers />
+  </component>
+  <component name="TypeScriptGeneratedFilesManager">
+    <option name="version" value="3" />
+  </component>
+  <component name="UnknownFeatures">
+    <option featureType="dependencySupport" implementationName="javascript:npm:react" />
+    <option featureType="dependencySupport" implementationName="javascript:npm:prettier" />
+    <option featureType="dependencySupport" implementationName="executable:docker" />
+    <option featureType="dependencySupport" implementationName="javascript:npm:tailwindcss" />
+    <option featureType="dependencySupport" implementationName="javascript:npm:vite" />
+    <option featureType="dependencySupport" implementationName="executable:kubectl" />
+  </component>
+</project>
