@@ -24,6 +24,14 @@ powershell -ExecutionPolicy ByPass -c "irm https://astral.sh/uv/install.ps1 | ie
 python3 -m pip install --user uv
 ```
 
+Если после установки `zsh: command not found: uv`, папки с uv нет в PATH. После `pip install --user` на macOS
+uv лежит в `~/Library/Python/3.12/bin`:
+
+```bash
+echo 'export PATH="$HOME/Library/Python/3.12/bin:$PATH"' >> ~/.zshrc
+source ~/.zshrc
+```
+
 Node 22 проще всего поставить через [nvm](https://github.com/nvm-sh/nvm) (`nvm install && nvm use` в папке
 `frontend`) или установщиком с nodejs.org.
 
