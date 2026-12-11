@@ -72,7 +72,8 @@ def _tool_files(storage: JobStorage, job: Job) -> dict[str, ToolFile]:
 
 
 def _describe_input(path: Path, input_def: ToolInput) -> JobInput:
-    """Для входа с выбором листа читает листы книги и сразу выбирает лист по умолчанию, если он есть."""
+    """Для входа с выбором листа читает листы книги и сразу выбирает лист: по умолчанию, если он есть,
+    иначе единственный лист книги."""
     if not input_def.sheet_select:
         return JobInput(filename=path.name)
     try:
@@ -80,6 +81,8 @@ def _describe_input(path: Path, input_def: ToolInput) -> JobInput:
     except WorkbookReadError:
         sheets = []  # саму ошибку чтения сообщит validate инструмента
     default = input_def.default_sheet if input_def.default_sheet in sheets else None
+    if default is None and len(sheets) == 1:
+        default = sheets[0]
     return JobInput(filename=path.name, sheets=sheets, sheet=default)
 
 

@@ -5,21 +5,21 @@
     <option name="autoReloadType" value="ALL" />
   </component>
   <component name="ChangeListManager">
-    <list default="true" id="124e360a-096c-41db-8168-8cf0732942de" name="Changes" comment="">
-      <change afterPath="$PROJECT_DIR$/backend/app/domain/tools/ks_materials/__init__.py" afterDir="false" />
-      <change afterPath="$PROJECT_DIR$/backend/app/domain/tools/ks_materials/dictionary.py" afterDir="false" />
-      <change afterPath="$PROJECT_DIR$/backend/app/domain/tools/ks_materials/logic.py" afterDir="false" />
-      <change afterPath="$PROJECT_DIR$/backend/app/domain/tools/ks_materials/norms.py" afterDir="false" />
-      <change afterPath="$PROJECT_DIR$/backend/app/tools/ks_materials.py" afterDir="false" />
-      <change afterPath="$PROJECT_DIR$/backend/tests/api/test_ks_materials_api.py" afterDir="false" />
-      <change afterPath="$PROJECT_DIR$/backend/tests/domain/test_ks_materials.py" afterDir="false" />
-      <change afterPath="$PROJECT_DIR$/backend/tests/tools/test_ks_materials_real.py" afterDir="false" />
+    <list default="true" id="124e360a-096c-41db-8168-8cf0732942de" name="Changes" comment="feat: add ks materials&#10;fix (fronted): deprecated path">
+      <change afterPath="$PROJECT_DIR$/.idea/misc.xml" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/backend/app/domain/tools/signals/__init__.py" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/backend/app/domain/tools/signals/logic.py" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/backend/app/domain/tools/signals/vocabulary.py" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/backend/app/tools/signals.py" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/backend/tests/api/test_signals_api.py" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/backend/tests/domain/test_signals.py" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/backend/tests/tools/test_signals_real.py" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/.idea/Demo.iml" beforeDir="false" afterPath="$PROJECT_DIR$/.idea/Demo.iml" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/.idea/workspace.xml" beforeDir="false" afterPath="$PROJECT_DIR$/.idea/workspace.xml" afterDir="false" />
       <change beforePath="$PROJECT_DIR$/CLAUDE.md" beforeDir="false" afterPath="$PROJECT_DIR$/CLAUDE.md" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/backend/app/domain/tools/gks/logic.py" beforeDir="false" afterPath="$PROJECT_DIR$/backend/app/domain/tools/gks/logic.py" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/backend/app/infra/excel/writer.py" beforeDir="false" afterPath="$PROJECT_DIR$/backend/app/infra/excel/writer.py" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/backend/app/services/jobs.py" beforeDir="false" afterPath="$PROJECT_DIR$/backend/app/services/jobs.py" afterDir="false" />
       <change beforePath="$PROJECT_DIR$/backend/app/tools/catalog.py" beforeDir="false" afterPath="$PROJECT_DIR$/backend/app/tools/catalog.py" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/frontend/src/shared/api/schema.d.ts" beforeDir="false" afterPath="$PROJECT_DIR$/frontend/src/shared/api/schema.d.ts" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/frontend/tsconfig.app.json" beforeDir="false" afterPath="$PROJECT_DIR$/frontend/tsconfig.app.json" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/backend/tests/api/test_jobs.py" beforeDir="false" afterPath="$PROJECT_DIR$/backend/tests/api/test_jobs.py" afterDir="false" />
     </list>
     <option name="SHOW_DIALOG" value="false" />
     <option name="HIGHLIGHT_CONFLICTS" value="true" />
@@ -28,6 +28,65 @@
   </component>
   <component name="Git.Settings">
     <option name="RECENT_GIT_ROOT_PATH" value="$PROJECT_DIR$" />
+  </component>
+  <component name="NextEditCompletionFeaturesState">
+    <decayedCancelled>
+      <entry key="MS100" value="1.0033186847853086" />
+      <entry key="MS500" value="2.0451964259399857" />
+      <entry key="S2" value="5.985383394396686" />
+      <entry key="S5" value="9.135070789505319" />
+      <entry key="S10" value="10.81433747992009" />
+      <entry key="S30" value="12.205092270264625" />
+      <entry key="S60" value="12.593521970695035" />
+      <entry key="M2" value="12.794445956710831" />
+      <entry key="M5" value="12.917215035790155" />
+      <entry key="M10" value="12.95851297367001" />
+      <entry key="M15" value="12.972320923951813" />
+      <entry key="M30" value="12.986149920533567" />
+      <entry key="H1" value="12.993072322617008" />
+      <entry key="H2" value="12.996535501609683" />
+      <entry key="H4" value="12.99826758584432" />
+      <entry key="D1" value="12.999711241393163" />
+      <entry key="W1" value="12.999958748209252" />
+    </decayedCancelled>
+    <decayedSelected>
+      <entry key="MS100" value="0.0" />
+      <entry key="MS500" value="0.0" />
+      <entry key="S2" value="0.0" />
+      <entry key="S5" value="0.0" />
+      <entry key="S10" value="0.0" />
+      <entry key="S30" value="0.0" />
+      <entry key="S60" value="0.0" />
+      <entry key="M2" value="0.0" />
+      <entry key="M5" value="0.0" />
+      <entry key="M10" value="0.0" />
+      <entry key="M15" value="0.0" />
+      <entry key="M30" value="0.0" />
+      <entry key="H1" value="0.0" />
+      <entry key="H2" value="0.0" />
+      <entry key="H4" value="0.0" />
+      <entry key="D1" value="0.0" />
+      <entry key="W1" value="0.0" />
+    </decayedSelected>
+    <decayedShown>
+      <entry key="MS100" value="0.9826666117272794" />
+      <entry key="MS500" value="2.03592339265109" />
+      <entry key="S2" value="5.97739270293409" />
+      <entry key="S5" value="9.129777773535917" />
+      <entry key="S10" value="10.811103142271529" />
+      <entry key="S30" value="12.203848253075613" />
+      <entry key="S60" value="12.592876542973398" />
+      <entry key="M2" value="12.794117166003895" />
+      <entry key="M5" value="12.917082031685341" />
+      <entry key="M10" value="12.958446221158122" />
+      <entry key="M15" value="12.972276366433698" />
+      <entry key="M30" value="12.986127613806143" />
+      <entry key="H1" value="12.993061162252454" />
+      <entry key="H2" value="12.9965299196761" />
+      <entry key="H4" value="12.998264794439564" />
+      <entry key="D1" value="12.999710776098196" />
+      <entry key="W1" value="12.999958681737052" />
+    </decayedShown>
   </component>
   <component name="ProjectColorInfo">{
   &quot;associatedIndex&quot;: 1,
@@ -46,7 +105,7 @@
     "RunOnceActivity.typescript.service.memoryLimit.init": "true",
     "git-widget-placeholder": "main",
     "javascript.preferred.runtime.type.id": "node",
-    "last_opened_file_path": "/Users/khalfin94gmail.com/Documents/Demo",
+    "last_opened_file_path": "/Users/khalfin94gmail.com/Documents/Demo/docs",
     "node.js.detected.package.eslint": "true",
     "node.js.detected.package.tslint": "true",
     "node.js.selected.package.eslint": "(autodetect)",
@@ -57,6 +116,11 @@
     "ts.external.directory.path": "/Users/khalfin94gmail.com/Documents/Demo/frontend/node_modules/typescript/lib"
   }
 }]]></component>
+  <component name="RecentsManager">
+    <key name="CopyFile.RECENT_KEYS">
+      <recent name="$PROJECT_DIR$/docs" />
+    </key>
+  </component>
   <component name="SharedIndexes">
     <attachedChunks>
       <set>
@@ -74,8 +138,17 @@
       <updated>1796979869927</updated>
       <workItem from="1796979871202" duration="17000" />
       <workItem from="1796979927215" duration="148000" />
-      <workItem from="1796980084781" duration="2147000" />
+      <workItem from="1796980084781" duration="8451000" />
     </task>
+    <task id="LOCAL-00001" summary="feat: add ks materials&#10;fix (fronted): deprecated path">
+      <option name="closed" value="true" />
+      <created>1796982960542</created>
+      <option name="number" value="00001" />
+      <option name="presentableId" value="LOCAL-00001" />
+      <option name="project" value="LOCAL" />
+      <updated>1796982960542</updated>
+    </task>
+    <option name="localTasksCounter" value="2" />
     <servers />
   </component>
   <component name="TypeScriptGeneratedFilesManager">
@@ -88,5 +161,9 @@
     <option featureType="dependencySupport" implementationName="javascript:npm:tailwindcss" />
     <option featureType="dependencySupport" implementationName="javascript:npm:vite" />
     <option featureType="dependencySupport" implementationName="executable:kubectl" />
+  </component>
+  <component name="VcsManagerConfiguration">
+    <MESSAGE value="feat: add ks materials&#10;fix (fronted): deprecated path" />
+    <option name="LAST_COMMIT_MESSAGE" value="feat: add ks materials&#10;fix (fronted): deprecated path" />
   </component>
 </project>

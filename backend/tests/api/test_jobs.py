@@ -119,15 +119,24 @@ def test_other_sheet_output_name(tmp_path: Path) -> None:
 
 
 def test_no_default_sheet_asks_to_choose(tmp_path: Path) -> None:
-    """Нет листа по умолчанию — лист не выбран, ошибка просит выбрать; после выбора всё работает."""
+    """Нет листа по умолчанию и листов несколько — лист не выбран, ошибка просит выбрать; после выбора
+    всё работает."""
     client = TestClient(create_app())
-    path = write_kj(tmp_path / KJ_NAME, kj_rows(("=A1", "=X00+W1", "=D01+U1")), sheet="Кабели")
+    rows = kj_rows(("=A1", "=X00+W1", "=D01+U1"))
+    path = write_kj_sheets(tmp_path / KJ_NAME, {"Кабели": rows, "Прочее": rows})
     job = upload(client, path).json()
     assert job["inputs"]["kj"]["sheet"] is None
     assert [i["code"] for i in job["issues"]] == ["file.no_sheet"]
 
     job = client.post(f"/api/jobs/{job['id']}/sheets", json={"sheets": {"kj": "Кабели"}}).json()
     assert (job["status"], job["issues"]) == ("ready", [])
+
+
+def test_single_sheet_is_selected(tmp_path: Path) -> None:
+    client = TestClient(create_app())
+    path = write_kj(tmp_path / KJ_NAME, kj_rows(("=A1", "=X00+W1", "=D01+U1")), sheet="Кабели")
+    job = upload(client, path).json()
+    assert (job["inputs"]["kj"]["sheet"], job["status"]) == ("Кабели", "ready")
 
 
 def test_unknown_sheet_rejected(tmp_path: Path) -> None:
