@@ -7,7 +7,7 @@ import { createJob, runJob, selectSheets } from './api';
 export type FlowStep = 'upload' | 'check' | 'result';
 
 /**
- * Хранит выбранные файлы и последнее состояние задания с сервера.
+ * Хранит выбранные файлы и последнее состояние задания с сервера; error — ошибка последнего действия.
  * Проверка запускается сама, как только выбраны все входы; смена листа — перепроверка.
  * step: upload — ждём файлы или идёт проверка; check — отчёт проверки; result — файл готов.
  */
@@ -27,25 +27,42 @@ export function useJobFlow(tool: ToolInfo) {
 
   const step: FlowStep = !job ? 'upload' : job.status === 'done' ? 'result' : 'check';
 
+  /** Забывает ошибки прошлых действий: на экране только ошибка последнего. */
+  function clearErrors() {
+    create.reset();
+    sheet.reset();
+    run.reset();
+  }
+
   /** Запоминает файл входа key; когда выбраны все входы — отправляет на проверку. */
   function selectFile(key: string, file: File) {
     const next = { ...files, [key]: file };
     setFiles(next);
-    if (tool.inputs.every((input) => next[input.key])) create.mutate(next);
+    if (tool.inputs.every((input) => next[input.key])) {
+      clearErrors();
+      create.mutate(next);
+    }
   }
 
   /** Выбирает лист входа key и перепроверяет файл. */
   function selectSheet(key: string, name: string) {
-    if (job) sheet.mutate({ jobId: job.id, key, name });
+    if (!job) return;
+    clearErrors();
+    sheet.mutate({ jobId: job.id, key, name });
+  }
+
+  /** Запускает обработку проверенного задания. */
+  function start() {
+    if (!job) return;
+    clearErrors();
+    run.mutate(job.id);
   }
 
   /** Сбрасывает всё к началу, чтобы загрузить другой или исправленный файл. */
   function reset() {
     setFiles({});
     setJob(undefined);
-    create.reset();
-    sheet.reset();
-    run.reset();
+    clearErrors();
   }
 
   return {
@@ -55,7 +72,7 @@ export function useJobFlow(tool: ToolInfo) {
     selectFile,
     selectSheet,
     reset,
-    start: () => job && run.mutate(job.id),
+    start,
     checking: create.isPending || sheet.isPending,
     running: run.isPending,
     error: create.error ?? sheet.error ?? run.error,

@@ -11,7 +11,7 @@ export function NotFoundPage() {
       status="404"
       title="Страница не найдена"
       extra={
-        <Button type="primary" onClick={() => navigate('/')}>
+        <Button type="primary" onClick={() => void navigate('/')}>
           К списку инструментов
         </Button>
       }

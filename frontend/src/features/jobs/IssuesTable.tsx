@@ -1,8 +1,7 @@
 /** Таблица найденных проблем во входных файлах: что не так, где (лист, строки, столбцы) и как исправить. */
 import { Table, Tag } from 'antd';
 import type { ColumnsType } from 'antd/es/table';
-import type { Issue } from '@/shared/api/types';
-import { groupIssues, type IssueGroup } from './groupIssues';
+import type { IssueGroup } from './groupIssues';
 import { RowsCell } from './RowsCell';
 
 const columns: ColumnsType<IssueGroup> = [
@@ -37,11 +36,10 @@ const columns: ColumnsType<IssueGroup> = [
 ];
 
 /**
- * Одинаковые проблемы (то же сообщение в том же файле и на том же листе) показываются одной строкой
+ * Проблемы, уже сведённые groupIssues (то же сообщение в том же файле и на том же листе), — одной строкой
  * со списком строк Excel. Столбец «Файл» — только если проблемы помечены файлом (инструмент с несколькими входами).
  */
-export function IssuesTable({ issues }: { issues: Issue[] }) {
-  const groups = groupIssues(issues);
+export function IssuesTable({ groups }: { groups: IssueGroup[] }) {
   const withFile = groups.some((g) => g.file);
   return (
     <Table<IssueGroup>

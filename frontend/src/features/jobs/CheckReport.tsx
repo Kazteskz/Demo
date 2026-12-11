@@ -40,7 +40,7 @@ export function CheckReport({ job, running, onRun, onReset }: Props) {
           description="Исправьте их в исходном файле и загрузите его заново."
         />
       )}
-      {job.issues.length > 0 && <IssuesTable issues={job.issues} />}
+      {groups.length > 0 && <IssuesTable groups={groups} />}
       <Space>
         {canRun && (
           <Button type="primary" size="large" loading={running} onClick={onRun}>

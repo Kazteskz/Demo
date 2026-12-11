@@ -29,9 +29,10 @@ export function InputSummary({ tool, job, disabled, onSelectSheet }: Props) {
               </Typography.Text>
             </span>
             {input.sheet_select && item.sheets.length > 0 && (
-              <label className="flex items-center gap-2">
+              <span className="flex items-center gap-2">
                 <Typography.Text type="secondary">Лист:</Typography.Text>
                 <Select
+                  aria-label={`Лист файла «${input.title}»`}
                   className="min-w-72"
                   value={item.sheet ?? undefined}
                   placeholder="Выберите лист"
@@ -40,7 +41,7 @@ export function InputSummary({ tool, job, disabled, onSelectSheet }: Props) {
                   options={item.sheets.map((name) => ({ value: name, label: name }))}
                   onChange={(name: string) => onSelectSheet(input.key, name)}
                 />
-              </label>
+              </span>
             )}
           </div>
         );

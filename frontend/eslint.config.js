@@ -19,9 +19,13 @@ const app = { group: ['@/app', '@/app/*'], message: pages.message };
 export default tseslint.config(
   { ignores: ['dist', 'src/shared/api/schema.d.ts'] },
   {
-    extends: [js.configs.recommended, ...tseslint.configs.recommended],
+    // TypeChecked: правила с учётом типов — забытые await, промисы в обработчиках, лишние приведения
+    extends: [js.configs.recommended, ...tseslint.configs.recommendedTypeChecked],
     files: ['**/*.{ts,tsx}'],
-    languageOptions: { globals: globals.browser },
+    languageOptions: {
+      globals: globals.browser,
+      parserOptions: { projectService: true, tsconfigRootDir: import.meta.dirname },
+    },
     plugins: { 'react-hooks': reactHooks, 'react-refresh': reactRefresh },
     rules: {
       ...reactHooks.configs.recommended.rules,
