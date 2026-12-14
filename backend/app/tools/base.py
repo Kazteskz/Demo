@@ -76,7 +76,7 @@ class ToolFile:
 
 
 class Tool(Protocol):
-    """Инструмент: логика в domain/tools/<id>/, здесь — связка с файлами."""
+    """Инструмент: логика в domain/tools/<раздел>/<id>/, здесь — связка с файлами."""
 
     info: ToolInfo
 
