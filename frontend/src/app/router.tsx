@@ -1,4 +1,4 @@
-/** Маршруты: раздел «КЖ» (список и страницы инструментов), раздел «Смета», 404. */
+/** Маршруты: раздел «КЖ» (/, /tools/:id), раздел «Смета» (/estimate, /estimate/tools/:id), 404. */
 import { createBrowserRouter } from 'react-router';
 import { EstimatePage } from '@/pages/EstimatePage';
 import { NotFoundPage } from '@/pages/NotFoundPage';
@@ -13,6 +13,7 @@ export const router = createBrowserRouter([
       { index: true, element: <ToolsPage /> },
       { path: 'tools/:toolId', element: <ToolPage /> },
       { path: 'estimate', element: <EstimatePage /> },
+      { path: 'estimate/tools/:toolId', element: <ToolPage /> },
       { path: '*', element: <NotFoundPage /> },
     ],
   },

@@ -1,35 +1,66 @@
-/** Поле загрузки одного входного файла инструмента (перетаскивание или выбор). */
+/** Поле загрузки входного файла инструмента (перетаскивание или выбор); у входа multiple — нескольких. */
 import { FileExcelOutlined, InboxOutlined } from '@ant-design/icons';
-import { Upload, Typography } from 'antd';
+import { Tag, Typography, Upload } from 'antd';
 import type { ToolInput } from '@/shared/api/types';
 
 interface Props {
   input: ToolInput;
-  file: File | undefined;
+  files: File[];
   disabled: boolean;
-  onSelect: (file: File) => void;
+  onSelect: (files: File[]) => void;
+  onRemove: (name: string) => void;
 }
 
-/** Принимает один файл с расширением из input.accept; файл не отправляется сам — его забирает onSelect. */
-export function FileDrop({ input, file, disabled, onSelect }: Props) {
+/**
+ * Принимает файлы с расширением из input.accept; они не отправляются сами — их забирает onSelect
+ * (одним списком на каждый выбор). У входа multiple под полем — выбранные файлы, каждый можно убрать.
+ */
+export function FileDrop({ input, files, disabled, onSelect, onRemove }: Props) {
+  const single = !input.multiple ? files[0] : undefined;
+  const hint = input.multiple
+    ? files.length
+      ? `Выбрано файлов: ${files.length}. Перетащите ещё, чтобы добавить`
+      : input.description
+    : single
+      ? `${input.title}: перетащите другой файл, чтобы заменить`
+      : input.description;
+
   return (
-    <Upload.Dragger
-      accept={input.accept.join(',')}
-      multiple={false}
-      showUploadList={false}
-      disabled={disabled}
-      beforeUpload={(selected) => {
-        onSelect(selected);
-        return false;
-      }}
-    >
-      <p className="ant-upload-drag-icon">{file ? <FileExcelOutlined /> : <InboxOutlined />}</p>
-      <Typography.Text strong className="block">
-        {file ? file.name : input.title}
-      </Typography.Text>
-      <Typography.Text type="secondary" className="block px-6 text-sm">
-        {file ? `${input.title}: перетащите другой файл, чтобы заменить` : input.description}
-      </Typography.Text>
-    </Upload.Dragger>
+    <div className="flex flex-col gap-3">
+      <Upload.Dragger
+        accept={input.accept.join(',')}
+        multiple={input.multiple}
+        showUploadList={false}
+        disabled={disabled}
+        beforeUpload={(file, batch) => {
+          // beforeUpload вызывается для каждого файла пачки: отдаём пачку один раз, на последнем
+          if (file === batch[batch.length - 1]) onSelect(batch);
+          return false;
+        }}
+      >
+        <p className="ant-upload-drag-icon">{single ? <FileExcelOutlined /> : <InboxOutlined />}</p>
+        <Typography.Text strong className="block">
+          {single ? single.name : input.title}
+        </Typography.Text>
+        <Typography.Text type="secondary" className="block px-6 text-sm">
+          {hint}
+        </Typography.Text>
+      </Upload.Dragger>
+      {input.multiple && files.length > 0 && (
+        <div className="flex flex-wrap gap-2">
+          {files.map((file) => (
+            <Tag
+              key={file.name}
+              icon={<FileExcelOutlined />}
+              closable={!disabled}
+              onClose={() => onRemove(file.name)}
+              className="!m-0"
+            >
+              {file.name}
+            </Tag>
+          ))}
+        </div>
+      )}
+    </div>
   );
 }

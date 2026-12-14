@@ -5,13 +5,51 @@
     <option name="autoReloadType" value="ALL" />
   </component>
   <component name="ChangeListManager">
-    <list default="true" id="124e360a-096c-41db-8168-8cf0732942de" name="Changes" comment="feat: add signals tool">
-      <change afterPath="$PROJECT_DIR$/frontend/src/app/HeaderNav.tsx" afterDir="false" />
-      <change afterPath="$PROJECT_DIR$/frontend/src/pages/EstimatePage.tsx" afterDir="false" />
+    <list default="true" id="124e360a-096c-41db-8168-8cf0732942de" name="Changes" comment="feat: add nav header">
+      <change afterPath="$PROJECT_DIR$/backend/app/domain/tools/cost_breakdown/commissioning.py" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/backend/app/domain/tools/cost_breakdown/estimate.py" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/backend/app/domain/tools/cost_breakdown/logic.py" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/backend/app/infra/excel/report.py" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/backend/app/tools/cost_breakdown.py" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/backend/tests/api/test_cost_breakdown_api.py" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/backend/tests/domain/test_cost_breakdown.py" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/backend/tests/tools/test_cost_breakdown_real.py" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/frontend/src/features/jobs/ParamsForm.tsx" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/frontend/src/features/jobs/useJobParams.ts" afterDir="false" />
       <change beforePath="$PROJECT_DIR$/.idea/workspace.xml" beforeDir="false" afterPath="$PROJECT_DIR$/.idea/workspace.xml" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/backend/app/core/config.py" beforeDir="false" afterPath="$PROJECT_DIR$/backend/app/core/config.py" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/frontend/src/app/AppLayout.tsx" beforeDir="false" afterPath="$PROJECT_DIR$/frontend/src/app/AppLayout.tsx" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/CLAUDE.md" beforeDir="false" afterPath="$PROJECT_DIR$/CLAUDE.md" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/backend/app/api/jobs.py" beforeDir="false" afterPath="$PROJECT_DIR$/backend/app/api/jobs.py" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/backend/app/infra/excel/__init__.py" beforeDir="false" afterPath="$PROJECT_DIR$/backend/app/infra/excel/__init__.py" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/backend/app/services/jobs.py" beforeDir="false" afterPath="$PROJECT_DIR$/backend/app/services/jobs.py" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/backend/app/tools/base.py" beforeDir="false" afterPath="$PROJECT_DIR$/backend/app/tools/base.py" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/backend/app/tools/catalog.py" beforeDir="false" afterPath="$PROJECT_DIR$/backend/app/tools/catalog.py" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/backend/app/tools/gks.py" beforeDir="false" afterPath="$PROJECT_DIR$/backend/app/tools/gks.py" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/backend/app/tools/kj_cabinets.py" beforeDir="false" afterPath="$PROJECT_DIR$/backend/app/tools/kj_cabinets.py" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/backend/app/tools/kj_compare.py" beforeDir="false" afterPath="$PROJECT_DIR$/backend/app/tools/kj_compare.py" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/backend/app/tools/ks_materials.py" beforeDir="false" afterPath="$PROJECT_DIR$/backend/app/tools/ks_materials.py" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/backend/app/tools/signals.py" beforeDir="false" afterPath="$PROJECT_DIR$/backend/app/tools/signals.py" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/backend/app/tools/sks_cable.py" beforeDir="false" afterPath="$PROJECT_DIR$/backend/app/tools/sks_cable.py" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/backend/tests/tools/test_kj_cabinets_real.py" beforeDir="false" afterPath="$PROJECT_DIR$/backend/tests/tools/test_kj_cabinets_real.py" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/backend/tests/tools/test_kj_compare_real.py" beforeDir="false" afterPath="$PROJECT_DIR$/backend/tests/tools/test_kj_compare_real.py" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/backend/tests/tools/test_sks_cable_real.py" beforeDir="false" afterPath="$PROJECT_DIR$/backend/tests/tools/test_sks_cable_real.py" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/frontend/src/app/HeaderNav.tsx" beforeDir="false" afterPath="$PROJECT_DIR$/frontend/src/app/HeaderNav.tsx" afterDir="false" />
       <change beforePath="$PROJECT_DIR$/frontend/src/app/router.tsx" beforeDir="false" afterPath="$PROJECT_DIR$/frontend/src/app/router.tsx" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/frontend/src/features/jobs/CheckReport.test.tsx" beforeDir="false" afterPath="$PROJECT_DIR$/frontend/src/features/jobs/CheckReport.test.tsx" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/frontend/src/features/jobs/CheckReport.tsx" beforeDir="false" afterPath="$PROJECT_DIR$/frontend/src/features/jobs/CheckReport.tsx" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/frontend/src/features/jobs/FileDrop.tsx" beforeDir="false" afterPath="$PROJECT_DIR$/frontend/src/features/jobs/FileDrop.tsx" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/frontend/src/features/jobs/InputSummary.tsx" beforeDir="false" afterPath="$PROJECT_DIR$/frontend/src/features/jobs/InputSummary.tsx" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/frontend/src/features/jobs/JobResult.tsx" beforeDir="false" afterPath="$PROJECT_DIR$/frontend/src/features/jobs/JobResult.tsx" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/frontend/src/features/jobs/JobRunner.tsx" beforeDir="false" afterPath="$PROJECT_DIR$/frontend/src/features/jobs/JobRunner.tsx" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/frontend/src/features/jobs/api.ts" beforeDir="false" afterPath="$PROJECT_DIR$/frontend/src/features/jobs/api.ts" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/frontend/src/features/jobs/useJobFlow.test.tsx" beforeDir="false" afterPath="$PROJECT_DIR$/frontend/src/features/jobs/useJobFlow.test.tsx" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/frontend/src/features/jobs/useJobFlow.ts" beforeDir="false" afterPath="$PROJECT_DIR$/frontend/src/features/jobs/useJobFlow.ts" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/frontend/src/features/tools/ToolCard.tsx" beforeDir="false" afterPath="$PROJECT_DIR$/frontend/src/features/tools/ToolCard.tsx" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/frontend/src/features/tools/ToolsList.tsx" beforeDir="false" afterPath="$PROJECT_DIR$/frontend/src/features/tools/ToolsList.tsx" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/frontend/src/features/tools/useTools.ts" beforeDir="false" afterPath="$PROJECT_DIR$/frontend/src/features/tools/useTools.ts" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/frontend/src/pages/EstimatePage.tsx" beforeDir="false" afterPath="$PROJECT_DIR$/frontend/src/pages/EstimatePage.tsx" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/frontend/src/pages/ToolsPage.tsx" beforeDir="false" afterPath="$PROJECT_DIR$/frontend/src/pages/ToolsPage.tsx" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/frontend/src/shared/api/schema.d.ts" beforeDir="false" afterPath="$PROJECT_DIR$/frontend/src/shared/api/schema.d.ts" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/frontend/src/shared/api/types.ts" beforeDir="false" afterPath="$PROJECT_DIR$/frontend/src/shared/api/types.ts" afterDir="false" />
     </list>
     <option name="SHOW_DIALOG" value="false" />
     <option name="HIGHLIGHT_CONFLICTS" value="true" />
@@ -21,37 +59,37 @@
   <component name="Git.Settings">
     <option name="RECENT_GIT_ROOT_PATH" value="$PROJECT_DIR$" />
   </component>
-  <component name="GitHubPullRequestSearchHistory"><![CDATA[{
-  "lastFilter": {
-    "state": "OPEN",
-    "assignee": "khalfin1994"
+  <component name="GitHubPullRequestSearchHistory">{
+  &quot;lastFilter&quot;: {
+    &quot;state&quot;: &quot;OPEN&quot;,
+    &quot;assignee&quot;: &quot;khalfin1994&quot;
   }
-}]]></component>
-  <component name="GithubPullRequestsUISettings"><![CDATA[{
-  "selectedUrlAndAccountId": {
-    "url": "https://github.com/Kazteskz/Demo.git",
-    "accountId": "c07c66e6-948c-468e-ba3c-c05c69f969cd"
+}</component>
+  <component name="GithubPullRequestsUISettings">{
+  &quot;selectedUrlAndAccountId&quot;: {
+    &quot;url&quot;: &quot;https://github.com/Kazteskz/Demo.git&quot;,
+    &quot;accountId&quot;: &quot;c07c66e6-948c-468e-ba3c-c05c69f969cd&quot;
   }
-}]]></component>
+}</component>
   <component name="NextEditCompletionFeaturesState">
     <decayedCancelled>
-      <entry key="MS100" value="1.4260313625078471" />
-      <entry key="MS500" value="3.879884589745461" />
-      <entry key="S2" value="6.250239047205226" />
-      <entry key="S5" value="7.191675323791852" />
-      <entry key="S10" value="7.574434560482815" />
-      <entry key="S30" value="7.853025863551084" />
-      <entry key="S60" value="7.925848862194888" />
-      <entry key="M2" value="7.962756541548434" />
-      <entry key="M5" value="7.988145656009726" />
-      <entry key="M10" value="8.30642965828915" />
-      <entry key="M15" value="9.46341687937174" />
-      <entry key="M30" value="15.021481753419236" />
-      <entry key="H1" value="24.311754096904135" />
-      <entry key="H2" value="34.19384418425245" />
-      <entry key="H4" value="41.97891208476196" />
-      <entry key="D1" value="50.872848767515116" />
-      <entry key="W1" value="52.68793122498025" />
+      <entry key="MS100" value="1.000004094972353" />
+      <entry key="MS500" value="1.1262432876442212" />
+      <entry key="S2" value="2.120685804775092" />
+      <entry key="S5" value="2.9499932873290025" />
+      <entry key="S10" value="3.400966028511442" />
+      <entry key="S30" value="3.7866003875461334" />
+      <entry key="S60" value="4.137262127188309" />
+      <entry key="M2" value="5.664597207414009" />
+      <entry key="M5" value="10.379096115608672" />
+      <entry key="M10" value="14.649691311276557" />
+      <entry key="M15" value="17.37960050227649" />
+      <entry key="M30" value="24.363966095301336" />
+      <entry key="H1" value="34.69824240172469" />
+      <entry key="H2" value="45.69998572045716" />
+      <entry key="H4" value="54.459381279792076" />
+      <entry key="D1" value="64.56737753390112" />
+      <entry key="W1" value="66.64276486284894" />
     </decayedCancelled>
     <decayedSelected>
       <entry key="MS100" value="0.0" />
@@ -73,23 +111,23 @@
       <entry key="W1" value="0.0" />
     </decayedSelected>
     <decayedShown>
-      <entry key="MS100" value="1.3976586270901414" />
-      <entry key="MS500" value="3.863337023428622" />
-      <entry key="S2" value="6.243479684688381" />
-      <entry key="S5" value="7.188560868037658" />
-      <entry key="S10" value="7.572794101434413" />
-      <entry key="S30" value="7.852458874452456" />
-      <entry key="S60" value="7.925562732993046" />
-      <entry key="M2" value="7.9626128094163215" />
-      <entry key="M5" value="7.988087599056236" />
-      <entry key="M10" value="8.306379688258861" />
-      <entry key="M15" value="9.463331244134523" />
-      <entry key="M30" value="15.021315296248101" />
-      <entry key="H1" value="24.31157802323958" />
-      <entry key="H2" value="34.19371464148497" />
-      <entry key="H4" value="41.97883323875769" />
-      <entry key="D1" value="50.87283325136163" />
-      <entry key="W1" value="52.68792894379154" />
+      <entry key="MS100" value="1.0242347342472938E-4" />
+      <entry key="MS500" value="0.28342853070882634" />
+      <entry key="S2" value="1.7491062870237521" />
+      <entry key="S5" value="2.7798841804531613" />
+      <entry key="S10" value="3.3117873859803164" />
+      <entry key="S30" value="3.755891693496349" />
+      <entry key="S60" value="4.121705513725248" />
+      <entry key="M2" value="5.656579874049178" />
+      <entry key="M5" value="10.375675288002574" />
+      <entry key="M10" value="14.647898025211502" />
+      <entry key="M15" value="17.378350972188503" />
+      <entry key="M30" value="24.36322829253704" />
+      <entry key="H1" value="34.69778025135034" />
+      <entry key="H2" value="45.69970976935956" />
+      <entry key="H4" value="54.459227456261004" />
+      <entry key="D1" value="64.56734915212077" />
+      <entry key="W1" value="66.64276073265398" />
     </decayedShown>
   </component>
   <component name="ProjectColorInfo">{
@@ -143,7 +181,7 @@
       <workItem from="1796979871202" duration="17000" />
       <workItem from="1796979927215" duration="148000" />
       <workItem from="1796980084781" duration="8686000" />
-      <workItem from="1797217133678" duration="2768000" />
+      <workItem from="1797217133678" duration="7063000" />
     </task>
     <task id="LOCAL-00001" summary="feat: add ks materials&#10;fix (fronted): deprecated path">
       <option name="closed" value="true" />
@@ -161,7 +199,15 @@
       <option name="project" value="LOCAL" />
       <updated>1796989993312</updated>
     </task>
-    <option name="localTasksCounter" value="3" />
+    <task id="LOCAL-00003" summary="feat: add nav header">
+      <option name="closed" value="true" />
+      <created>1797222207568</created>
+      <option name="number" value="00003" />
+      <option name="presentableId" value="LOCAL-00003" />
+      <option name="project" value="LOCAL" />
+      <updated>1797222207568</updated>
+    </task>
+    <option name="localTasksCounter" value="4" />
     <servers />
   </component>
   <component name="TypeScriptGeneratedFilesManager">
@@ -178,6 +224,7 @@
   <component name="VcsManagerConfiguration">
     <MESSAGE value="feat: add ks materials&#10;fix (fronted): deprecated path" />
     <MESSAGE value="feat: add signals tool" />
-    <option name="LAST_COMMIT_MESSAGE" value="feat: add signals tool" />
+    <MESSAGE value="feat: add nav header" />
+    <option name="LAST_COMMIT_MESSAGE" value="feat: add nav header" />
   </component>
 </project>

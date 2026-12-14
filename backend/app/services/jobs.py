@@ -1,4 +1,5 @@
-"""Сценарий задания: загрузка файлов → проверка (validate) → [смена листа] → запуск (run) → скачивание."""
+"""Сценарий задания: загрузка файлов → проверка (validate) → [смена листа] → запуск (run) с параметрами →
+скачивание. Выполненное задание можно запустить снова с другими параметрами."""
 
 import logging
 from collections.abc import Iterator
@@ -14,13 +15,14 @@ from app.core.errors import AppError, NotFoundError
 from app.core.issues import Issue, has_errors
 from app.infra.excel import WorkbookReadError, sheet_names
 from app.infra.storage.jobs import JobStorage, safe_filename
-from app.tools.base import Tool, ToolFile, ToolInput
+from app.tools.base import Tool, ToolFile, ToolInput, ToolParam
 from app.tools.registry import get_tool
 
 log = logging.getLogger(__name__)
 
 MAX_UPLOAD_MB = 50
 MAX_UPLOAD_BYTES = MAX_UPLOAD_MB * 1024 * 1024
+MAX_UPLOAD_FILES = 200  # файлов в одном задании (смет в раскладке бывает несколько десятков)
 
 
 class JobStatus(StrEnum):
@@ -33,9 +35,13 @@ class JobStatus(StrEnum):
 
 
 class JobInput(BaseModel):
-    """Загруженный файл: имя, листы книги (если инструмент даёт выбрать лист) и выбранный лист."""
+    """Загруженный файл: имя, листы книги (если инструмент даёт выбрать лист) и выбранный лист.
+
+    filenames — все файлы входа с несколькими файлами (filename — первый из них); у обычного входа пусто.
+    """
 
     filename: str
+    filenames: list[str] = []
     sheets: list[str] = []
     sheet: str | None = None
 
@@ -50,6 +56,7 @@ class Job(BaseModel):
     inputs: dict[str, JobInput]
     issues: list[Issue]
     outputs: list[str] = []
+    params: dict[str, float] = {}
 
 
 def _storage() -> JobStorage:
@@ -65,8 +72,13 @@ def _save(storage: JobStorage, job: Job) -> Job:
 
 def _tool_files(storage: JobStorage, job: Job) -> dict[str, ToolFile]:
     """Входные файлы задания для инструмента: путь и выбранный лист по ключам ToolInput.key."""
+    folder = storage.input_dir(job.id)
     return {
-        key: ToolFile(path=storage.input_dir(job.id) / item.filename, sheet=item.sheet)
+        key: ToolFile(
+            path=folder / item.filename,
+            sheet=item.sheet,
+            paths=tuple(folder / name for name in item.filenames or [item.filename]),
+        )
         for key, item in job.inputs.items()
     }
 
@@ -111,26 +123,51 @@ def _validate(storage: JobStorage, tool: Tool, job: Job) -> Job:
     return _save(storage, job)
 
 
-def create_job(tool_id: str, uploads: dict[str, tuple[str, bytes]]) -> Job:
-    """Сохраняет загруженные файлы (ключ → (имя, содержимое)) и сразу проверяет их.
+def _check_uploads(tool: Tool, uploads: dict[str, list[tuple[str, bytes]]]) -> None:
+    """Все входы загружены, в обычном входе один файл, имена в одном входе не повторяются, размер в лимите.
 
-    Нет обязательного файла или файл слишком большой — AppError, задание не создаётся.
+    Нарушение — AppError, задание не создаётся.
     """
-    tool = get_tool(tool_id)
-    missing = [i.title for i in tool.info.inputs if i.key not in uploads]
+    missing = [i.title for i in tool.info.inputs if not uploads.get(i.key)]
     if missing:
         raise AppError("Не загружены файлы: " + ", ".join(f"«{m}»" for m in missing))
-    for filename, content in uploads.values():
-        if len(content) > MAX_UPLOAD_BYTES:
-            raise AppError(f"Файл «{filename}» больше {MAX_UPLOAD_MB} МБ.")
+    for input_def in tool.info.inputs:
+        files = uploads[input_def.key]
+        if not input_def.multiple and len(files) > 1:
+            raise AppError(f"В поле «{input_def.title}» нужен один файл.")
+        names = [safe_filename(name) for name, _ in files]
+        repeated = sorted({name for name in names if names.count(name) > 1})
+        if repeated:
+            raise AppError(
+                f"В поле «{input_def.title}» несколько файлов с одинаковым именем: "
+                + ", ".join(f"«{name}»" for name in repeated)
+                + ". Переименуйте их или оставьте один."
+            )
+    for files in uploads.values():
+        for filename, content in files:
+            if len(content) > MAX_UPLOAD_BYTES:
+                raise AppError(f"Файл «{filename}» больше {MAX_UPLOAD_MB} МБ.")
+
+
+def create_job(tool_id: str, uploads: dict[str, list[tuple[str, bytes]]]) -> Job:
+    """Сохраняет загруженные файлы (ключ входа → [(имя, содержимое)]) и сразу проверяет их.
+
+    Нет обязательного файла, лишний файл в обычном входе или файл слишком большой — AppError,
+    задание не создаётся. Файлы разных входов лежат в одной папке: одинаковые имена у разных входов
+    инструменты с несколькими входами не используют.
+    """
+    tool = get_tool(tool_id)
+    _check_uploads(tool, uploads)
 
     storage = _storage()
     job_id = storage.create()
     inputs = {}
     for input_def in tool.info.inputs:
-        filename, content = uploads[input_def.key]
-        path = storage.save_input(job_id, filename, content)
-        inputs[input_def.key] = _describe_input(path, input_def)
+        paths = [storage.save_input(job_id, name, content) for name, content in uploads[input_def.key]]
+        item = _describe_input(paths[0], input_def)
+        if input_def.multiple:
+            item.filenames = [path.name for path in paths]
+        inputs[input_def.key] = item
 
     job = Job(
         id=job_id,
@@ -168,22 +205,51 @@ def select_sheets(job_id: str, choice: dict[str, str]) -> Job:
     return _validate(_storage(), get_tool(job.tool_id), job)
 
 
-def run_job(job_id: str) -> Job:
-    """Запускает обработку задания в статусе ready; результат — в job.outputs (имена файлов).
+def _resolve_params(definitions: list[ToolParam], given: dict[str, float]) -> dict[str, float]:
+    """Параметры запуска с умолчаниями; нет обязательного или значение вне границ — AppError.
 
-    Повторный запуск выполненного задания просто возвращает его.
+    Неизвестные параметры отбрасываются (в лог): их присылает вкладка, открытая до обновления программы.
+    """
+    unknown = sorted(set(given) - {d.key for d in definitions})
+    if unknown:
+        log.warning("Пропущены неизвестные параметры запуска: %s", ", ".join(unknown))
+    result: dict[str, float] = {}
+    for d in definitions:
+        value = given.get(d.key, d.default)
+        if value is None:
+            raise AppError(f"Укажите «{d.title}».")
+        if (d.min is not None and value < d.min) or (d.max is not None and value > d.max):
+            bounds = " ".join(
+                part
+                for part in (
+                    f"не меньше {d.min:g}" if d.min is not None else "",
+                    f"не больше {d.max:g}" if d.max is not None else "",
+                )
+                if part
+            )
+            raise AppError(f"«{d.title}»: значение должно быть {bounds}.")
+        result[d.key] = value
+    return result
+
+
+def run_job(job_id: str, params: dict[str, float] | None = None) -> Job:
+    """Запускает обработку задания в статусе ready с параметрами; результат — в job.outputs (имена файлов).
+
+    Выполненное задание с теми же параметрами просто возвращается, с другими — считается заново.
     """
     job = get_job(job_id)
-    if job.status is JobStatus.DONE:
+    tool = get_tool(job.tool_id)
+    resolved = _resolve_params(tool.info.params, params or {})
+    if job.status is JobStatus.DONE and resolved == job.params:
         return job
-    if job.status is not JobStatus.READY:
+    if job.status not in (JobStatus.READY, JobStatus.DONE):
         raise AppError("Запуск невозможен: сначала исправьте ошибки в файле и загрузите его заново.")
 
     storage = _storage()
-    tool = get_tool(job.tool_id)
     with _failure_guard(storage, job, "обработке"):
-        outputs = tool.run(_tool_files(storage, job), storage.output_dir(job.id))
+        outputs = tool.run(_tool_files(storage, job), storage.output_dir(job.id), resolved)
     job.outputs = [path.name for path in outputs]
+    job.params = resolved
     job.status = JobStatus.DONE
     return _save(storage, job)
 

@@ -1,10 +1,11 @@
 /** Рабочая область инструмента: шаги «Загрузка → Проверка → Результат» поверх useJobFlow. */
-import { Alert, Card, Spin, Steps } from 'antd';
+import { Alert, Button, Card, Spin, Steps } from 'antd';
 import type { ToolInfo } from '@/shared/api/types';
 import { CheckReport } from './CheckReport';
 import { FileDrop } from './FileDrop';
 import { InputSummary } from './InputSummary';
 import { JobResult } from './JobResult';
+import { ParamsForm } from './ParamsForm';
 import { useJobFlow, type FlowStep } from './useJobFlow';
 
 const STEP_INDEX: Record<FlowStep, number> = { upload: 0, check: 1, result: 2 };
@@ -12,6 +13,14 @@ const STEP_INDEX: Record<FlowStep, number> = { upload: 0, check: 1, result: 2 };
 /** Показывает шаги и содержимое текущего шага; ошибки сервера — над содержимым. */
 export function JobRunner({ tool }: { tool: ToolInfo }) {
   const flow = useJobFlow(tool);
+  const paramsForm = tool.params.length > 0 && (
+    <ParamsForm
+      params={tool.params}
+      values={flow.params.values}
+      disabled={flow.running}
+      onChange={flow.params.setValue}
+    />
+  );
 
   return (
     <Card>
@@ -22,17 +31,33 @@ export function JobRunner({ tool }: { tool: ToolInfo }) {
       />
       {flow.error && <Alert className="!mb-4" type="error" showIcon title={flow.error.message} />}
       {flow.step === 'upload' && (
-        <Spin spinning={flow.checking} tip="Проверяем файл…">
-          <div className="grid gap-4 md:grid-cols-2">
-            {tool.inputs.map((input) => (
-              <FileDrop
-                key={input.key}
-                input={input}
-                file={flow.files[input.key]}
-                disabled={flow.checking}
-                onSelect={(file) => flow.selectFile(input.key, file)}
-              />
-            ))}
+        <Spin spinning={flow.checking} tip="Проверяем файлы…">
+          <div className="flex flex-col gap-4">
+            <div className={tool.inputs.length > 1 ? 'grid gap-4 md:grid-cols-2' : ''}>
+              {tool.inputs.map((input) => (
+                <FileDrop
+                  key={input.key}
+                  input={input}
+                  files={flow.files[input.key] ?? []}
+                  disabled={flow.checking}
+                  onSelect={(files) => flow.selectFiles(input.key, files)}
+                  onRemove={(name) => flow.removeFile(input.key, name)}
+                />
+              ))}
+            </div>
+            {flow.manualCheck && (
+              <div>
+                <Button
+                  type="primary"
+                  size="large"
+                  disabled={!flow.canCheck}
+                  loading={flow.checking}
+                  onClick={flow.check}
+                >
+                  Проверить
+                </Button>
+              </div>
+            )}
           </div>
         </Spin>
       )}
@@ -47,6 +72,8 @@ export function JobRunner({ tool }: { tool: ToolInfo }) {
             />
             <CheckReport
               job={flow.job}
+              params={flow.job.status === 'ready' ? paramsForm : null}
+              runDisabled={!flow.params.complete}
               running={flow.running}
               onRun={flow.start}
               onReset={flow.reset}
@@ -54,7 +81,16 @@ export function JobRunner({ tool }: { tool: ToolInfo }) {
           </div>
         </Spin>
       )}
-      {flow.step === 'result' && flow.job && <JobResult job={flow.job} onReset={flow.reset} />}
+      {flow.step === 'result' && flow.job && (
+        <JobResult
+          job={flow.job}
+          params={paramsForm}
+          canRerun={flow.params.complete && flow.params.changedSince(flow.job)}
+          running={flow.running}
+          onRerun={flow.start}
+          onReset={flow.reset}
+        />
+      )}
     </Card>
   );
 }

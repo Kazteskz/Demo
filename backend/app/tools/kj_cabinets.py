@@ -7,7 +7,7 @@ from app.core.issues import tag_file
 from app.domain.kj.filename import KjFileName
 from app.domain.tools.kj_cabinets import logic
 from app.infra.excel import edit_workbook, write_table
-from app.tools.base import Prepared, PreparedTool, ToolFile, ToolInfo, ToolInput
+from app.tools.base import Params, Prepared, PreparedTool, ToolFile, ToolInfo, ToolInput
 from app.tools.kj_input import next_kj_name, open_kj_book, open_xlsx, substation_file
 
 
@@ -59,7 +59,7 @@ class KjCabinetsTool(PreparedTool[_Data]):
         issues += dict_check + logic.missing_cabinets(kj.sheets, layouts, cabinets)
         return Prepared(issues, _Data(logic.fill_names(kj.sheets, layouts, cabinets), kj.name))
 
-    def produce(self, data: _Data, files: dict[str, ToolFile], out_dir: Path) -> list[Path]:
+    def produce(self, data: _Data, files: dict[str, ToolFile], out_dir: Path, params: Params) -> list[Path]:
         """КЖ следующей редакции с названиями шкафов и файл ненайденных шкафов."""
         result = data.result
         kj_path = out_dir / next_kj_name(files["kj"].path, data.name, "шкафы")

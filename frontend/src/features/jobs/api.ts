@@ -2,10 +2,13 @@
 import { api, unwrap } from '@/shared/api/client';
 import type { Job } from '@/shared/api/types';
 
-/** Создаёт задание: каждый файл — поле формы с именем ключа входа (ToolInput.key). */
-export async function createJob(toolId: string, files: Record<string, File>): Promise<Job> {
+/** Создаёт задание: каждый файл — поле формы с именем ключа входа (ToolInput.key), у входа с несколькими
+ * файлами поле повторяется. */
+export async function createJob(toolId: string, files: Record<string, File[]>): Promise<Job> {
   const form = new FormData();
-  for (const [key, file] of Object.entries(files)) form.append(key, file, file.name);
+  for (const [key, list] of Object.entries(files)) {
+    for (const file of list) form.append(key, file, file.name);
+  }
   return unwrap(
     await api.POST('/api/tools/{tool_id}/jobs', {
       params: { path: { tool_id: toolId } },
@@ -16,9 +19,14 @@ export async function createJob(toolId: string, files: Record<string, File>): Pr
   );
 }
 
-/** Запускает обработку проверенного задания. */
-export async function runJob(jobId: string): Promise<Job> {
-  return unwrap(await api.POST('/api/jobs/{job_id}/run', { params: { path: { job_id: jobId } } }));
+/** Запускает обработку проверенного задания с параметрами (ToolParam.key → значение). */
+export async function runJob(jobId: string, params: Record<string, number> = {}): Promise<Job> {
+  return unwrap(
+    await api.POST('/api/jobs/{job_id}/run', {
+      params: { path: { job_id: jobId } },
+      body: { params },
+    }),
+  );
 }
 
 /** Адрес для скачивания готового файла задания. */

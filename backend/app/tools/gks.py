@@ -4,7 +4,7 @@ from pathlib import Path
 
 from app.domain.tools.gks import logic
 from app.infra.excel import write_table
-from app.tools.base import Prepared, PreparedTool, ToolFile, ToolInfo, ToolInput
+from app.tools.base import Params, Prepared, PreparedTool, ToolFile, ToolInfo, ToolInput
 from app.tools.kj_input import KjInput, open_kj
 
 type _Data = tuple[KjInput, logic.GksLayout]
@@ -37,7 +37,7 @@ class GksTool(PreparedTool[_Data]):
         layout, sheet_issues = logic.validate(kj.rows, kj.sheet)
         return Prepared(issues + sheet_issues, (kj, layout) if layout else None)
 
-    def produce(self, data: _Data, files: dict[str, ToolFile], out_dir: Path) -> list[Path]:
+    def produce(self, data: _Data, files: dict[str, ToolFile], out_dir: Path, params: Params) -> list[Path]:
         """Спецификация одним xlsx «<лист> ГСИКБ»."""
         kj, layout = data
         path = out_dir / logic.output_name(kj.sheet)

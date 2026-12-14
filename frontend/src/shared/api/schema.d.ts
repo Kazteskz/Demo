@@ -117,7 +117,7 @@ export interface paths {
         put?: never;
         /**
          * Run Job
-         * @description Запускает обработку проверенного задания.
+         * @description Запускает обработку проверенного задания (или пересчитывает выполненное с другими параметрами).
          */
         post: operations["run_job_api_jobs__job_id__run_post"];
         delete?: never;
@@ -135,7 +135,7 @@ export interface paths {
         };
         /**
          * Download
-         * @description Скачивание готового файла с исходным (русским) именем.
+         * @description Скачивание готового файла с исходным (русским) именем; без кэша — пересчёт перезаписывает файл.
          */
         get: operations["download_api_jobs__job_id__files__filename__get"];
         put?: never;
@@ -216,14 +216,28 @@ export interface components {
              * @default []
              */
             outputs: string[];
+            /**
+             * Params
+             * @default {}
+             */
+            params: {
+                [key: string]: number;
+            };
         };
         /**
          * JobInput
          * @description Загруженный файл: имя, листы книги (если инструмент даёт выбрать лист) и выбранный лист.
+         *
+         *     filenames — все файлы входа с несколькими файлами (filename — первый из них); у обычного входа пусто.
          */
         JobInput: {
             /** Filename */
             filename: string;
+            /**
+             * Filenames
+             * @default []
+             */
+            filenames: string[];
             /**
              * Sheets
              * @default []
@@ -238,6 +252,19 @@ export interface components {
          * @enum {string}
          */
         JobStatus: "invalid" | "ready" | "done" | "failed";
+        /**
+         * RunRequest
+         * @description Параметры запуска: ToolParam.key → значение; не указанные берутся по умолчанию.
+         */
+        RunRequest: {
+            /**
+             * Params
+             * @default {}
+             */
+            params: {
+                [key: string]: number;
+            };
+        };
         /**
          * Severity
          * @description Серьёзность: error — запуск невозможен, warning — можно продолжить.
@@ -257,6 +284,8 @@ export interface components {
         /**
          * ToolInfo
          * @description Описание инструмента, по которому фронтенд строит его страницу.
+         *
+         *     section — раздел приложения в шапке («kj» — КЖ, «estimate» — Смета); params — поля перед запуском.
          */
         ToolInfo: {
             /** Id */
@@ -265,15 +294,27 @@ export interface components {
             title: string;
             /** Description */
             description: string;
+            /**
+             * Section
+             * @default kj
+             * @enum {string}
+             */
+            section: "kj" | "estimate";
             /** Inputs */
             inputs: components["schemas"]["ToolInput"][];
+            /**
+             * Params
+             * @default []
+             */
+            params: components["schemas"]["ToolParam"][];
         };
         /**
          * ToolInput
          * @description Один входной файл инструмента.
          *
          *     key — имя поля формы; accept — допустимые расширения; sheet_select — пользователь выбирает лист,
-         *     default_sheet — лист, выбранный сразу после загрузки (если он есть в файле).
+         *     default_sheet — лист, выбранный сразу после загрузки (если он есть в файле);
+         *     multiple — в поле можно загрузить несколько файлов (выбор листа для них не предусмотрен).
          */
         ToolInput: {
             /** Key */
@@ -299,6 +340,45 @@ export interface components {
             sheet_select: boolean;
             /** Default Sheet */
             default_sheet?: string | null;
+            /**
+             * Multiple
+             * @default false
+             */
+            multiple: boolean;
+        };
+        /**
+         * ToolParam
+         * @description Числовой параметр запуска, который пользователь вводит в форме перед расчётом.
+         *
+         *     default — None: поле обязательное, значения по умолчанию нет. min/max — допустимые границы
+         *     (включительно), step — шаг поля ввода, unit — единица измерения для подписи («%», «тенге»).
+         */
+        ToolParam: {
+            /** Key */
+            key: string;
+            /** Title */
+            title: string;
+            /**
+             * Description
+             * @default
+             */
+            description: string;
+            /** Default */
+            default?: number | null;
+            /** Min */
+            min?: number | null;
+            /** Max */
+            max?: number | null;
+            /**
+             * Step
+             * @default 1
+             */
+            step: number;
+            /**
+             * Unit
+             * @default
+             */
+            unit: string;
         };
         /** ValidationError */
         ValidationError: {
@@ -474,7 +554,11 @@ export interface operations {
             };
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["RunRequest"] | null;
+            };
+        };
         responses: {
             /** @description Successful Response */
             200: {

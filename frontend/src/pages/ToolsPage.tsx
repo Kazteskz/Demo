@@ -1,8 +1,8 @@
-/** Главная страница: список инструментов. */
+/** Главная страница, раздел «КЖ»: список инструментов для кабельных журналов. */
 import { Typography } from 'antd';
 import { ToolsList } from '@/features/tools/ToolsList';
 
-/** Заголовок, пояснение и список инструментов. */
+/** Заголовок, пояснение и инструменты раздела «КЖ». */
 export function ToolsPage() {
   return (
     <div className="flex flex-col gap-6">
@@ -14,7 +14,7 @@ export function ToolsPage() {
           Обработка кабельных журналов, словарей шкафов и спецификаций.
         </Typography.Text>
       </div>
-      <ToolsList />
+      <ToolsList section="kj" />
     </div>
   );
 }

@@ -2,7 +2,7 @@
 import { Menu } from 'antd';
 import { Link, useLocation } from 'react-router';
 
-/** Раздел «Смета» живёт под /estimate, всё остальное (список и страницы инструментов) — раздел «КЖ». */
+/** Раздел «Смета» и его инструменты живут под /estimate, всё остальное — раздел «КЖ». */
 const ESTIMATE_PATH = '/estimate';
 
 const items = [

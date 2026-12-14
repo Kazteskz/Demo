@@ -8,7 +8,7 @@ from app.domain.tools.gks import logic as gks
 from app.domain.tools.ks_materials import dictionary as dict_logic
 from app.domain.tools.ks_materials import logic
 from app.infra.excel import write_table
-from app.tools.base import Prepared, PreparedTool, ToolFile, ToolInfo, ToolInput
+from app.tools.base import Params, Prepared, PreparedTool, ToolFile, ToolInfo, ToolInput
 from app.tools.kj_input import KjInput, open_kj, open_xlsx
 
 
@@ -62,7 +62,7 @@ class KsMaterialsTool(PreparedTool[_Data]):
         issues += logic.unused_conflicts(dictionary, logic.used_keys(kj.rows, layout))
         return Prepared(issues, _Data(kj, layout, dictionary))
 
-    def produce(self, data: _Data, files: dict[str, ToolFile], out_dir: Path) -> list[Path]:
+    def produce(self, data: _Data, files: dict[str, ToolFile], out_dir: Path, params: Params) -> list[Path]:
         """Одна таблица: разделы жирным, кабели, которых нет в Словаре, — жёлтым."""
         lines = logic.build(data.kj.rows, data.layout, data.dictionary)
         substation = data.kj.name.substation if data.kj.name else None

@@ -7,7 +7,7 @@ from app.core.issues import Issue, Severity, tag_file
 from app.domain.kj.filename import KjFileName
 from app.domain.tools.kj_compare import logic
 from app.infra.excel import highlight_cells, merged_ranges, write_table
-from app.tools.base import Prepared, PreparedTool, ToolFile, ToolInfo, ToolInput
+from app.tools.base import Params, Prepared, PreparedTool, ToolFile, ToolInfo, ToolInput
 from app.tools.kj_input import next_kj_name, open_kj, substation_file
 
 
@@ -83,7 +83,7 @@ class KjCompareTool(PreparedTool[_Data]):
         issues += _revision_issues(old.name, new.name) + plan_issues
         return Prepared(issues, _Data(*sheets, sheet_plan, new.name) if sheet_plan else None)
 
-    def produce(self, data: _Data, files: dict[str, ToolFile], out_dir: Path) -> list[Path]:
+    def produce(self, data: _Data, files: dict[str, ToolFile], out_dir: Path, params: Params) -> list[Path]:
         """Новый КЖ с заливкой на выбранном листе и файл удалённых и новых кабелей."""
         old = replace(data.old, merged=merged_ranges(files["old"].path)[data.old.name])
         new = replace(data.new, merged=merged_ranges(files["new"].path)[data.new.name])

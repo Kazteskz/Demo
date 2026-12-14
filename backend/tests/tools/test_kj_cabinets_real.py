@@ -25,7 +25,7 @@ def test_matches_reference(tmp_path: Path) -> None:
     tool, files = KjCabinetsTool(), {"kj": ToolFile(KJ), "dict": ToolFile(DICTIONARY)}
     data = tool.prepare(files).data  # проверку эталон не проходит (кириллица), поэтому produce напрямую
     assert data is not None
-    kj, errors = tool.produce(data, files, tmp_path)
+    kj, errors = tool.produce(data, files, tmp_path, {})
     assert (kj.name, errors.name) == (
         "ПС Жетысу. Кабельный журнал. Ред 15.xlsx",
         "ПС Жетысу. Шкафы. Ошибки.xlsx",

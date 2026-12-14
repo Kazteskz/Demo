@@ -9,10 +9,13 @@ from app.infra.excel.reader import (
     read_workbook,
     sheet_names,
 )
+from app.infra.excel.report import Formula, ReportCell, write_report
 from app.infra.excel.writer import write_table
 
 __all__ = [
     "CellRange",
+    "Formula",
+    "ReportCell",
     "Rows",
     "WorkbookReadError",
     "edit_workbook",
@@ -20,5 +23,6 @@ __all__ = [
     "merged_ranges",
     "read_workbook",
     "sheet_names",
+    "write_report",
     "write_table",
 ]

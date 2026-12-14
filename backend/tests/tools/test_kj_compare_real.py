@@ -38,7 +38,7 @@ def test_matches_reference(tmp_path: Path) -> None:
     tool = KjCompareTool()
     data = tool.prepare(files).data  # проверку эталон не проходит (кириллица), поэтому produce напрямую
     assert data is not None
-    kj, errors = tool.produce(data, files, tmp_path)
+    kj, errors = tool.produce(data, files, tmp_path, {})
 
     # Имена файлов не по шаблону «<ПС>. Кабельный журнал. Ред <N>» — результат получает имя по умолчанию
     assert kj.name == "PAS_TURKIBAS кабельный журнал. Ред 16 (проверка).xlsx"

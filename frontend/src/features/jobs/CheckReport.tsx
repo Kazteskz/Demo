@@ -1,11 +1,14 @@
-/** Отчёт проверки: итог (можно ли запускать), таблица проблем и кнопки действий. */
-import { Alert, Button, Space } from 'antd';
+/** Отчёт проверки: итог (можно ли запускать), таблица проблем, параметры запуска и кнопки действий. */
+import { Alert, Button, Space, Typography } from 'antd';
+import type { ReactNode } from 'react';
 import type { Job } from '@/shared/api/types';
 import { groupIssues } from './groupIssues';
 import { IssuesTable } from './IssuesTable';
 
 interface Props {
   job: Job;
+  params?: ReactNode;
+  runDisabled?: boolean;
   running: boolean;
   onRun: () => void;
   onReset: () => void;
@@ -14,8 +17,9 @@ interface Props {
 /**
  * Ошибки блокируют запуск (нужен исправленный файл); с одними предупреждениями запуск разрешён.
  * Счётчики считают разные проблемы, а не ячейки: повтор одной ошибки в 50 строках — одна ошибка.
+ * params — поля параметров запуска над кнопкой; runDisabled — запуск недоступен (не заполнены параметры).
  */
-export function CheckReport({ job, running, onRun, onReset }: Props) {
+export function CheckReport({ job, params, runDisabled, running, onRun, onReset }: Props) {
   const groups = groupIssues(job.issues);
   const errors = groups.filter((g) => g.severity === 'error').length;
   const warnings = groups.length - errors;
@@ -41,9 +45,21 @@ export function CheckReport({ job, running, onRun, onReset }: Props) {
         />
       )}
       {groups.length > 0 && <IssuesTable groups={groups} />}
+      {params && (
+        <div>
+          <Typography.Title level={5}>Параметры расчёта</Typography.Title>
+          {params}
+        </div>
+      )}
       <Space>
         {canRun && (
-          <Button type="primary" size="large" loading={running} onClick={onRun}>
+          <Button
+            type="primary"
+            size="large"
+            loading={running}
+            disabled={runDisabled}
+            onClick={onRun}
+          >
             Сформировать результат
           </Button>
         )}

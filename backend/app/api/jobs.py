@@ -13,8 +13,8 @@ from app.services.jobs import Job
 router = APIRouter(prefix="/api", tags=["Задания"])
 
 
-# Тело запроса — multipart, поле формы на каждый вход инструмента (имя поля = ToolInput.key).
-# Набор полей зависит от инструмента, поэтому схема описана вручную.
+# Тело запроса — multipart, поле формы на каждый вход инструмента (имя поля = ToolInput.key); у входа
+# с несколькими файлами поле повторяется. Набор полей зависит от инструмента, поэтому схема описана вручную.
 _UPLOAD_SCHEMA = {
     "requestBody": {
         "required": True,
@@ -36,13 +36,13 @@ async def create_job(tool_id: str, request: Request) -> Job:
 
     Обработчик async только ради чтения формы; файл больше лимита отклоняется до чтения в память.
     """
-    form = await request.form()
-    uploads: dict[str, tuple[str, bytes]] = {}
+    form = await request.form(max_files=jobs_service.MAX_UPLOAD_FILES)
+    uploads: dict[str, list[tuple[str, bytes]]] = {}
     for key, value in form.multi_items():
         if isinstance(value, StarletteUploadFile):
             if value.size is not None and value.size > jobs_service.MAX_UPLOAD_BYTES:
                 raise AppError(f"Файл «{value.filename}» больше {jobs_service.MAX_UPLOAD_MB} МБ.")
-            uploads[key] = (value.filename or key, await value.read())
+            uploads.setdefault(key, []).append((value.filename or key, await value.read()))
     # Проверка Excel — долгая синхронная работа: в пуле потоков, чтобы не блокировать сервер для других
     return await run_in_threadpool(jobs_service.create_job, tool_id, uploads)
 
@@ -65,13 +65,23 @@ def select_sheets(job_id: str, choice: SheetChoice) -> Job:
     return jobs_service.select_sheets(job_id, choice.sheets)
 
 
+class RunRequest(BaseModel):
+    """Параметры запуска: ToolParam.key → значение; не указанные берутся по умолчанию."""
+
+    params: dict[str, float] = {}
+
+
 @router.post("/jobs/{job_id}/run", response_model=Job)
-def run_job(job_id: str) -> Job:
-    """Запускает обработку проверенного задания."""
-    return jobs_service.run_job(job_id)
+def run_job(job_id: str, body: RunRequest | None = None) -> Job:
+    """Запускает обработку проверенного задания (или пересчитывает выполненное с другими параметрами)."""
+    return jobs_service.run_job(job_id, body.params if body else None)
 
 
 @router.get("/jobs/{job_id}/files/{filename}", response_class=FileResponse)
 def download(job_id: str, filename: str) -> FileResponse:
-    """Скачивание готового файла с исходным (русским) именем."""
-    return FileResponse(jobs_service.output_path(job_id, filename), filename=filename)
+    """Скачивание готового файла с исходным (русским) именем; без кэша — пересчёт перезаписывает файл."""
+    return FileResponse(
+        jobs_service.output_path(job_id, filename),
+        filename=filename,
+        headers={"Cache-Control": "no-store"},
+    )

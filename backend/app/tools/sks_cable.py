@@ -5,7 +5,7 @@ from pathlib import Path
 from app.domain.kj.table import TableLayout
 from app.domain.tools.sks_cable import logic
 from app.infra.excel import write_table
-from app.tools.base import Prepared, PreparedTool, ToolFile, ToolInfo, ToolInput
+from app.tools.base import Params, Prepared, PreparedTool, ToolFile, ToolInfo, ToolInput
 from app.tools.kj_input import KjInput, open_kj
 
 type _Data = tuple[KjInput, TableLayout]
@@ -38,7 +38,7 @@ class SksCableTool(PreparedTool[_Data]):
         layout, sheet_issues = logic.validate(kj.rows, kj.sheet)
         return Prepared(issues + sheet_issues, (kj, layout) if layout else None)
 
-    def produce(self, data: _Data, files: dict[str, ToolFile], out_dir: Path) -> list[Path]:
+    def produce(self, data: _Data, files: dict[str, ToolFile], out_dir: Path, params: Params) -> list[Path]:
         """Один xlsx: кабели между разными шкафами, по номеру кабеля."""
         kj, layout = data
         title = logic.output_title(kj.sheet)

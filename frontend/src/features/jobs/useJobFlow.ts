@@ -1,21 +1,30 @@
-/** Состояние сценария инструмента: выбор файлов → проверка → [смена листа] → запуск → результат. */
+/** Состояние сценария инструмента: выбор файлов → проверка → [смена листа] → запуск с параметрами → результат. */
 import { useMutation } from '@tanstack/react-query';
 import { useState } from 'react';
 import type { Job, ToolInfo } from '@/shared/api/types';
 import { createJob, runJob, selectSheets } from './api';
+import { useJobParams } from './useJobParams';
 
 export type FlowStep = 'upload' | 'check' | 'result';
 
+/** Добавляет файлы к уже выбранным; файл с тем же именем заменяется новым. */
+function mergeFiles(current: File[], added: File[]): File[] {
+  const names = new Set(added.map((f) => f.name));
+  return [...current.filter((f) => !names.has(f.name)), ...added];
+}
+
 /**
- * Хранит выбранные файлы и последнее состояние задания с сервера; error — ошибка последнего действия.
- * Проверка запускается сама, как только выбраны все входы; смена листа — перепроверка.
+ * Хранит выбранные файлы, параметры запуска и последнее состояние задания с сервера; error — ошибка
+ * последнего действия. Если у инструмента нет входа с несколькими файлами, проверка запускается сама,
+ * как только выбраны все входы; иначе — кнопкой (manualCheck), чтобы успеть добавить все файлы.
  * step: upload — ждём файлы или идёт проверка; check — отчёт проверки; result — файл готов.
  */
 export function useJobFlow(tool: ToolInfo) {
-  const [files, setFiles] = useState<Record<string, File>>({});
+  const [files, setFiles] = useState<Record<string, File[]>>({});
   const [job, setJob] = useState<Job | undefined>();
+  const params = useJobParams(tool);
   const create = useMutation({
-    mutationFn: (all: Record<string, File>) => createJob(tool.id, all),
+    mutationFn: (all: Record<string, File[]>) => createJob(tool.id, all),
     onSuccess: setJob,
   });
   const sheet = useMutation({
@@ -23,9 +32,16 @@ export function useJobFlow(tool: ToolInfo) {
       selectSheets(jobId, { [key]: name }),
     onSuccess: setJob,
   });
-  const run = useMutation({ mutationFn: runJob, onSuccess: setJob });
+  const run = useMutation({
+    mutationFn: ({ jobId, values }: { jobId: string; values: Record<string, number> }) =>
+      runJob(jobId, values),
+    onSuccess: setJob,
+  });
 
   const step: FlowStep = !job ? 'upload' : job.status === 'done' ? 'result' : 'check';
+  const manualCheck = tool.inputs.some((input) => input.multiple);
+  const allSelected = (all: Record<string, File[]>) =>
+    tool.inputs.every((input) => (all[input.key]?.length ?? 0) > 0);
 
   /** Забывает ошибки прошлых действий: на экране только ошибка последнего. */
   function clearErrors() {
@@ -34,14 +50,24 @@ export function useJobFlow(tool: ToolInfo) {
     run.reset();
   }
 
-  /** Запоминает файл входа key; когда выбраны все входы — отправляет на проверку. */
-  function selectFile(key: string, file: File) {
-    const next = { ...files, [key]: file };
+  /** Отправляет выбранные файлы на проверку. */
+  function check(all: Record<string, File[]> = files) {
+    if (!allSelected(all)) return;
+    clearErrors();
+    create.mutate(all);
+  }
+
+  /** Выбор файлов входа key: обычный вход — замена файла, вход с несколькими файлами — добавление. */
+  function selectFiles(key: string, selected: File[]) {
+    const multiple = tool.inputs.find((input) => input.key === key)?.multiple ?? false;
+    const next = { ...files, [key]: multiple ? mergeFiles(files[key] ?? [], selected) : selected };
     setFiles(next);
-    if (tool.inputs.every((input) => next[input.key])) {
-      clearErrors();
-      create.mutate(next);
-    }
+    if (!manualCheck) check(next);
+  }
+
+  /** Убирает файл name из входа key (до проверки). */
+  function removeFile(key: string, name: string) {
+    setFiles({ ...files, [key]: (files[key] ?? []).filter((f) => f.name !== name) });
   }
 
   /** Выбирает лист входа key и перепроверяет файл. */
@@ -51,14 +77,14 @@ export function useJobFlow(tool: ToolInfo) {
     sheet.mutate({ jobId: job.id, key, name });
   }
 
-  /** Запускает обработку проверенного задания. */
+  /** Запускает обработку проверенного задания (или пересчёт готового) с текущими параметрами. */
   function start() {
-    if (!job) return;
+    if (!job || !params.complete) return;
     clearErrors();
-    run.mutate(job.id);
+    run.mutate({ jobId: job.id, values: params.filled() });
   }
 
-  /** Сбрасывает всё к началу, чтобы загрузить другой или исправленный файл. */
+  /** Сбрасывает файлы и задание к началу, чтобы загрузить другие или исправленные файлы. */
   function reset() {
     setFiles({});
     setJob(undefined);
@@ -69,7 +95,12 @@ export function useJobFlow(tool: ToolInfo) {
     files,
     job,
     step,
-    selectFile,
+    params,
+    manualCheck,
+    canCheck: allSelected(files),
+    check: () => check(),
+    selectFiles,
+    removeFile,
     selectSheet,
     reset,
     start,

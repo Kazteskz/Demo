@@ -10,7 +10,8 @@ interface Props {
   onSelectSheet: (key: string, sheet: string) => void;
 }
 
-/** Строка на каждый вход: имя файла (при нескольких входах — с названием входа) и список листов, если он нужен. */
+/** Строка на каждый вход: имя файла или список файлов (при нескольких входах — с названием входа) и выбор листа,
+ * если он нужен. */
 export function InputSummary({ tool, job, disabled, onSelectSheet }: Props) {
   return (
     <div className="flex flex-col gap-3 rounded-lg bg-gray-50 p-4">
@@ -24,9 +25,17 @@ export function InputSummary({ tool, job, disabled, onSelectSheet }: Props) {
               {tool.inputs.length > 1 && (
                 <Typography.Text type="secondary">{input.title}:</Typography.Text>
               )}
-              <Typography.Text strong ellipsis className="max-w-md">
-                {item.filename}
-              </Typography.Text>
+              {input.multiple ? (
+                <Typography.Text strong>
+                  {item.filenames.length === 1
+                    ? item.filenames[0]
+                    : `${item.filenames.length} файлов: ${item.filenames.join(', ')}`}
+                </Typography.Text>
+              ) : (
+                <Typography.Text strong ellipsis className="max-w-md">
+                  {item.filename}
+                </Typography.Text>
+              )}
             </span>
             {input.sheet_select && item.sheets.length > 0 && (
               <span className="flex items-center gap-2">

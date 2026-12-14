@@ -6,7 +6,7 @@ from pathlib import Path
 from app.core.issues import Issue, Severity
 from app.domain.tools.signals import logic
 from app.infra.excel import write_table
-from app.tools.base import Prepared, PreparedTool, ToolFile, ToolInfo, ToolInput
+from app.tools.base import Params, Prepared, PreparedTool, ToolFile, ToolInfo, ToolInput
 from app.tools.kj_input import open_xlsx
 
 
@@ -51,7 +51,7 @@ class SignalsTool(PreparedTool[_Data]):
         rows, sheet_issues = logic.build(book[source.sheet], source.sheet)
         return Prepared(issues + sheet_issues, _Data(rows, source.sheet))
 
-    def produce(self, data: _Data, files: dict[str, ToolFile], out_dir: Path) -> list[Path]:
+    def produce(self, data: _Data, files: dict[str, ToolFile], out_dir: Path, params: Params) -> list[Path]:
         """Таблица Signal / Eng / Ru; строки, не подошедшие под правила, — жёлтым."""
         path = out_dir / logic.output_name(data.sheet)
         write_table(

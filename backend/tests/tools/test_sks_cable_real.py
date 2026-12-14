@@ -22,7 +22,7 @@ def test_real_kj(tmp_path: Path) -> None:
     files = {"kj": ToolFile(KJ, DEFAULT_SHEET)}
     assert [i for i in tool.validate(files) if i.severity == "error"] == []
 
-    [out] = tool.run(files, tmp_path)
+    [out] = tool.run(files, tmp_path, {})
     assert out.name == "ПС Жетысу. Кабель для СКС. Ред 14.xlsx"
     sheet = CalamineWorkbook.from_path(str(out)).get_sheet_by_index(0).to_python()
     rows = [[str(v) for v in row] for row in sheet[1:]]

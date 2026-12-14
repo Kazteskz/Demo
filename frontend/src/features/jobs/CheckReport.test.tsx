@@ -6,7 +6,16 @@ import { CheckReport } from './CheckReport';
 
 /** Задание с заданным статусом и проблемами. */
 function job(status: Job['status'], issues: Issue[]): Job {
-  return { id: '1', tool_id: 'sks-cable', status, created_at: '', inputs: {}, issues, outputs: [] };
+  return {
+    id: '1',
+    tool_id: 'sks-cable',
+    status,
+    created_at: '',
+    inputs: {},
+    issues,
+    outputs: [],
+    params: {},
+  };
 }
 
 const error: Issue = {
