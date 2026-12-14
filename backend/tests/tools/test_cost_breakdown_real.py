@@ -55,6 +55,7 @@ def _jez_paths() -> list[Path]:
 @pytest.mark.skipif(not JEZ.exists(), reason="нет docs/10 Смета/Жезказган")
 def test_jezkazgan_matches_reference(tmp_path: Path) -> None:
     out = _run(tmp_path, _jez_paths(), {"site_overhead": 8.4, "index": 1.052706199})
+    assert out.name == "ПС Жезказган. Раскладка затрат.xlsx"
     _check_formulas(out)
     ours = load_workbook(out, data_only=True)["Общ"]
     ref = load_workbook(JEZ / "Раскладка затрат .xlsx", data_only=True)["Общ "]
@@ -138,6 +139,7 @@ def test_whole_folder(tmp_path: Path) -> None:
 def test_kyzylorda(tmp_path: Path) -> None:
     paths = [*sorted(KYZ.glob("!*.xlsx")), KYZ / "Сметы на ПНР РЗА.xlsx", KYZ / "Сметы на ПНР СМИУ.xlsx"]
     out = _run(tmp_path, paths, {"site_overhead": 7.3, "index": 1.03924})
+    assert out.name == "ПС Кызылорда. Раскладка затрат.xlsx"
     _check_formulas(out)
     rows = _by_label(out)
     sheet = load_workbook(out)["Общ"]

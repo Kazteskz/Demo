@@ -187,7 +187,8 @@ class _Sheet:
 
 
 class CostBreakdownTool(PreparedTool[logic.Collected]):
-    """Локальные сметы (Форма 4) и расчёты ПНР (Форма 1ПН) → «Раскладка затрат.xlsx» как у заказчика."""
+    """Локальные сметы (Форма 4) и расчёты ПНР (Форма 1ПН) → «ПС <объект>. Раскладка затрат.xlsx»
+    в оформлении заказчика."""
 
     info = ToolInfo(
         id="cost-breakdown",
@@ -275,7 +276,7 @@ class CostBreakdownTool(PreparedTool[logic.Collected]):
         sheet.estimates()
         sheet.summary()
 
-        path = out_dir / logic.OUTPUT_NAME
+        path = out_dir / logic.output_name(breakdown.construction)
         write_report(
             path,
             sheet="Общ",

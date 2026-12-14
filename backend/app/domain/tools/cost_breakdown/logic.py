@@ -37,7 +37,21 @@ from app.domain.tools.cost_breakdown.estimate import (
     statement_number,
 )
 
-OUTPUT_NAME = "Раскладка затрат.xlsx"
+OUTPUT_TITLE = "Раскладка затрат"
+# «…на ПС 500кВ "Жезказган"…», «…на ПС-220/35/10кВ "Кызылорда"» → Жезказган, Кызылорда
+_SUBSTATION_RE = re.compile(r"\bПС\b[^\"«]*[\"«]\s*([^\"»]+?)\s*[\"»]")
+_UNSAFE_RE = re.compile(r'[\\/:*?"<>|]+')
+
+
+def output_name(construction: str) -> str:
+    """Имя файла раскладки с объектом: «ПС Жезказган. Раскладка затрат.xlsx». Подстанции в «Наименовании
+    стройки» нет (или его нет в сметах) — просто «Раскладка затрат.xlsx»."""
+    match = _SUBSTATION_RE.search(construction)
+    if not match:
+        return f"{OUTPUT_TITLE}.xlsx"
+    name = _UNSAFE_RE.sub(" ", match.group(1)).strip()
+    return f"ПС {name}. {OUTPUT_TITLE}.xlsx"
+
 
 # Столбцы затрат в порядке раскладки
 CUSTOMER = "customer_equipment"
