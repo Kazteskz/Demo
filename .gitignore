@@ -18,6 +18,9 @@ frontend/dist/
 frontend/openapi.json
 *.tsbuildinfo
 
+# Настройки IDE (PyCharm, WebStorm): у каждого свои
+.idea/
+
 .DS_Store
 ~$*
 
