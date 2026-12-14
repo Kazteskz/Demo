@@ -13,7 +13,7 @@ class Settings(BaseSettings):
 
     model_config = SettingsConfigDict(env_file=ROOT_DIR / ".env", env_prefix="APP_", extra="ignore")
 
-    app_name: str = "Инструменты КЖ"
+    app_name: str = "Инструменты"
     data_dir: Path = ROOT_DIR / "data"
     frontend_dist: Path = ROOT_DIR / "frontend" / "dist"
 
