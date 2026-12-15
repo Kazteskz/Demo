@@ -258,6 +258,11 @@ def read_cables(pages: Sequence[PageTables]) -> tuple[list[JournalCable], int, l
     return cables, skipped, issues
 
 
+def _route(cable: JournalCable) -> str:
+    """«Откуда → Куда» кабеля для сообщений (пусто — «?»)."""
+    return f"{cable.source or '?'} → {cable.target or '?'}"
+
+
 def group_cables(
     cables: Sequence[JournalCable], rules: MountGroups
 ) -> tuple[list[tuple[str, list[JournalCable]]], list[Issue]]:
@@ -277,7 +282,7 @@ def group_cables(
                     "kj.group",
                     f"Номер кабеля не подходит ни под одно правило монтажных единиц: кабель попадёт в "
                     f"«{OTHER_GROUP}». Если это постоянный тип кабеля, добавьте шаблон в файл правил.",
-                    cable.number,
+                    f"{cable.number} ({_route(cable)})",
                 )
             )
             match = GroupMatch(len(rules.rules), 0, OTHER_GROUP)

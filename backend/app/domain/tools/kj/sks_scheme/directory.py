@@ -10,7 +10,7 @@ from dataclasses import dataclass, field
 from enum import StrEnum
 
 from app.core.issues import Issue, Severity
-from app.domain.kj.table import Rows, cell, locate_columns
+from app.domain.kj.table import HEADER_SCAN_ROWS, Rows, cell, locate_columns, normalize_header
 from app.domain.kj.text import clean
 
 CABINETS_SHEET = "Шкафы"
@@ -19,7 +19,7 @@ ROOMS_SHEET = "Помещения"
 _CABINET_COLUMNS = {
     "code": ("присоединение",),
     "room": ("помещение",),
-    "name": ("экспликация",),
+    "name": ("экспликация", "объект"),  # «Объект» — формат «Помещения и шкафы» (ПС Боран, Ред 6)
 }
 _ROOM_COLUMNS = {
     "code": ("шифр",),
@@ -29,7 +29,7 @@ _ROOM_COLUMNS = {
 _TITLES = {
     "code": "Присоединение / ШИФР",
     "room": "Помещение",
-    "name": "Экспликация / Расшифровка",
+    "name": "Экспликация (Объект) / Расшифровка",
 }
 _HINT = "Нужен справочник «Помещения-шкафы» с шапкой в первой строке."
 
@@ -104,7 +104,8 @@ class Directory:
 def _read_sheet(
     rows: Rows, sheet: str, wanted: dict[str, tuple[str, ...]], target: dict[str, DirectoryEntry]
 ) -> tuple[list[DirectoryEntry], list[Issue]]:
-    """Записи листа в target по ключу кода; строки без кода пропускаются, повтор кода — предупреждение."""
+    """Записи листа в target по ключу кода; строки без кода или с «-» пропускаются, повтор кода с другими
+    данными — предупреждение (одинаковые повторы — молча)."""
     layout, issues = locate_columns(rows, sheet, wanted, _TITLES, _HINT)
     if layout is None:
         return [], issues
@@ -112,7 +113,7 @@ def _read_sheet(
     for index in range(layout.data_start, len(rows)):
         row = rows[index]
         code = clean(cell(row, layout.columns["code"]))
-        if not code:
+        if not any(ch.isalnum() for ch in code):  # пусто или заглушка «-»
             continue
         entry = DirectoryEntry(
             code=code,
@@ -129,8 +130,8 @@ def _read_sheet(
                     Issue(
                         severity=Severity.WARNING,
                         code="dir.duplicate",
-                        message=f"Код уже есть в строке {previous.row} с другим помещением или названием: "
-                        "на схеме будет первая запись. Оставьте в справочнике одну.",
+                        message="Код повторяется с другим помещением или названием: на схеме будет первая "
+                        "запись. Оставьте в справочнике одну.",
                         sheet=sheet,
                         row=entry.row,
                         column=_TITLES["code"],
@@ -143,8 +144,26 @@ def _read_sheet(
     return entries, issues
 
 
+def _with_code_header(rows: Rows) -> Rows:
+    """Лист «Помещения» без заголовка «ШИФР» (новый формат): им становится безымянный столбец шапки,
+    в котором есть коды («=D00+LER»). Есть «ШИФР» или такого столбца нет — строки как есть."""
+    if not rows or any(normalize_header(value) == "шифр" for row in rows[:HEADER_SCAN_ROWS] for value in row):
+        return rows
+    header = list(rows[0])
+    for col in range(max(len(row) for row in rows)):
+        if clean(cell(header, col)):
+            continue
+        if any(clean(cell(row, col)).startswith(("=", "+")) for row in rows[1:]):
+            header += [""] * (col + 1 - len(header))
+            header[col] = "ШИФР"
+            return [header, *rows[1:]]
+    return rows
+
+
 def parse_directory(sheets: dict[str, Rows]) -> tuple[Directory | None, list[Issue]]:
-    """Справочник Нет листа «Шкафы» или его столбцов — ошибка, нет «Помещений» — предупреждение."""
+    """Справочник «Помещения-шкафы» в двух форматах: «Экспликация» и «ШИФР» (Туркибас) или «Объект» и код
+    помещения без заголовка (Боран). Нет листа «Шкафы» или его столбцов — ошибка, нет «Помещений» —
+    предупреждение."""
     directory = Directory()
     if CABINETS_SHEET not in sheets:
         found = ", ".join(f"«{name}»" for name in sheets)
@@ -162,7 +181,9 @@ def parse_directory(sheets: dict[str, Rows]) -> tuple[Directory | None, list[Iss
         return None, issues
     rooms: Sequence[DirectoryEntry] = []
     if ROOMS_SHEET in sheets:
-        rooms, room_issues = _read_sheet(sheets[ROOMS_SHEET], ROOMS_SHEET, _ROOM_COLUMNS, directory.rooms)
+        rooms, room_issues = _read_sheet(
+            _with_code_header(sheets[ROOMS_SHEET]), ROOMS_SHEET, _ROOM_COLUMNS, directory.rooms
+        )
         issues += [i.model_copy(update={"severity": Severity.WARNING}) for i in room_issues]
     else:
         issues.append(

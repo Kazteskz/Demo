@@ -12,6 +12,8 @@ export interface IssueGroup {
   /** Номера строк Excel по возрастанию, без повторов; пусто — проблема относится к файлу целиком. */
   rows: number[];
   columns: string[];
+  /** Значения из проблем (номер кабеля, код шкафа …) в порядке появления, без повторов. */
+  values: string[];
 }
 
 /** Группирует по типу, файлу, листу и тексту сообщения; порядок групп — по первому появлению. */
@@ -31,11 +33,13 @@ export function groupIssues(issues: Issue[]): IssueGroup[] {
         sheet,
         rows: [],
         columns: [],
+        values: [],
       };
       groups.set(key, group);
     }
     if (issue.row != null && !group.rows.includes(issue.row)) group.rows.push(issue.row);
     if (issue.column && !group.columns.includes(issue.column)) group.columns.push(issue.column);
+    if (issue.value && !group.values.includes(issue.value)) group.values.push(issue.value);
   }
   const result = [...groups.values()];
   for (const group of result) group.rows.sort((a, b) => a - b);

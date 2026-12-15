@@ -48,7 +48,8 @@ class ToolParam(BaseModel):
 class ToolInfo(BaseModel):
     """Описание инструмента, по которому фронтенд строит его страницу.
 
-    section — раздел приложения в шапке («kj» — КЖ, «estimate» — Смета); params — поля перед запуском.
+    section — раздел приложения в шапке («kj» — КЖ, «estimate» — Смета); params — поля перед запуском;
+    accent — цвет выделения карточки на главной (None — обычная).
     """
 
     id: str
@@ -57,6 +58,7 @@ class ToolInfo(BaseModel):
     section: Literal["kj", "estimate"] = "kj"
     inputs: list[ToolInput]
     params: list[ToolParam] = []
+    accent: Literal["teal"] | None = None
 
 
 # Значения параметров запуска: ToolParam.key → число (уже проверенные и с подставленными умолчаниями)

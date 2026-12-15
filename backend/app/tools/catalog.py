@@ -15,11 +15,11 @@ def register_all() -> None:
     """Регистрирует все инструменты; повторный вызов ничего не делает."""
     if all_tools():
         return
+    register(SksSchemeTool())
     register(SksCableTool())
     register(KjCompareTool())
     register(KjCabinetsTool())
     register(GksTool())
     register(KsMaterialsTool())
     register(SignalsTool())
-    register(SksSchemeTool())
     register(CostBreakdownTool())

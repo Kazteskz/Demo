@@ -153,3 +153,37 @@ def test_with_name() -> None:
     assert with_name("=X00+W9-X1", d) == "=X00+W9-X1"
     assert with_name("", d) == ""
     assert node_code(with_name("=X00+W1-X110", d)) == "=X00+W1"  # такой КЖ снова читается на входе
+
+
+def test_new_format_object_column_and_unnamed_room_code() -> None:
+    cabinets = [
+        ["№", "Номер панели", "Помещение", "Присоединение", "Линия", "Объект"],
+        [1, "-", "ОПУ", "+A1_Patch", "", "Оптическая коробка"],
+        [2, "15P", "ОПУ. РЩ", "=E13+U1", "", "АТ-2"],
+        [3, "15P", "ОПУ. РЩ", "=E13+U1", "", "АТ-2"],  # одинаковый повтор — без предупреждения
+        [4, "-", "ОПУ. РЩ", "-", "", "УСПД"],  # заглушка вместо кода
+    ]
+    rooms = [
+        ["№", "Помещение", "Расшифровка", "Табличка", ""],
+        [1, "ОПУ", "Общеподстанционный пункт управления", "", ""],
+        [3, "ОПУ. СДТУ", "Комната СДТУ", "СДТУ", "=D00+LER"],
+    ]
+    d, problems = parse_directory({"Шкафы": cabinets, "Помещения": rooms})
+    assert problems == [] and d is not None
+    assert len(d.cabinets) == 2
+    e13 = d.find("=E13+U1")
+    assert e13 is not None and (e13.entry.room, e13.entry.name) == ("ОПУ. РЩ", "АТ-2")
+    ler = d.find("=D00+LER")
+    assert ler is not None and ler.kind is MatchKind.ROOMS and ler.entry.room == "ОПУ. СДТУ"
+    assert with_name("=E13+U1-X1", d) == "ОПУ. РЩ: АТ-2\n=E13+U1-X1"
+
+
+def test_duplicate_with_other_data_is_warning_without_row_in_text() -> None:
+    cabinets = [
+        ["Помещение", "Присоединение", "Экспликация"],
+        ["ОПУ", "=X00+W1", "А"],
+        ["РЩ", "=X00+W1", "Б"],
+    ]
+    _, problems = parse_directory({"Шкафы": cabinets, "Помещения": ROOMS})
+    assert [(p.code, p.row, p.value) for p in problems] == [("dir.duplicate", 3, "=X00+W1")]
+    assert not any(ch.isdigit() for ch in problems[0].message)

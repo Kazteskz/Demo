@@ -118,7 +118,7 @@ def test_groups_order_by_rules_then_pattern_then_pdf() -> None:
         ("Кабели ОПУ", ["=D00-W272*"]),
         (OTHER_GROUP, ["=XYZ-1*"]),
     ]
-    assert [(i.code, i.value) for i in issues] == [("kj.group", "=XYZ-1*")]
+    assert [(i.code, i.value) for i in issues] == [("kj.group", "=XYZ-1* (=X00+W1-X1 → =W00+N2-X1)")]
 
 
 def test_bad_rules() -> None:
