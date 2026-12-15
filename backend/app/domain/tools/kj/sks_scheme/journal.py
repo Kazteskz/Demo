@@ -1,0 +1,316 @@
+"""Этап 1 по docs/ТЗ_Автогенерация_СКС_из_КЖ.docx: таблицы кабельного журнала из PDF → строки КЖ.
+
+Берутся только вновь прокладываемые кабели (номер со «*»), каждый — по первой строке. Строки-продолжения
+(пустой номер, «x» в жильности: дополнительные клеммы и порты) пропускаются, существующие кабели тоже —
+для схем они не нужны. Кабели раскладываются по монтажным единицам (groups.MountGroups).
+"""
+
+import re
+from collections import Counter
+from collections.abc import Sequence
+from dataclasses import dataclass
+
+from app.core.issues import Issue, Severity
+from app.domain.kj.text import INVISIBLE_RE
+from app.domain.tools.kj.sks_scheme.groups import OTHER_GROUP, GroupMatch, MountGroups
+from app.domain.tools.kj.sks_scheme.links import natural_key
+
+OUTPUT_SHEET = "Вновь прокладываемый кабель"
+# Шапка в две строки, как в шаблонном КЖ: «Длина (м)» делится на «проект» и «факт»
+OUTPUT_HEADER = (
+    (
+        "Монт. единица",
+        "Номер кабеля",
+        "Тип кабеля",
+        "Жильность X Сечение",
+        "Кол-во исп. жил",
+        "Откуда",
+        "Куда",
+        "Длина (м)",
+        "",
+        "Примечание",
+    ),
+    ("", "", "", "", "", "", "", "проект", "факт", ""),
+)
+# Объединения шапки (строка1, столбец1, строка2, столбец2), с 0
+OUTPUT_HEADER_MERGES = (*((0, col, 1, col) for col in (0, 1, 2, 3, 4, 5, 6, 9)), (0, 7, 0, 8))
+OUTPUT_WIDTHS = (24, 22, 26, 12, 9, 22, 26, 9, 9, 38)
+
+# Латинские буквы, которые в шапке PDF стоят вместо букв кириллицы («Hoмep кaбeля»)
+_HOMOGLYPHS = str.maketrans("ABCEHKMOPTXaceopxyk", "АВСЕНКМОРТХасеорхук")
+_SPACES_RE = re.compile(r"\s+")
+# Перенос после «-», «(» или «/» — разрыв внутри марки («ОВК-Б-\nнг(А)»): склеивается без пробела
+_WORD_BREAK_RE = re.compile(r"([-(/])\s*\n\s*")
+_PLACEHOLDER = {"x", "х"}  # «x» латинская и русская в пустой жильности строк-продолжений
+
+# Ключ столбца → допустимые заголовки (после _header); «*» в конце — заголовок начинается так
+_COLUMNS: dict[str, tuple[str, ...]] = {
+    "number": ("номер кабеля", "№ кабеля"),
+    "brand": ("тип кабеля", "марка кабеля"),
+    "cores": ("жильность*",),
+    "used": ("кол-во*",),
+    "from": ("откуда",),
+    "to": ("куда",),
+    "length": ("длина*",),
+    "note": ("примечание",),
+}
+
+
+@dataclass(frozen=True)
+class PageTables:
+    """Страница PDF: номер (с 1), есть ли текстовый слой, таблицы (строки ячеек-строк)."""
+
+    number: int
+    has_text: bool
+    tables: Sequence[Sequence[Sequence[str]]]
+
+
+@dataclass(frozen=True)
+class JournalCable:
+    """Вновь прокладываемый кабель из PDF. Длина — число, None (пусто) или текст, если не число."""
+
+    number: str
+    brand: str
+    cores: str
+    used: str
+    source: str
+    target: str
+    length: float | str | None
+    fact: float | str | None
+    note: str
+    page: int
+
+
+@dataclass(frozen=True)
+class Journal:
+    """Разобранный журнал: [(монтажная единица, кабели)] и число пропущенных существующих кабелей."""
+
+    groups: list[tuple[str, list[JournalCable]]]
+    skipped_existing: int
+
+
+def _header(value: str) -> str:
+    """Заголовок для сравнения: буквы кириллицы вместо латинских двойников, без регистра и лишних пробелов."""
+    return _SPACES_RE.sub(" ", value.translate(_HOMOGLYPHS)).strip().lower()
+
+
+def _matches(header: str, variants: tuple[str, ...]) -> bool:
+    """Подходит ли заголовок под один из вариантов («жильность*» — начинается с «жильность»)."""
+    return any(header.startswith(v[:-1]) if v.endswith("*") else header == v for v in variants)
+
+
+def clean_text(value: str) -> str:
+    """Текст ячейки PDF одной строкой: без невидимых символов и сдвоенных пробелов.
+
+    Перенос после «-», «(» или «/» убирается без пробела (разорванная марка), остальные — пробелом.
+    """
+    text = INVISIBLE_RE.sub("", value).replace("\xa0", " ")
+    return _SPACES_RE.sub(" ", _WORD_BREAK_RE.sub(r"\1", text)).strip()
+
+
+def cable_number(value: str) -> str:
+    """Номер кабеля без внешних скобок и пробелов: «(=D00-W1R01*)» → «=D00-W1R01*»."""
+    text = clean_text(value)
+    if text.startswith("(") and text.endswith(")"):
+        text = text[1:-1].strip()
+    return text.replace(" ", "")
+
+
+def parse_length(value: str) -> float | str | None:
+    """Длина числом («1,5» → 1.5, «100» → 100); пусто — None; не число — текст как есть."""
+    text = clean_text(value)
+    if not text:
+        return None
+    try:
+        number = float(text.replace(",", "."))
+    except ValueError:
+        return text
+    return int(number) if number.is_integer() else number
+
+
+def _layout(table: Sequence[Sequence[str]]) -> tuple[dict[str, int], int] | None:
+    """Столбцы таблицы КЖ по первой строке шапки и индекс первой строки данных; None — это не таблица КЖ.
+
+    Данные начинаются после строки с «Проектная» (вторая строка шапки), без неё — со второй строки.
+    """
+    if not table:
+        return None
+    columns: dict[str, int] = {}
+    for index, value in enumerate(table[0]):
+        header = _header(value)
+        for key, variants in _COLUMNS.items():
+            if key not in columns and _matches(header, variants):
+                columns[key] = index
+    if not {"number", "from", "to"} <= columns.keys():
+        return None
+    start = 1
+    for index, row in enumerate(table[:3]):
+        if any(_header(cell).startswith("проект") for cell in row):
+            start = index + 1
+    return columns, start
+
+
+def _cell(row: Sequence[str], columns: dict[str, int], key: str, shift: int = 0) -> str:
+    """Ячейка столбца key (shift — соседний справа, «факт» после «проект»); нет столбца — «»."""
+    index = columns.get(key)
+    if index is None or index + shift >= len(row):
+        return ""
+    return row[index + shift]
+
+
+def _issue(severity: Severity, code: str, message: str, value: str | None = None) -> Issue:
+    """Проблема PDF; привязки к листу и строке нет — номер кабеля в value."""
+    return Issue(severity=severity, code=code, message=message, column="Номер кабеля", value=value)
+
+
+def read_cables(pages: Sequence[PageTables]) -> tuple[list[JournalCable], int, list[Issue]]:
+    """Вновь прокладываемые кабели всех страниц по порядку, число пропущенных существующих и проблемы.
+
+    Ошибки: страницы без текстового слоя (скан), нет ни одной таблицы КЖ. Длина не числом — предупреждение.
+    """
+    blank = [str(page.number) for page in pages if not page.has_text]
+    if blank:
+        return (
+            [],
+            0,
+            [
+                _issue(
+                    Severity.ERROR,
+                    "pdf.no_text",
+                    f"В PDF нет текстового слоя на страницах {', '.join(blank)} (это скан): таблицу с них "
+                    "не прочитать. Сохраните кабельный журнал в PDF прямо из САПР, а не сканом.",
+                )
+            ],
+        )
+
+    cables: list[JournalCable] = []
+    issues: list[Issue] = []
+    skipped = 0
+    found_table = False
+    for page in pages:
+        for table in page.tables:
+            layout = _layout(table)
+            if layout is None:
+                continue
+            found_table = True
+            columns, start = layout
+            for row in table[start:]:
+                number = cable_number(_cell(row, columns, "number"))
+                if not number:
+                    continue  # строка-продолжение или пустая разлинованная строка
+                if not number.endswith("*"):
+                    skipped += 1
+                    continue
+                cores = clean_text(_cell(row, columns, "cores"))
+                cable = JournalCable(
+                    number=number,
+                    brand=clean_text(_cell(row, columns, "brand")),
+                    cores="" if cores.lower() in _PLACEHOLDER else cores,
+                    used=clean_text(_cell(row, columns, "used")),
+                    source=clean_text(_cell(row, columns, "from")),
+                    target=clean_text(_cell(row, columns, "to")),
+                    length=parse_length(_cell(row, columns, "length")),
+                    fact=parse_length(_cell(row, columns, "length", shift=1)),
+                    note=clean_text(_cell(row, columns, "note")),
+                    page=page.number,
+                )
+                for value in (cable.length, cable.fact):
+                    if isinstance(value, str):
+                        issues.append(
+                            _issue(
+                                Severity.WARNING,
+                                "pdf.length",
+                                f"Длина «{value}» — не число (страница {page.number}). В Excel она "
+                                "попадёт текстом: исправьте её в КЖ.",
+                                number,
+                            )
+                        )
+                cables.append(cable)
+
+    if not found_table:
+        issues.append(
+            _issue(
+                Severity.ERROR,
+                "pdf.no_table",
+                "В PDF не найдена таблица кабельного журнала: нужна шапка со столбцами «Номер кабеля», "
+                "«Откуда» и «Куда». Проверьте, что загружен кабельный журнал.",
+            )
+        )
+    elif not cables:
+        issues.append(
+            _issue(
+                Severity.ERROR,
+                "pdf.no_new_cables",
+                "В кабельном журнале нет вновь прокладываемых кабелей (номеров со «*»): строить нечего.",
+            )
+        )
+    for number, count in Counter(c.number for c in cables).items():
+        if count > 1:
+            issues.append(
+                _issue(
+                    Severity.WARNING,
+                    "pdf.duplicate",
+                    f"Номер кабеля встречается в журнале {count} раза: в Excel попадут все строки, "
+                    "проверьте их.",
+                    number,
+                )
+            )
+    return cables, skipped, issues
+
+
+def group_cables(
+    cables: Sequence[JournalCable], rules: MountGroups
+) -> tuple[list[tuple[str, list[JournalCable]]], list[Issue]]:
+    """Монтажные единицы в порядке правил (группы с номером — по номеру: кольцо №1, №2 … №10); внутри —
+    в порядке шаблонов правила, затем как в PDF.
+
+    Кабели без подходящего правила — в «Прочие кабели» в конце, по предупреждению на каждый.
+    """
+    keyed: list[tuple[tuple[object, ...], str, JournalCable]] = []
+    issues: list[Issue] = []
+    for index, cable in enumerate(cables):
+        match = rules.classify(cable.number)
+        if match is None:
+            issues.append(
+                _issue(
+                    Severity.WARNING,
+                    "kj.group",
+                    f"Номер кабеля не подходит ни под одно правило монтажных единиц: кабель попадёт в "
+                    f"«{OTHER_GROUP}». Если это постоянный тип кабеля, добавьте шаблон в файл правил.",
+                    cable.number,
+                )
+            )
+            match = GroupMatch(len(rules.rules), 0, OTHER_GROUP)
+        keyed.append(((match.index, natural_key(match.name), match.pattern, index), match.name, cable))
+    keyed.sort(key=lambda item: item[0])
+
+    groups: list[tuple[str, list[JournalCable]]] = []
+    for _, name, cable in keyed:
+        if not groups or groups[-1][0] != name:
+            groups.append((name, []))
+        groups[-1][1].append(cable)
+    return groups, issues
+
+
+def build(pages: Sequence[PageTables], rules: MountGroups) -> tuple[Journal | None, list[Issue]]:
+    """Журнал по страницам PDF; None — если есть ошибки (строить нечего)."""
+    cables, skipped, issues = read_cables(pages)
+    if any(i.severity is Severity.ERROR for i in issues):
+        return None, issues
+    groups, group_issues = group_cables(cables, rules)
+    return Journal(groups=groups, skipped_existing=skipped), issues + group_issues
+
+
+def output_rows(cable: JournalCable) -> tuple[str | float | None, ...]:
+    """Строка Excel без «Монт. единицы» (она пишется объединённой ячейкой на группу)."""
+    return (
+        cable.number,
+        cable.brand,
+        cable.cores,
+        cable.used,
+        cable.source,
+        cable.target,
+        cable.length,
+        cable.fact,
+        cable.note,
+    )

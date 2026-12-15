@@ -1,0 +1,221 @@
+"""Этап 2, данные схем: шкафы кабелей, кабели внутри шкафа, деление на схемы и пучки между парами шкафов.
+
+Связь кабеля — пара шкафов из «Откуда» и «Куда» его первой строки. Шкаф — адрес до первого «-» после «+»
+(«=H02A+U1-F601-CH1» → «=H02A+U1»). Связи A → B и B → A одной схемы — один пучок.
+"""
+
+import re
+from collections import defaultdict
+from collections.abc import Sequence
+from dataclasses import dataclass, field
+
+from app.core.issues import Issue, Severity
+from app.domain.tools.kj.sks_scheme.directory import Directory, Match, MatchKind, code_key
+from app.domain.tools.kj.sks_scheme.schemes import UNASSIGNED_FILE, UNASSIGNED_NAME, SchemeRules
+
+_NODE_RE = re.compile(r"^([^+]*\+[^-]*)")
+_EXISTING_RE = re.compile(r"существующ", re.IGNORECASE)
+_DIGITS_RE = re.compile(r"(\d+)")
+
+
+@dataclass(frozen=True)
+class Cable:
+    """Вновь прокладываемый кабель: номер, марка, жильность, адреса «Откуда»/«Куда» и примечание."""
+
+    number: str
+    brand: str
+    cores: str
+    source: str
+    target: str
+    note: str
+
+
+def node_code(address: str) -> str:
+    """Код шкафа из адреса: последняя строка ячейки (над ней бывает название шкафа), с первого «=» или «+»,
+    до первого «-» после «+». Без «+» — до первого «-». Пустой адрес — «»."""
+    lines = [line.strip() for line in address.splitlines() if line.strip()]
+    if not lines:
+        return ""
+    text = lines[-1]
+    starts = [i for i in (text.find("="), text.find("+")) if i >= 0]
+    text = text[min(starts) :] if starts else text
+    match = _NODE_RE.match(text)
+    return (match.group(1) if match else text.split("-", 1)[0]).strip()
+
+
+def natural_key(text: str) -> tuple[object, ...]:
+    """Ключ естественной сортировки: «=D00-WE2*» раньше «=D00-WE10*»."""
+    return tuple(int(part) if part.isdigit() else part.lower() for part in _DIGITS_RE.split(text))
+
+
+@dataclass(frozen=True)
+class Node:
+    """Шкаф на схемах: код как в КЖ (первое написание), ключ сравнения и запись справочника (None — нет)."""
+
+    key: str
+    code: str
+    match: Match | None
+
+
+@dataclass(frozen=True)
+class Bundle:
+    """Связь пары шкафов в одной схеме: ключи шкафов и кабели в естественном порядке номеров."""
+
+    a: str
+    b: str
+    cables: tuple[Cable, ...]
+
+
+@dataclass(frozen=True)
+class Scheme:
+    """Схема: название, имя файла, шкафы (ключи, по алфавиту кодов) и пучки."""
+
+    name: str
+    file: str
+    nodes: tuple[str, ...]
+    bundles: tuple[Bundle, ...]
+
+
+@dataclass
+class Analysis:
+    """Всё для схем и отчёта: шкафы, схемы и кабели, не попавшие на схемы."""
+
+    total: int = 0
+    nodes: dict[str, Node] = field(default_factory=dict)
+    schemes: list[Scheme] = field(default_factory=list)
+    intra: list[tuple[Cable, str]] = field(default_factory=list)  # (кабель, код шкафа)
+    no_endpoint: list[Cable] = field(default_factory=list)
+    unassigned: list[Cable] = field(default_factory=list)
+    status_mismatch: list[Cable] = field(default_factory=list)
+
+    def on_schemes(self) -> int:
+        """Сколько кабелей выведено на все схемы."""
+        return sum(len(b.cables) for s in self.schemes for b in s.bundles)
+
+
+def _node(analysis: Analysis, code: str, directory: Directory) -> str:
+    """Ключ шкафа; шкаф запоминается при первой встрече (с поиском в справочнике)."""
+    key = code_key(code)
+    if key not in analysis.nodes:
+        analysis.nodes[key] = Node(key, code, directory.find(code))
+    return key
+
+
+def _scheme(
+    name: str, file: str, pairs: dict[tuple[str, str], list[Cable]], nodes: dict[str, Node]
+) -> Scheme:
+    """Схема из пучков по парам шкафов; на схеме только шкафы, у которых есть связи."""
+    bundles = tuple(
+        Bundle(a, b, tuple(sorted(cables, key=lambda c: natural_key(c.number))))
+        for (a, b), cables in sorted(
+            pairs.items(), key=lambda item: (nodes[item[0][0]].code, nodes[item[0][1]].code)
+        )
+    )
+    keys = sorted({k for b in bundles for k in (b.a, b.b)}, key=lambda k: natural_key(nodes[k].code))
+    return Scheme(name, file, tuple(keys), bundles)
+
+
+def analyze(cables: Sequence[Cable], directory: Directory, rules: SchemeRules) -> Analysis:
+    """Раскладывает кабели: без шкафа «Откуда»/«Куда», внутри шкафа, по схемам (иначе — «Нераспределенные»).
+
+    Сумма всех разделов равна числу кабелей (проверка баланса в отчёте).
+    """
+    analysis = Analysis(total=len(cables))
+    by_scheme: list[dict[tuple[str, str], list[Cable]]] = [
+        defaultdict(list) for _ in range(len(rules.rules) + 1)
+    ]
+    for cable in cables:
+        if _EXISTING_RE.search(cable.note):
+            analysis.status_mismatch.append(cable)
+        source, target = node_code(cable.source), node_code(cable.target)
+        if not source or not target:
+            analysis.no_endpoint.append(cable)
+            continue
+        a, b = _node(analysis, source, directory), _node(analysis, target, directory)
+        if a == b:
+            analysis.intra.append((cable, analysis.nodes[a].code))
+            continue
+        index = rules.classify(cable.brand, cable.cores)
+        if index is None:
+            analysis.unassigned.append(cable)
+            index = len(rules.rules)
+        pair = (
+            (a, b) if natural_key(analysis.nodes[a].code) <= natural_key(analysis.nodes[b].code) else (b, a)
+        )
+        by_scheme[index][pair].append(cable)
+
+    for rule, pairs in zip(rules.rules, by_scheme, strict=False):
+        if pairs:
+            analysis.schemes.append(_scheme(rule.name, rule.file, pairs, analysis.nodes))
+    if by_scheme[-1]:
+        analysis.schemes.append(_scheme(UNASSIGNED_NAME, UNASSIGNED_FILE, by_scheme[-1], analysis.nodes))
+    # Шкафы внутришкафных кабелей на схемы не попадают — в списке шкафов они не нужны
+    used = {k for s in analysis.schemes for k in s.nodes}
+    analysis.nodes = {k: n for k, n in analysis.nodes.items() if k in used}
+    return analysis
+
+
+def issues(analysis: Analysis) -> list[Issue]:
+    """Предупреждения для страницы инструмента: шкафы без описания, нераспознанные марки, «*» и примечание."""
+    result: list[Issue] = []
+    for node in analysis.nodes.values():
+        if node.match is None:
+            result.append(
+                Issue(
+                    severity=Severity.WARNING,
+                    code="sks.unknown_node",
+                    message="Шкафа нет в справочнике: на схеме будет только его код (слой NODES_UNKNOWN). "
+                    "Добавьте его на лист «Шкафы», чтобы появились помещение и наименование.",
+                    column="Шкаф",
+                    value=node.code,
+                )
+            )
+    for cable in analysis.unassigned:
+        result.append(
+            Issue(
+                severity=Severity.WARNING,
+                code="sks.unassigned",
+                message="Марка кабеля не подходит ни под одну схему: кабель попадёт на схему "
+                "«Нераспределенные». "
+                "Если это постоянная марка, добавьте её в правила схем.",
+                column="Тип кабеля",
+                value=f"{cable.number}: {cable.brand}",
+            )
+        )
+    for cable in analysis.status_mismatch:
+        result.append(
+            Issue(
+                severity=Severity.WARNING,
+                code="sks.status",
+                message="Номер со «*» (вновь прокладываемый), а в «Примечании» — существующий кабель. "
+                "Исправьте номер или примечание в КЖ.",
+                column="Номер кабеля",
+                value=cable.number,
+            )
+        )
+    return result
+
+
+def autofixes(analysis: Analysis) -> list[tuple[str, str, str]]:
+    """Сработавшие нормализации: (код в КЖ, запись справочника, что сделано) — для отчёта."""
+    result: list[tuple[str, str, str]] = []
+    for node in sorted(analysis.nodes.values(), key=lambda n: natural_key(n.code)):
+        match = node.match
+        if match is None:
+            continue
+        notes: list[str] = []
+        if match.kind is MatchKind.SUFFIX:
+            notes.append("найден по части после «+»")
+        if code_key(match.entry.code) != match.entry.code.upper() or code_key(node.code) != node.code.upper():
+            notes.append("буквы кириллицы или пробелы в коде заменены")
+        elif match.kind is not MatchKind.SUFFIX and match.entry.code != node.code:
+            notes.append("код записан в другом регистре")
+        if notes:
+            result.append(
+                (
+                    node.code,
+                    f"{match.entry.code} ({match.entry.sheet}, строка {match.entry.row})",
+                    "; ".join(notes),
+                )
+            )
+    return result

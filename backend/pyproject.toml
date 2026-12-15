@@ -13,6 +13,8 @@ dependencies = [
     "openpyxl>=3.1",
     "xlsxwriter>=3.2",
     "pandas>=2.2",
+    "pdfplumber>=0.11.11",
+    "ezdxf>=1.4.5",
 ]
 
 [dependency-groups]
@@ -64,6 +66,9 @@ forbidden_modules = [
     "openpyxl",
     "python_calamine",
     "xlsxwriter",
+    "pdfplumber",
+    "pdfminer",
+    "ezdxf",
     "sqlalchemy",
     "fastapi",
 ]
@@ -74,6 +79,13 @@ type = "forbidden"
 source_modules = ["app.api", "app.services", "app.tools", "app.core"]
 forbidden_modules = ["openpyxl", "python_calamine", "xlsxwriter"]
 # Через app.infra.excel — можно, напрямую — нельзя
+allow_indirect_imports = true
+
+[[tool.importlinter.contracts]]
+name = "PDF и DXF — только в infra.pdf и infra.dxf"
+type = "forbidden"
+source_modules = ["app.api", "app.services", "app.tools", "app.core"]
+forbidden_modules = ["pdfplumber", "pdfminer", "ezdxf"]
 allow_indirect_imports = true
 
 [[tool.importlinter.contracts]]

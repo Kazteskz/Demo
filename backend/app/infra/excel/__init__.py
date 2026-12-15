@@ -1,6 +1,7 @@
 """Единственное место работы с xlsx: чтение, правка готовых книг, новые отчёты."""
 
 from app.infra.excel.editor import edit_workbook, highlight_cells
+from app.infra.excel.grouped import GroupCell, write_grouped_table
 from app.infra.excel.reader import (
     CellRange,
     Rows,
@@ -10,19 +11,23 @@ from app.infra.excel.reader import (
     sheet_names,
 )
 from app.infra.excel.report import Formula, ReportCell, write_report
-from app.infra.excel.writer import write_table
+from app.infra.excel.writer import TableSheet, write_table, write_tables
 
 __all__ = [
     "CellRange",
     "Formula",
+    "GroupCell",
     "ReportCell",
     "Rows",
+    "TableSheet",
     "WorkbookReadError",
     "edit_workbook",
     "highlight_cells",
     "merged_ranges",
     "read_workbook",
     "sheet_names",
+    "write_grouped_table",
     "write_report",
     "write_table",
+    "write_tables",
 ]

@@ -1,0 +1,154 @@
+"""Разбор таблиц КЖ из PDF и раскладка по монтажным единицам на синтетических таблицах."""
+
+import pytest
+
+from app.domain.tools.kj.sks_scheme.groups import OTHER_GROUP, RulesError, parse_groups
+from app.domain.tools.kj.sks_scheme.journal import (
+    PageTables,
+    build,
+    cable_number,
+    clean_text,
+    parse_length,
+    read_cables,
+)
+
+# Шапка как в PDF из Eplan: латинские буквы вместо букв кириллицы, вторая строка — «Проектная / Действит.»
+HEADER = [
+    ["Hoмep\nкaбeля", "Tип кaбeля", "Жильнocть\nX\nCeчeниe", "Koл-вo\nиcп. жил", "Oткyдa", "Kyдa",
+     "Длинa (м)", "", "Пpимeчaниe"],
+    ["", "", "", "", "", "", "Пpoeктнaя", "Дeйcтвит.", ""],
+]  # fmt: skip
+RULES = parse_groups(
+    {
+        "groups": [
+            {"name": "Кабель питания", "patterns": ["^=DC-W", "^=AC-W"]},
+            {"name": "Кабели ОПУ", "patterns": [r"^=D00-W\d{1,3}\*?$"]},
+        ]
+    }
+)
+
+
+def row(number: str, src: str = "=X00+W1-X1", dst: str = "=W00+N2-X1", length: str = "15") -> list[str]:
+    return [number, "NYCY", "7x1,5", "4", src, dst, length, "", "Вновь прокладываемый кабель"]
+
+
+def continuation(src: str = "", dst: str = "") -> list[str]:
+    return ["", "", "x", "", src, dst, "", "", ""]
+
+
+def page(*rows: list[str], number: int = 1) -> PageTables:
+    stamp = [["Изм.", "Кол.уч.", "Лист"], ["1", "1", ""]]
+    return PageTables(number, True, [stamp, HEADER + list(rows)])
+
+
+def test_clean_text_joins_broken_brand() -> None:
+    assert clean_text("ОВК-Б-нг(А)-\nHF-2Г\nLC-LC") == "ОВК-Б-нг(А)-HF-2Г LC-LC"
+    assert clean_text("  Вновь  прокладываемый кабель ") == "Вновь прокладываемый кабель"
+
+
+def test_cable_number_strips_brackets() -> None:
+    assert cable_number("(=D00-W1R01*)") == "=D00-W1R01*"
+    assert cable_number("(=D00-\nW1R01*)") == "=D00-W1R01*"
+
+
+def test_parse_length() -> None:
+    assert parse_length("1,5") == 1.5
+    assert parse_length("100") == 100
+    assert parse_length("") is None
+    assert parse_length("-") == "-"
+
+
+def test_only_new_cables_first_row() -> None:
+    cables, skipped, issues = read_cables(
+        [
+            page(
+                row("(=D00-W275*)"),
+                continuation("=X00+W1-X300", "=W00+N1-X41"),
+                row("(=D00-WDB101)"),
+                continuation(),
+            )
+        ]
+    )
+    assert issues == []
+    assert skipped == 1
+    [cable] = cables
+    assert (cable.number, cable.source, cable.target, cable.length) == (
+        "=D00-W275*",
+        "=X00+W1-X1",
+        "=W00+N2-X1",
+        15,
+    )
+
+
+def test_cable_split_between_pages() -> None:
+    cables, _, _ = read_cables(
+        [
+            page(row("(=D00-W289*)"), continuation("=X00+W1-X300")),
+            page(continuation("", "=H500+W1-X8"), number=2),
+        ]
+    )
+    assert [c.number for c in cables] == ["=D00-W289*"]
+
+
+def test_scan_without_text_is_error() -> None:
+    _, _, issues = read_cables([page(row("(=D00-W1*)")), PageTables(2, False, [])])
+    assert [i.code for i in issues] == ["pdf.no_text"]
+    assert "2" in issues[0].message
+
+
+def test_no_table_and_no_new_cables() -> None:
+    assert [i.code for i in read_cables([PageTables(1, True, [[["Изм."]]])])[2]] == ["pdf.no_table"]
+    assert [i.code for i in read_cables([page(row("(=D00-W1)"))])[2]] == ["pdf.no_new_cables"]
+
+
+def test_length_not_number_and_duplicate_warn() -> None:
+    _, _, issues = read_cables([page(row("(=D00-W1*)", length="-"), row("(=D00-W1*)"))])
+    assert sorted(i.code for i in issues) == ["pdf.duplicate", "pdf.length"]
+    assert all(i.severity == "warning" for i in issues)
+
+
+def test_groups_order_by_rules_then_pattern_then_pdf() -> None:
+    journal, issues = build(
+        [page(row("(=AC-W302*)"), row("(=D00-W272*)"), row("(=DC-W154*)"), row("(=XYZ-1*)"))], RULES
+    )
+    assert journal is not None
+    assert [(name, [c.number for c in cables]) for name, cables in journal.groups] == [
+        ("Кабель питания", ["=DC-W154*", "=AC-W302*"]),
+        ("Кабели ОПУ", ["=D00-W272*"]),
+        (OTHER_GROUP, ["=XYZ-1*"]),
+    ]
+    assert [(i.code, i.value) for i in issues] == [("kj.group", "=XYZ-1*")]
+
+
+def test_bad_rules() -> None:
+    with pytest.raises(RulesError):
+        parse_groups({"groups": [{"name": "A"}]})
+    with pytest.raises(RulesError, match="«A»"):
+        parse_groups({"groups": [{"name": "A", "patterns": ["("]}]})
+
+
+def test_numbered_group_and_fallback() -> None:
+    rules = parse_groups(
+        {
+            "groups": [
+                {"name": "Кольцо №{1}", "patterns": [r"^=D00-W([1-9]|10)R\d"]},
+                {"name": "Кабели ОПУ", "patterns": [r"^=D00-W\d{1,3}\*?$"], "fallback": True},
+                {"name": "Аналоговые", "patterns": [r"^=D00-W29[0-2]\*?$"]},
+            ]
+        }
+    )
+    journal, _ = build(
+        [page(row("(=D00-W10R01*)"), row("(=D00-W2R01*)"), row("(=D00-W291*)"), row("(=D00-W273*)"))], rules
+    )
+    assert journal is not None
+    assert [(name, [c.number for c in cables]) for name, cables in journal.groups] == [
+        ("Кольцо №2", ["=D00-W2R01*"]),
+        ("Кольцо №10", ["=D00-W10R01*"]),
+        ("Кабели ОПУ", ["=D00-W273*"]),  # запасная группа — на своём месте, но W291 не забрала
+        ("Аналоговые", ["=D00-W291*"]),
+    ]
+
+
+def test_slot_without_group_in_pattern() -> None:
+    with pytest.raises(RulesError, match="скобок"):
+        parse_groups({"groups": [{"name": "Кольцо №{1}", "patterns": ["^=D00-W1R"]}]})

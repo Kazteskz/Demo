@@ -7,6 +7,7 @@ from app.tools.kj.kj_compare import KjCompareTool
 from app.tools.kj.ks_materials import KsMaterialsTool
 from app.tools.kj.signals import SignalsTool
 from app.tools.kj.sks_cable import SksCableTool
+from app.tools.kj.sks_scheme import SksSchemeTool
 from app.tools.registry import all_tools, register
 
 
@@ -20,4 +21,5 @@ def register_all() -> None:
     register(GksTool())
     register(KsMaterialsTool())
     register(SignalsTool())
+    register(SksSchemeTool())
     register(CostBreakdownTool())

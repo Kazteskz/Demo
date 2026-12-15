@@ -1,0 +1,115 @@
+"""Прогон «Схем СКС» (этап 1: PDF → Excel) на КЖ ПС Туркибас из docs/ (локально; без файла тест пропускается).
+
+«КЖ_пример_эталон.xlsx» в docs — только образец оформления, к этому PDF не относится: построчно не сверяется.
+"""
+
+from pathlib import Path
+
+import pytest
+from ezdxf.entities.mtext import MText
+from ezdxf.filemanagement import readfile
+from python_calamine import CalamineWorkbook
+
+from app.domain.tools.kj.sks_scheme import layout
+from app.tools.base import ToolFile
+from app.tools.kj.sks_scheme import SksSchemeTool, load_rules
+from tests.domain.kj.test_sks_scheme_layout import check_routes
+
+DOCS = Path(__file__).resolve().parents[4] / "docs"
+PDF = DOCS / "1102796-2025-1-1-CC_КЖ.pdf"
+DIRECTORY = DOCS / "ПС Туркибас Помещения-шкафы. Ред 3.xlsx"
+
+
+def test_default_rules_load() -> None:
+    rules, issues = load_rules()
+    assert issues == [] and rules is not None
+    assert rules.groups.classify("=HRS-03*") is not None
+    assert rules.schemes.rules[rules.schemes.classify("509427", "8x0,25") or 0].name == "Коммуникации"
+
+
+@pytest.mark.skipif(not (PDF.exists() and DIRECTORY.exists()), reason="нет docs/ с КЖ в PDF")
+def test_real_pdf(tmp_path: Path) -> None:
+    tool = SksSchemeTool()
+    files = {"kj": ToolFile(PDF), "directory": ToolFile(DIRECTORY)}
+    prepared = tool.prepare(files)
+    # Шкафы, которых нет в справочнике (список из ТЗ, п. 4.3)
+    assert {i.value for i in prepared.issues if i.code == "sks.unknown_node"} == {
+        "=X00+W4", "=D00+RR", "=D00+R12", "=X00+EXT", "=X00+OUTSIDE", "=СГП+RP50S_A74",
+    }  # fmt: skip
+    assert all(i.code == "sks.unknown_node" for i in prepared.issues)
+    data = prepared.data
+    assert data is not None and data.journal is not None
+    assert data.journal.skipped_existing == 17  # WDB101–WDB114, WBT102, WBT202, WOP1
+
+    analysis = data.analysis
+    assert (analysis.total, len(analysis.intra), len(analysis.no_endpoint), analysis.on_schemes()) == (
+        124,
+        43,
+        1,
+        80,
+    )
+    assert [s.name for s in analysis.schemes] == ["Оптика", "Коммуникации", "Медь"]
+    matches = {n.code: n.match for n in analysis.nodes.values()}
+    assert matches["=X00+B_PATCH"] is not None and matches["=X00+B_PATCH"].entry.code == "+В_Patch"
+    assert matches["=D00+LER"] is not None and matches["=D00+LER"].entry.name == "ЛАЗ СДТУ"
+    comm = analysis.schemes[1]
+    w1_w2 = next(b for b in comm.bundles if {b.a, b.b} == {"=X00+W1", "=X00+W2"})
+    assert [c.number for c in w1_w2.cables] == ["=D00-WE1.5*", "=D00-WE1.6*", "=D00-WE2.4*", "=D00-WE2.5*"]
+
+    for scheme in analysis.schemes:
+        check_routes(layout.build(scheme, analysis.nodes))
+
+    out, *schemes, report_path = tool.run(files, tmp_path, {})
+    assert [p.name for p in schemes] == ["Схема_Оптика.dxf", "Схема_Коммуникации.dxf", "Схема_Медь.dxf"]
+    assert report_path.name == "Отчет_проверки.xlsx"
+    doc = readfile(schemes[1])
+    assert doc.dxfversion == "AC1024"
+    assert {layer.dxf.name for layer in doc.layers} >= {
+        "NODES",
+        "NODES_UNKNOWN",
+        "CABLES_BUNDLE",
+        "LABELS_CALLOUTS",
+    }
+    texts = [e.text for e in doc.modelspace().query("MTEXT") if isinstance(e, MText)]
+    assert "=D00-WE1.5*\\P=D00-WE1.6*\\P=D00-WE2.4*\\P=D00-WE2.5*" in texts
+    assert out.name == "1102796-2025-1-1-CC_КЖ.xlsx"
+    book = CalamineWorkbook.from_path(str(out))
+    assert book.sheet_names == ["Вновь прокладываемый кабель"]
+    rows = book.get_sheet_by_index(0).to_python()
+    data = [[v if isinstance(v, float) else str(v) for v in r] for r in rows[2:]]
+    numbers = [str(r[1]) for r in data]
+
+    assert len(numbers) == 124 == len(set(numbers))
+    assert all(n.endswith("*") for n in numbers)
+    assert "=D00-WOP1" not in numbers
+
+    # Монтажные единицы — по docs/Справочник_Монтажные_единицы_кабелей.xlsx (лист «Реестр_кабелей_КЖ»)
+    groups = {str(r[0]): i for i, r in enumerate(data) if r[0]}
+    sizes = dict(zip(groups, [*list(groups.values())[1:], len(data)], strict=True))
+    assert {name: sizes[name] - start for name, start in groups.items()} == {
+        "Кабель питания": 16,
+        "Цепи гарантированного питания (СГП)": 1,
+        "Двойное оптоволоконное кольцо МЭК 61850 №1": 11,
+        "Двойное оптоволоконное кольцо МЭК 61850 №2": 22,
+        "Коммуникационная сеть (оптический аплинк между шкафами СМиУ)": 2,
+        "МЭК 60870-5-103. Сеть передачи данных REG-DA": 6,
+        "МЭК 60870-5-103. Сеть передачи данных с изм. датчиков SIMEAS T": 6,
+        "MODBUS RTU. Сеть передачи данных с Метеостанцией": 3,
+        "Сеть DIGSI. Шина №1": 4,
+        "Патч-корды Ethernet": 29,
+        "МЭК 60870-5-104. Каналы связи с РДЦ и удалённый доступ (ЛАЗ)": 3,
+        "Кабели ОПУ (цепи дискретных входов/выходов DI/DO)": 14,
+        "Цепи аналоговых входов (AI)": 5,
+        "Сигнализация (внутренняя и наружная сирены)": 2,
+    }
+    assert next(iter(groups)) == "Кабель питания"
+    assert numbers[0] == "=DC-W154*"  # DC-W стоит в конце PDF, но первым в своей группе
+    assert "=HRS-03*" in numbers[groups["MODBUS RTU. Сеть передачи данных с Метеостанцией"] :][:3]
+
+    by_number = {r[1]: r for r in data}
+    # Кабель, перенесённый со стр. 2 на стр. 3: берётся первая строка
+    assert by_number["=D00-W289*"][5:8] == ["=X00+W1-X1", "=H500+W1-X1", 110.0]
+    # «Откуда» есть только в строке-продолжении — строки-продолжения не учитываются
+    assert by_number["=D00-PS32*"][5] == ""
+    assert by_number["=D00-W2R02*"][7] == 1.5
+    assert by_number["=D00-W272*"][5] == "=СГП+RP50S_A74-XN"
