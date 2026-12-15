@@ -1,9 +1,10 @@
-"""Кабели для схем из листа КЖ в Excel (результат этапа 1 или КЖ из Eplan): только номера со «*»."""
+"""Кабели для схем из листа КЖ в Excel (результат этапа 1 или КЖ из Eplan): только номера со «*».
+Длина — из столбца «проект» (вторая строка шапки «Длина (м)»), если он есть."""
 
 from app.core.issues import Issue, Severity
 from app.domain.kj.table import Rows, cable_rows, cell, locate_columns
 from app.domain.kj.text import clean
-from app.domain.tools.kj.sks_scheme.journal import JournalCable, cable_number
+from app.domain.tools.kj.sks_scheme.journal import JournalCable, cable_number, parse_length
 from app.domain.tools.kj.sks_scheme.links import Cable
 
 _COLUMNS: dict[str, tuple[str, ...]] = {
@@ -25,7 +26,27 @@ _HINT = "Проверьте шапку таблицы: заголовки дол
 
 def from_journal(cable: JournalCable) -> Cable:
     """Кабель этапа 1 (из PDF) в виде для схем."""
-    return Cable(cable.number, cable.brand, cable.cores, cable.source, cable.target, cable.note)
+    return Cable(
+        cable.number, cable.brand, cable.cores, cable.source, cable.target, cable.note, _number(cable.length)
+    )
+
+
+def _number(value: float | str | None) -> float | None:
+    """Длина числом; текст и пусто — None."""
+    return float(value) if isinstance(value, int | float) else None
+
+
+def _header_col(rows: Rows, data_start: int, title: str) -> int | None:
+    """Столбец, в шапке которого (над данными) есть ячейка с текстом title; None — нет."""
+    return next(
+        (
+            index
+            for row in rows[:data_start]
+            for index, value in enumerate(row)
+            if clean(value).lower() == title
+        ),
+        None,
+    )
 
 
 def read_sheet(rows: Rows, sheet: str) -> tuple[list[Cable], list[Issue]]:
@@ -33,15 +54,8 @@ def read_sheet(rows: Rows, sheet: str) -> tuple[list[Cable], list[Issue]]:
     layout, issues = locate_columns(rows, sheet, _COLUMNS, _TITLES, _HINT)
     if layout is None:
         return [], issues
-    note_col = next(
-        (
-            index
-            for row in rows[: layout.data_start]
-            for index, value in enumerate(row)
-            if clean(value).lower() == "примечание"
-        ),
-        None,
-    )
+    note_col = _header_col(rows, layout.data_start, "примечание")
+    length_col = _header_col(rows, layout.data_start, "проект")
     cables: list[Cable] = []
     for _, row in cable_rows(rows, layout):
         number = cable_number(clean(cell(row, layout.columns["number"])))
@@ -55,6 +69,9 @@ def read_sheet(rows: Rows, sheet: str) -> tuple[list[Cable], list[Issue]]:
                 source=clean(cell(row, layout.columns["from"])),
                 target=clean(cell(row, layout.columns["to"])),
                 note=clean(cell(row, note_col)) if note_col is not None else "",
+                length=_number(parse_length(clean(cell(row, length_col))))
+                if length_col is not None
+                else None,
             )
         )
     if not cables:

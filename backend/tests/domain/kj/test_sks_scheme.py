@@ -10,6 +10,7 @@ from app.domain.tools.kj.sks_scheme.journal import (
     clean_text,
     parse_length,
     read_cables,
+    without,
 )
 
 # Шапка как в PDF из Eplan: латинские буквы вместо букв кириллицы, вторая строка — «Проектная / Действит.»
@@ -152,3 +153,14 @@ def test_numbered_group_and_fallback() -> None:
 def test_slot_without_group_in_pattern() -> None:
     with pytest.raises(RulesError, match="скобок"):
         parse_groups({"groups": [{"name": "Кольцо №{1}", "patterns": ["^=D00-W1R"]}]})
+
+
+def test_without_drops_cables_and_empty_groups() -> None:
+    rules = parse_groups(
+        {"groups": [{"name": "Патч-корды", "patterns": ["WE"]}, {"name": "Прочее", "patterns": ["."]}]}
+    )
+    journal, _ = build([page(row("(=D00-WE1.1*)"), row("(=D00-W1*)"))], rules)
+    assert journal is not None
+    assert [(n, [c.number for c in cs]) for n, cs in without(journal.groups, {"=D00-WE1.1*"})] == [
+        ("Прочее", ["=D00-W1*"])
+    ]

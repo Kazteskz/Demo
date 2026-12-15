@@ -42,12 +42,16 @@ def test_real_pdf(tmp_path: Path) -> None:
     assert data.journal.skipped_existing == 17  # WDB101–WDB114, WBT102, WBT202, WOP1
 
     analysis = data.analysis
+    data_groups = data.journal.groups
     assert (analysis.total, len(analysis.intra), len(analysis.no_endpoint), analysis.on_schemes()) == (
         124,
         43,
         1,
         80,
     )
+    # Все 1,5-метровые перемычки колец (W2R02, W2R04 …) — внутри одного шкафа; коротких между шкафами нет
+    assert analysis.short == []
+    assert any(c.number == "=D00-WB200*" for c, _ in analysis.intra)  # =X00+W1-B4-P2 → =X00+W1-B41
     assert [s.name for s in analysis.schemes] == ["Оптика", "Коммуникации", "Медь"]
     matches = {n.code: n.match for n in analysis.nodes.values()}
     assert matches["=X00+B_PATCH"] is not None and matches["=X00+B_PATCH"].entry.code == "+В_Patch"
@@ -79,14 +83,19 @@ def test_real_pdf(tmp_path: Path) -> None:
     data = [[v if isinstance(v, float) else str(v) for v in r] for r in rows[2:]]
     numbers = [str(r[1]) for r in data]
 
-    assert len(numbers) == 124 == len(set(numbers))
+    # Внутри одного шкафа (=X00+W1-B1 → =X00+W1-B2 и т. п.) и короткие кабели в Excel не выводятся
+    assert len(numbers) == 124 - 43 == len(set(numbers))
+    assert not set(numbers) & analysis.not_drawn()
+    assert "=D00-WE1.1*" not in numbers and "=D00-WB200*" not in numbers
     assert all(n.endswith("*") for n in numbers)
     assert "=D00-WOP1" not in numbers
+    assert numbers[0] == "=DC-W154*"  # DC-W стоит в конце PDF, но первым в своей группе
+    excel_groups = [str(r[0]) for r in data if r[0]]
+    assert excel_groups == [name for name, _ in data_groups if name in excel_groups]
 
-    # Монтажные единицы — по docs/Справочник_Монтажные_единицы_кабелей.xlsx (лист «Реестр_кабелей_КЖ»)
-    groups = {str(r[0]): i for i, r in enumerate(data) if r[0]}
-    sizes = dict(zip(groups, [*list(groups.values())[1:], len(data)], strict=True))
-    assert {name: sizes[name] - start for name, start in groups.items()} == {
+    # Монтажные единицы (до исключения внутришкафных) — по docs/Справочник_Монтажные_единицы_кабелей.xlsx
+    # (лист «Реестр_кабелей_КЖ»)
+    assert {name: len(cables) for name, cables in data_groups} == {
         "Кабель питания": 16,
         "Цепи гарантированного питания (СГП)": 1,
         "Двойное оптоволоконное кольцо МЭК 61850 №1": 11,
@@ -102,14 +111,14 @@ def test_real_pdf(tmp_path: Path) -> None:
         "Цепи аналоговых входов (AI)": 5,
         "Сигнализация (внутренняя и наружная сирены)": 2,
     }
-    assert next(iter(groups)) == "Кабель питания"
-    assert numbers[0] == "=DC-W154*"  # DC-W стоит в конце PDF, но первым в своей группе
-    assert "=HRS-03*" in numbers[groups["MODBUS RTU. Сеть передачи данных с Метеостанцией"] :][:3]
+    modbus = next(cables for name, cables in data_groups if name.startswith("MODBUS"))
+    assert "=HRS-03*" in [c.number for c in modbus]
 
     by_number = {r[1]: r for r in data}
     # Кабель, перенесённый со стр. 2 на стр. 3: берётся первая строка
     assert by_number["=D00-W289*"][5:8] == ["=X00+W1-X1", "=H500+W1-X1", 110.0]
     # «Откуда» есть только в строке-продолжении — строки-продолжения не учитываются
     assert by_number["=D00-PS32*"][5] == ""
-    assert by_number["=D00-W2R02*"][7] == 1.5
+    assert by_number["=D00-W2R01*"][7] == 30.0
+    assert "=D00-W2R02*" not in by_number  # перемычка 1,5 м внутри =H40+U2
     assert by_number["=D00-W272*"][5] == "=СГП+RP50S_A74-XN"

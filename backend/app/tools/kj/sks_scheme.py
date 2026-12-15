@@ -186,7 +186,8 @@ class SksSchemeTool(PreparedTool[SchemeData]):
     def produce(
         self, data: SchemeData, files: dict[str, ToolFile], out_dir: Path, params: Params
     ) -> list[Path]:
-        """КЖ в Excel (только для PDF), «Схема_<…>.dxf» на каждую схему с кабелями и «Отчет_проверки.xlsx»."""
+        """КЖ в Excel (только для PDF; без кабелей внутри шкафа и коротких — они есть в отчёте),
+        «Схема_<…>.dxf» на каждую схему с кабелями и «Отчет_проверки.xlsx»."""
         outputs: list[Path] = []
         if data.journal is not None:
             path = out_dir / f"{files['kj'].path.stem}.xlsx"
@@ -196,7 +197,8 @@ class SksSchemeTool(PreparedTool[SchemeData]):
                 header=journal.OUTPUT_HEADER,
                 header_merges=journal.OUTPUT_HEADER_MERGES,
                 groups=[
-                    (name, [journal.output_rows(c) for c in cables]) for name, cables in data.journal.groups
+                    (name, [journal.output_rows(c) for c in cables])
+                    for name, cables in journal.without(data.journal.groups, data.analysis.not_drawn())
                 ],
                 widths=journal.OUTPUT_WIDTHS,
             )

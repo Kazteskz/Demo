@@ -292,6 +292,14 @@ def group_cables(
     return groups, issues
 
 
+def without(
+    groups: Sequence[tuple[str, list[JournalCable]]], numbers: set[str]
+) -> list[tuple[str, list[JournalCable]]]:
+    """Группы без кабелей с номерами из numbers (внутри шкафа, короткие); опустевшие группы убираются."""
+    result = [(name, [c for c in cables if c.number not in numbers]) for name, cables in groups]
+    return [(name, cables) for name, cables in result if cables]
+
+
 def build(pages: Sequence[PageTables], rules: MountGroups) -> tuple[Journal | None, list[Issue]]:
     """Журнал по страницам PDF; None — если есть ошибки (строить нечего)."""
     cables, skipped, issues = read_cables(pages)
