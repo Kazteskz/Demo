@@ -266,6 +266,7 @@ scripts/       # сборка, запуск, служба, бэкап
 # бэкенд
 cd backend && uv sync
 uv run fastapi dev app/main.py        # http://localhost:8000, docs на /docs
+uv run python -m app.serve            # рабочий запуск в сети (0.0.0.0:8000), печатает IP-адреса
 uv run pytest
 uv run pytest tests/domain/kj/test_x.py::test_name   # один тест
 uv run pyright && uv run lint-imports
@@ -280,7 +281,7 @@ npx vitest run src/path/file.test.ts -t "имя"   # один тест
 npm run gen:api                       # после изменения API: openapi.json → src/shared/api/schema.d.ts
 ```
 
-Прод: `npm run build`, затем бэкенд сам раздаёт `frontend/dist` (все не-`/api` пути → `index.html`).
+Прод: `npm run build`, затем `python -m app.serve` — бэкенд сам раздаёт `frontend/dist` (все не-`/api` пути → `index.html`).
 Если `uv` не в PATH: `python3 -m pip install --user uv` (ставится в `~/Library/Python/3.12/bin`).
 
 ## Комментарии в коде

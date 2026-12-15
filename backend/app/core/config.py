@@ -16,6 +16,9 @@ class Settings(BaseSettings):
     app_name: str = "Инструменты"
     data_dir: Path = ROOT_DIR / "data"
     frontend_dist: Path = ROOT_DIR / "frontend" / "dist"
+    # Для рабочего запуска python -m app.serve: 0.0.0.0 — доступ со всей локальной сети
+    host: str = "0.0.0.0"
+    port: int = 8000
 
     @property
     def jobs_dir(self) -> Path:

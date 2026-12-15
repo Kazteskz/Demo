@@ -95,11 +95,20 @@ Node.js нужен только для сборки. Можно собрать `
 
 ```bash
 cd backend
-uv run fastapi run app/main.py --host 0.0.0.0 --port 8000
+uv run python -m app.serve              # или с ключами: --port 8080, --host 192.168.1.20
 ```
 
-Приложение доступно в сети по адресу `http://<IP-сервера>:8000`. Если `frontend/dist` нет, бэкенд запустится,
-но будет отдавать только API.
+После старта в терминале выводятся точные адреса для пользователей сети, например:
+
+```
+  Приложение «Инструменты» запущено. Откройте в браузере:
+    http://192.168.1.20:8000
+    http://localhost:8000
+    http://OFFICE-PC:8000  (по имени ПК, если работает в вашей сети)
+```
+
+Первый адрес — IP сервера в локальной сети, его и рассылайте коллегам. Если IP сервера меняется (DHCP), попросите
+администратора закрепить его. Если `frontend/dist` нет, бэкенд запустится, но будет отдавать только API.
 
 Убедитесь, что в брандмауэре сервера открыт входящий TCP-порт 8000 (или тот, что указан в `--port`).
 
@@ -111,6 +120,8 @@ uv run fastapi run app/main.py --host 0.0.0.0 --port 8000
 ```dotenv
 APP_APP_NAME=Инструменты КЖ        # название в интерфейсе
 APP_DATA_DIR=/srv/kj-tools/data    # где хранить задания и базу; по умолчанию ./data
+APP_PORT=8000                      # порт для python -m app.serve
+APP_HOST=0.0.0.0                   # 0.0.0.0 — доступ со всей локальной сети
 ```
 
 В `data/` лежат загруженные файлы и результаты заданий (`data/jobs/<id>/`). Эту папку стоит включить в
@@ -130,7 +141,7 @@ After=network.target
 [Service]
 User=kjtools
 WorkingDirectory=/opt/Demo/backend
-ExecStart=/home/kjtools/.local/bin/uv run --no-dev fastapi run app/main.py --host 0.0.0.0 --port 8000
+ExecStart=/home/kjtools/.local/bin/uv run --no-dev python -m app.serve
 Restart=on-failure
 
 [Install]
@@ -140,7 +151,7 @@ WantedBy=multi-user.target
 ```bash
 sudo systemctl daemon-reload
 sudo systemctl enable --now kj-tools
-journalctl -u kj-tools -f      # логи
+journalctl -u kj-tools -f      # логи, в том числе адреса после запуска
 ```
 
 Пути (`/opt/Demo`, пользователь, путь к `uv` — см. `which uv`) замените на свои.
@@ -148,7 +159,7 @@ journalctl -u kj-tools -f      # логи
 **Windows** — проще всего через [NSSM](https://nssm.cc/):
 
 ```powershell
-nssm install KjTools "C:\Users\<пользователь>\.local\bin\uv.exe" "run --no-dev fastapi run app/main.py --host 0.0.0.0 --port 8000"
+nssm install KjTools "C:\Users\<пользователь>\.local\bin\uv.exe" "run --no-dev python -m app.serve"
 nssm set KjTools AppDirectory "C:\Demo\backend"
 nssm start KjTools
 ```
