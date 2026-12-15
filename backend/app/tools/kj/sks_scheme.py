@@ -40,6 +40,7 @@ class SchemeData:
 
     journal: journal.Journal | None
     analysis: links.Analysis
+    directory: Directory
 
 
 def _error(code: str, message: str) -> Issue:
@@ -181,7 +182,7 @@ class SksSchemeTool(PreparedTool[SchemeData]):
         if cables is None or directory is None or has_errors(issues):
             return Prepared(issues)
         analysis = links.analyze(cables, directory, rules.schemes)
-        return Prepared(issues + links.issues(analysis), SchemeData(result, analysis))
+        return Prepared(issues + links.issues(analysis), SchemeData(result, analysis, directory))
 
     def produce(
         self, data: SchemeData, files: dict[str, ToolFile], out_dir: Path, params: Params
@@ -190,6 +191,10 @@ class SksSchemeTool(PreparedTool[SchemeData]):
         «Схема_<…>.dxf» на каждую схему с кабелями и «Отчет_проверки.xlsx»."""
         outputs: list[Path] = []
         if data.journal is not None:
+
+            def describe(address: str) -> str:
+                return links.with_name(address, data.directory)
+
             path = out_dir / f"{files['kj'].path.stem}.xlsx"
             write_grouped_table(
                 path,
@@ -197,7 +202,7 @@ class SksSchemeTool(PreparedTool[SchemeData]):
                 header=journal.OUTPUT_HEADER,
                 header_merges=journal.OUTPUT_HEADER_MERGES,
                 groups=[
-                    (name, [journal.output_rows(c) for c in cables])
+                    (name, [journal.output_rows(c, describe) for c in cables])
                     for name, cables in journal.without(data.journal.groups, data.analysis.not_drawn())
                 ],
                 widths=journal.OUTPUT_WIDTHS,

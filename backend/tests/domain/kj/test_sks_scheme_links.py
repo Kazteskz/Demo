@@ -1,7 +1,15 @@
 """Справочник шкафов, шкафы кабелей, деление на схемы и пучки — на синтетических данных."""
 
 from app.domain.tools.kj.sks_scheme.directory import MatchKind, code_key, parse_directory
-from app.domain.tools.kj.sks_scheme.links import Cable, analyze, autofixes, issues, natural_key, node_code
+from app.domain.tools.kj.sks_scheme.links import (
+    Cable,
+    analyze,
+    autofixes,
+    issues,
+    natural_key,
+    node_code,
+    with_name,
+)
 from app.domain.tools.kj.sks_scheme.report import build_report
 from app.domain.tools.kj.sks_scheme.schemes import UNASSIGNED_NAME, parse_schemes
 
@@ -135,3 +143,13 @@ def test_same_cabinet_and_short_cables_are_not_drawn() -> None:
 def test_short_cables_off_without_rule() -> None:
     a = analyze([Cable("=D00-W1*", "NYCY", "7x1,5", "=X00+W1-X1", "=X00+W2-X1", "", 1.5)], directory(), RULES)
     assert a.short == [] and a.on_schemes() == 1
+
+
+def test_with_name() -> None:
+    d = directory()
+    assert with_name("=X00+W1-X110", d) == "ОПУ.ГЩУ: Шкаф СМиУ SICAM PAS\n=X00+W1-X110"
+    assert with_name("старое имя\n=X00+W1-X110", d) == "ОПУ.ГЩУ: Шкаф СМиУ SICAM PAS\n=X00+W1-X110"
+    assert with_name("=D00+LER-X1", d) == "ОПУ.ЛАЗ: ЛАЗ СДТУ\n=D00+LER-X1"
+    assert with_name("=X00+W9-X1", d) == "=X00+W9-X1"
+    assert with_name("", d) == ""
+    assert node_code(with_name("=X00+W1-X110", d)) == "=X00+W1"  # такой КЖ снова читается на входе

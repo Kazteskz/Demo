@@ -45,6 +45,20 @@ def node_code(address: str) -> str:
     return (match.group(1) if match else text.split("-", 1)[0]).strip()
 
 
+def with_name(address: str, directory: Directory) -> str:
+    """Адрес для «Откуда»/«Куда» КЖ: сверху «Помещение: Экспликация» шкафа из справочника, снизу адрес
+    («ОПУ.ГЩУ: Шкаф СМиУ SICAM PAS\n=X00+W1-X110»). Шкафа нет в справочнике или адрес пустой — адрес как есть.
+    Прежнее название над адресом заменяется."""
+    lines = [line.strip() for line in address.splitlines() if line.strip()]
+    code = node_code(address)
+    match = directory.find(code) if code else None
+    if match is None or not lines:
+        return address
+    entry = match.entry
+    title = ": ".join(part for part in (entry.room, entry.name) if part)
+    return f"{title}\n{lines[-1]}" if title else lines[-1]
+
+
 def natural_key(text: str) -> tuple[object, ...]:
     """Ключ естественной сортировки: «=D00-WE2*» раньше «=D00-WE10*»."""
     return tuple(int(part) if part.isdigit() else part.lower() for part in _DIGITS_RE.split(text))

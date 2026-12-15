@@ -7,7 +7,7 @@
 
 import re
 from collections import Counter
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 
 from app.core.issues import Issue, Severity
@@ -34,7 +34,7 @@ OUTPUT_HEADER = (
 )
 # Объединения шапки (строка1, столбец1, строка2, столбец2), с 0
 OUTPUT_HEADER_MERGES = (*((0, col, 1, col) for col in (0, 1, 2, 3, 4, 5, 6, 9)), (0, 7, 0, 8))
-OUTPUT_WIDTHS = (24, 22, 26, 12, 9, 22, 26, 9, 9, 38)
+OUTPUT_WIDTHS = (24, 22, 26, 12, 9, 36, 36, 9, 9, 38)
 
 # Латинские буквы, которые в шапке PDF стоят вместо букв кириллицы («Hoмep кaбeля»)
 _HOMOGLYPHS = str.maketrans("ABCEHKMOPTXaceopxyk", "АВСЕНКМОРТХасеорхук")
@@ -309,15 +309,16 @@ def build(pages: Sequence[PageTables], rules: MountGroups) -> tuple[Journal | No
     return Journal(groups=groups, skipped_existing=skipped), issues + group_issues
 
 
-def output_rows(cable: JournalCable) -> tuple[str | float | None, ...]:
-    """Строка Excel без «Монт. единицы» (она пишется объединённой ячейкой на группу)."""
+def output_rows(cable: JournalCable, describe: Callable[[str], str] = str) -> tuple[str | float | None, ...]:
+    """Строка Excel без «Монт. единицы» (она пишется объединённой ячейкой на группу); describe — текст
+    ячеек «Откуда»/«Куда» по адресу (название шкафа над адресом)."""
     return (
         cable.number,
         cable.brand,
         cable.cores,
         cable.used,
-        cable.source,
-        cable.target,
+        describe(cable.source),
+        describe(cable.target),
         cable.length,
         cable.fact,
         cable.note,

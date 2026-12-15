@@ -1,6 +1,7 @@
 """Таблица по группам в оформлении шаблонного КЖ: шапка с объединениями, название группы — одной ячейкой
 в первом столбце на все её строки. Arial 10, тонкие рамки, всё по центру — как в КЖ из Eplan."""
 
+import math
 from collections.abc import Sequence
 from pathlib import Path
 
@@ -11,6 +12,16 @@ from app.infra.excel.reader import CellRange
 FONT = "Arial"
 
 type GroupCell = str | int | float | None
+
+
+_LINE_HEIGHT = 13.0  # высота строки текста Arial 10, пт
+
+
+def _lines(value: GroupCell, width: float) -> int:
+    """Оценка числа строк в ячейке шириной width знаков: высоту строки с переносом Excel сам не ставит."""
+    if not isinstance(value, str):
+        return 1
+    return sum(max(1, math.ceil(len(line) * 1.1 / max(width, 1))) for line in value.split("\n"))
 
 
 def write_grouped_table(
@@ -32,7 +43,7 @@ def write_grouped_table(
         worksheet = workbook.add_worksheet(sheet[:31])  # Excel ограничивает имя листа 31 символом
         base = {"font_name": FONT, "font_size": 10, "align": "center", "valign": "vcenter", "border": 1}
         header_format = workbook.add_format(base | {"text_wrap": True})
-        cell_format = workbook.add_format(base)
+        cell_format = workbook.add_format(base | {"text_wrap": True})
         group_format = workbook.add_format(base | {"bold": True, "text_wrap": True})
 
         for col, width in enumerate(widths):
@@ -57,6 +68,16 @@ def write_grouped_table(
             else:
                 worksheet.write_string(row_index, 0, name, group_format)
             for row in rows:
+                lines = max(
+                    (
+                        _lines(value, widths[col])
+                        for col, value in enumerate(row, start=1)
+                        if col < len(widths)
+                    ),
+                    default=1,
+                )
+                if lines > 1:
+                    worksheet.set_row(row_index, _LINE_HEIGHT * lines + 2)
                 for col, value in enumerate(row, start=1):
                     if isinstance(value, str):
                         worksheet.write_string(row_index, col, value, cell_format)
