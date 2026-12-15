@@ -5,6 +5,7 @@ from app.domain.tools.kj.sks_scheme.links import (
     Cable,
     analyze,
     autofixes,
+    is_patch_link,
     issues,
     natural_key,
     node_code,
@@ -187,3 +188,11 @@ def test_duplicate_with_other_data_is_warning_without_row_in_text() -> None:
     _, problems = parse_directory({"Шкафы": cabinets, "Помещения": ROOMS})
     assert [(p.code, p.row, p.value) for p in problems] == [("dir.duplicate", 3, "=X00+W1")]
     assert not any(ch.isdigit() for ch in problems[0].message)
+
+
+def test_existing_patch_to_patch_is_drawn_without_status_warning() -> None:
+    assert is_patch_link("=X00+A_PATCH-C1", "=X00+B_Patch-C1")
+    assert not is_patch_link("=X00+A_PATCH-C1", "=X00+W1-X1")
+    wop = cable("=D00-WOP1", "=X00+A_PATCH-C1", "=X00+B_PATCH-C1", note="Существующий кабель")
+    a = analyze([wop], directory(), RULES)
+    assert a.on_schemes() == 1 and a.status_mismatch == []

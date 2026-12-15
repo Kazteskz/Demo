@@ -1,8 +1,9 @@
 """Этап 1 по docs/ТЗ_Автогенерация_СКС_из_КЖ.docx: таблицы кабельного журнала из PDF → строки КЖ.
 
-Берутся только вновь прокладываемые кабели (номер со «*»), каждый — по первой строке. Строки-продолжения
-(пустой номер, «x» в жильности: дополнительные клеммы и порты) пропускаются, существующие кабели тоже —
-для схем они не нужны. Кабели раскладываются по монтажным единицам (groups.MountGroups).
+Берутся вновь прокладываемые кабели (номер со «*») и существующие между двумя оптическими коробками
+(`…_Patch` → `…_Patch`, например магистраль `=D00-WOP1`), каждый — по первой строке. Строки-продолжения
+(пустой номер, «x» в жильности: дополнительные клеммы и порты) пропускаются, остальные существующие кабели
+тоже — для схем они не нужны. Кабели раскладываются по монтажным единицам (groups.MountGroups).
 """
 
 import re
@@ -13,7 +14,7 @@ from dataclasses import dataclass
 from app.core.issues import Issue, Severity
 from app.domain.kj.text import INVISIBLE_RE
 from app.domain.tools.kj.sks_scheme.groups import OTHER_GROUP, GroupMatch, MountGroups
-from app.domain.tools.kj.sks_scheme.links import natural_key
+from app.domain.tools.kj.sks_scheme.links import is_patch_link, natural_key
 
 OUTPUT_SHEET = "Вновь прокладываемый кабель"
 # Шапка в две строки, как в шаблонном КЖ: «Длина (м)» делится на «проект» и «факт»
@@ -198,7 +199,8 @@ def read_cables(pages: Sequence[PageTables]) -> tuple[list[JournalCable], int, l
                 number = cable_number(_cell(row, columns, "number"))
                 if not number:
                     continue  # строка-продолжение или пустая разлинованная строка
-                if not number.endswith("*"):
+                source, target = _cell(row, columns, "from"), _cell(row, columns, "to")
+                if not number.endswith("*") and not is_patch_link(clean_text(source), clean_text(target)):
                     skipped += 1
                     continue
                 cores = clean_text(_cell(row, columns, "cores"))

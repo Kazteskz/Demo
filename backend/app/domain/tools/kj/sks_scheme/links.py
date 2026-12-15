@@ -45,6 +45,17 @@ def node_code(address: str) -> str:
     return (match.group(1) if match else text.split("-", 1)[0]).strip()
 
 
+def is_patch_link(source: str, target: str) -> bool:
+    """Кабель между двумя оптическими коробками («…_Patch» в обоих шкафах): такой берётся в КЖ и на схему,
+    даже если он существующий (без «*»)."""
+    return all("PATCH" in code_key(node_code(address)) for address in (source, target))
+
+
+def is_existing(cable: "Cable") -> bool:
+    """Существующий кабель: номер без «*» (на схему попадает только между оптическими коробками)."""
+    return not cable.number.endswith("*")
+
+
 def with_name(address: str, directory: Directory) -> str:
     """Адрес для «Откуда»/«Куда» КЖ: сверху «Помещение: Экспликация» шкафа из справочника, снизу адрес
     («ОПУ.ГЩУ: Шкаф СМиУ SICAM PAS\n=X00+W1-X110»). Шкафа нет в справочнике или адрес пустой — адрес как есть.
@@ -147,7 +158,7 @@ def analyze(cables: Sequence[Cable], directory: Directory, rules: SchemeRules) -
         defaultdict(list) for _ in range(len(rules.rules) + 1)
     ]
     for cable in cables:
-        if _EXISTING_RE.search(cable.note):
+        if not is_existing(cable) and _EXISTING_RE.search(cable.note):
             analysis.status_mismatch.append(cable)
         source, target = node_code(cable.source), node_code(cable.target)
         if not source or not target:

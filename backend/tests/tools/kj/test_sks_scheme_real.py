@@ -39,15 +39,16 @@ def test_real_pdf(tmp_path: Path) -> None:
     assert all(i.code == "sks.unknown_node" for i in prepared.issues)
     data = prepared.data
     assert data is not None and data.journal is not None
-    assert data.journal.skipped_existing == 17  # WDB101–WDB114, WBT102, WBT202, WOP1
+    # WDB101–WDB114, WBT102, WBT202; существующий WOP1 (A_Patch → B_Patch) берётся
+    assert data.journal.skipped_existing == 16
 
     analysis = data.analysis
     data_groups = data.journal.groups
     assert (analysis.total, len(analysis.intra), len(analysis.no_endpoint), analysis.on_schemes()) == (
-        124,
+        125,
         43,
         1,
-        80,
+        81,
     )
     # Все 1,5-метровые перемычки колец (W2R02, W2R04 …) — внутри одного шкафа; коротких между шкафами нет
     assert analysis.short == []
@@ -80,6 +81,9 @@ def test_real_pdf(tmp_path: Path) -> None:
     # Пучок W1–W2: каждый кабель — своя линия и своя подпись
     assert {"=D00-WE1.5*", "=D00-WE1.6*", "=D00-WE2.4*", "=D00-WE2.5*"} <= set(texts)
     assert not doc.modelspace().query("LWPOLYLINE[layer=='CABLES_BUNDLE']")
+    # Существующий WOP1 между A_Patch и B_Patch — пунктиром на CABLES_EXIST
+    optics = readfile(schemes[0])
+    assert len(optics.modelspace().query("LWPOLYLINE[layer=='CABLES_EXIST']")) == 1
     assert out.name == "1102796-2025-1-1-CC_КЖ.xlsx"
     book = CalamineWorkbook.from_path(str(out))
     assert book.sheet_names == ["Вновь прокладываемый кабель"]
@@ -88,11 +92,11 @@ def test_real_pdf(tmp_path: Path) -> None:
     numbers = [str(r[1]) for r in data]
 
     # Внутри одного шкафа (=X00+W1-B1 → =X00+W1-B2 и т. п.) и короткие кабели в Excel не выводятся
-    assert len(numbers) == 124 - 43 == len(set(numbers))
+    assert len(numbers) == 125 - 43 == len(set(numbers))
     assert not set(numbers) & analysis.not_drawn()
     assert "=D00-WE1.1*" not in numbers and "=D00-WB200*" not in numbers
-    assert all(n.endswith("*") for n in numbers)
-    assert "=D00-WOP1" not in numbers
+    # Без «*» — только существующий кабель между оптическими коробками
+    assert [n for n in numbers if not n.endswith("*")] == ["=D00-WOP1"]
     assert numbers[0] == "=DC-W154*"  # DC-W стоит в конце PDF, но первым в своей группе
     excel_groups = [str(r[0]) for r in data if r[0]]
     assert excel_groups == [name for name, _ in data_groups if name in excel_groups]
@@ -104,6 +108,7 @@ def test_real_pdf(tmp_path: Path) -> None:
         "Цепи гарантированного питания (СГП)": 1,
         "Двойное оптоволоконное кольцо МЭК 61850 №1": 11,
         "Двойное оптоволоконное кольцо МЭК 61850 №2": 22,
+        "Разветвительные коробки оптоволоконного кабеля (магистраль ОПУ–РЩ)": 1,
         "Коммуникационная сеть (оптический аплинк между шкафами СМиУ)": 2,
         "МЭК 60870-5-103. Сеть передачи данных REG-DA": 6,
         "МЭК 60870-5-103. Сеть передачи данных с изм. датчиков SIMEAS T": 6,

@@ -1,11 +1,12 @@
-"""Кабели для схем из листа КЖ в Excel (результат этапа 1 или КЖ из Eplan): только номера со «*».
+"""Кабели для схем из листа КЖ в Excel (результат этапа 1 или КЖ из Eplan): номера со «*»
+и существующие кабели между оптическими коробками (`…_Patch` → `…_Patch`).
 Длина — из столбца «проект» (вторая строка шапки «Длина (м)»), если он есть."""
 
 from app.core.issues import Issue, Severity
 from app.domain.kj.table import Rows, cable_rows, cell, locate_columns
 from app.domain.kj.text import clean
 from app.domain.tools.kj.sks_scheme.journal import JournalCable, cable_number, parse_length
-from app.domain.tools.kj.sks_scheme.links import Cable
+from app.domain.tools.kj.sks_scheme.links import Cable, is_patch_link
 
 _COLUMNS: dict[str, tuple[str, ...]] = {
     "number": ("№ кабеля", "номер кабеля"),
@@ -50,7 +51,8 @@ def _header_col(rows: Rows, data_start: int, title: str) -> int | None:
 
 
 def read_sheet(rows: Rows, sheet: str) -> tuple[list[Cable], list[Issue]]:
-    """Кабели со «*» в номере (существующие пропускаются); ошибка, если нет столбцов или нет ни одного «*»."""
+    """Кабели со «*» и между оптическими коробками (остальные существующие пропускаются); ошибка, если нет
+    столбцов или нет ни одного кабеля."""
     layout, issues = locate_columns(rows, sheet, _COLUMNS, _TITLES, _HINT)
     if layout is None:
         return [], issues
@@ -59,15 +61,17 @@ def read_sheet(rows: Rows, sheet: str) -> tuple[list[Cable], list[Issue]]:
     cables: list[Cable] = []
     for _, row in cable_rows(rows, layout):
         number = cable_number(clean(cell(row, layout.columns["number"])))
-        if not number.endswith("*"):
+        source = clean(cell(row, layout.columns["from"]))
+        target = clean(cell(row, layout.columns["to"]))
+        if not number.endswith("*") and not is_patch_link(source, target):
             continue
         cables.append(
             Cable(
                 number=number,
                 brand=clean(cell(row, layout.columns["brand"])),
                 cores=clean(cell(row, layout.columns["cores"])),
-                source=clean(cell(row, layout.columns["from"])),
-                target=clean(cell(row, layout.columns["to"])),
+                source=source,
+                target=target,
                 note=clean(cell(row, note_col)) if note_col is not None else "",
                 length=_number(parse_length(clean(cell(row, length_col))))
                 if length_col is not None

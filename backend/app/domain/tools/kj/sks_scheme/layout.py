@@ -7,7 +7,8 @@
 - центральный шкаф растягивается над шкафами первого ряда — лучи к ним идут прямо вниз (как в эталонной СКС);
   при большом числе связей одиночные шкафы встают по бокам от него, а при очень большом — часть рядов сверху;
 - соседи в ряду упорядочены так, чтобы связанные между собой ветки стояли рядом (меньше пересечений);
-- каждый кабель — своя тонкая линия (CABLES_NEW), кабели одной пары шкафов идут параллельно с шагом PITCH;
+- каждый кабель — своя тонкая линия (CABLES_NEW; существующий между оптическими коробками — пунктир
+  CABLES_EXIST), кабели одной пары шкафов идут параллельно с шагом PITCH;
 - связь соседних рядов идёт по коридору между ними, у каждой линии своя дорожка (порядок дорожек выбирается
   так, чтобы линии не пересекались, где это возможно); соседи в ряду — горизонталью между блоками; дальние
   связи — по обходному коридору сбоку от схемы;
@@ -22,6 +23,7 @@ from typing import Literal
 
 from app.domain.tools.kj.sks_scheme.drawing import (
     BLOCK_LAYER,
+    CABLES_EXIST,
     CABLES_NEW,
     LABELS,
     NODES,
@@ -32,9 +34,10 @@ from app.domain.tools.kj.sks_scheme.drawing import (
     Polyline,
     Text,
 )
-from app.domain.tools.kj.sks_scheme.links import Bundle, Cable, Node, Scheme, natural_key
+from app.domain.tools.kj.sks_scheme.links import Bundle, Cable, Node, Scheme, is_existing, natural_key
 
 LEGEND = "* — Вновь прокладываемый кабель"
+LEGEND_EXIST = "Пунктир — существующий кабель"
 
 TEXT_H = 2.5  # высота подписей кабелей и текста обычного блока, мм
 BIG_TEXT_H = 3.5
@@ -751,7 +754,8 @@ class _Component:
             drawing.entities.append(BlockRef(name, box.x + dx, box.y, layer.name))
         for route in self.routes:
             points = _simplify([(x + dx, y) for x, y in self._points(route)])
-            drawing.entities.append(Polyline(points, CABLES_NEW.name))
+            layer = CABLES_EXIST if is_existing(route.cable) else CABLES_NEW
+            drawing.entities.append(Polyline(points, layer.name))
             label = self._label(route)
             drawing.entities.append(
                 Text(
@@ -798,7 +802,9 @@ def build(scheme: Scheme, nodes: dict[str, Node]) -> Drawing:
         component.draw(dx, drawing, used)
         cursor = right + dx + COMPONENT_GAP
         lowest = min(lowest, component.bottom)
-    drawing.entities.append(Text(leftmost, lowest - 10, LEGEND, BIG_TEXT_H, LABELS.name, attach="top_left"))
+    existing = any(is_existing(c) for b in scheme.bundles for c in b.cables)
+    legend = f"{LEGEND}\n{LEGEND_EXIST}" if existing else LEGEND
+    drawing.entities.append(Text(leftmost, lowest - 10, legend, BIG_TEXT_H, LABELS.name, attach="top_left"))
     return drawing
 
 

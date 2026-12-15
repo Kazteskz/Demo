@@ -164,3 +164,18 @@ def test_without_drops_cables_and_empty_groups() -> None:
     assert [(n, [c.number for c in cs]) for n, cs in without(journal.groups, {"=D00-WE1.1*"})] == [
         ("Прочее", ["=D00-W1*"])
     ]
+
+
+def test_existing_cable_between_patches_is_kept() -> None:
+    journal, _ = build(
+        [
+            page(
+                row("(=D00-WOP1)", "=X00+A_PATCH-C1", "=X00+B_PATCH-C1"),
+                row("(=D00-W5)", "=X00+W1-X1", "=W00+N2-X1"),
+                row("(=D00-W1*)"),
+            )
+        ],
+        RULES,
+    )
+    assert journal is not None and journal.skipped_existing == 1
+    assert sorted(c.number for _, cables in journal.groups for c in cables) == ["=D00-W1*", "=D00-WOP1"]
