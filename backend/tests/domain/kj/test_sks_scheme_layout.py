@@ -1,8 +1,7 @@
-"""Компоновка схемы: ортогональные трассы, без прохода через блоки и наложений, подписи и таблички."""
+"""Компоновка схемы: ортогональные трассы без прохода через блоки, наложений и пересечений; подписи."""
 
 from app.domain.tools.kj.sks_scheme.directory import parse_directory
 from app.domain.tools.kj.sks_scheme.drawing import (
-    CABLES_BUNDLE,
     CABLES_NEW,
     LABELS,
     NODES_UNKNOWN,
@@ -11,7 +10,7 @@ from app.domain.tools.kj.sks_scheme.drawing import (
     Polyline,
     Text,
 )
-from app.domain.tools.kj.sks_scheme.layout import LEGEND, build
+from app.domain.tools.kj.sks_scheme.layout import LEGEND, PITCH, build
 from app.domain.tools.kj.sks_scheme.links import Cable, analyze
 from app.domain.tools.kj.sks_scheme.schemes import parse_schemes
 
@@ -54,11 +53,10 @@ def boxes(drawing: Drawing) -> list[tuple[float, float, float, float]]:
 
 
 def cable_lines(drawing: Drawing) -> list[Polyline]:
-    return [
-        e
-        for e in drawing.entities
-        if isinstance(e, Polyline) and e.layer in (CABLES_NEW.name, CABLES_BUNDLE.name)
-    ]
+    return [e for e in drawing.entities if isinstance(e, Polyline) and e.layer == CABLES_NEW.name]
+
+
+type Points = tuple[tuple[float, float], ...]
 
 
 def segments(line: Polyline):
@@ -94,22 +92,67 @@ def check_routes(drawing: Drawing) -> None:
                 assert not (abs(c1 - c2) < 0.01 and min(b1, b2) - max(a1, a2) > 0.01), (c1, a1, b1, a2, b2)
 
 
+def crossings(drawing: Drawing) -> int:
+    """Число пересечений линий разных кабелей (горизонталь одной через вертикаль другой, не в концах)."""
+    horizontal: list[tuple[int, float, float, float]] = []  # (линия, y, x1, x2)
+    vertical: list[tuple[int, float, float, float]] = []  # (линия, x, y1, y2)
+    for index, line in enumerate(cable_lines(drawing)):
+        for (x1, y1), (x2, y2) in segments(line):
+            if y1 == y2:
+                horizontal.append((index, y1, min(x1, x2), max(x1, x2)))
+            else:
+                vertical.append((index, x1, min(y1, y2), max(y1, y2)))
+    return sum(
+        1
+        for hi, y, x1, x2 in horizontal
+        for vi, x, y1, y2 in vertical
+        if hi != vi and x1 < x < x2 and y1 < y < y2
+    )
+
+
 def test_routes() -> None:
     drawing = star_with_extras()
-    assert len(cable_lines(drawing)) == 14  # 15 кабелей, W2 и W100 — один пучок
+    assert len(cable_lines(drawing)) == 15  # каждый кабель — своя линия, W2 и W100 идут параллельно
     check_routes(drawing)
+    assert crossings(drawing) == 0
 
 
-def test_labels_bundle_table_and_unknown_layer() -> None:
+def test_labels_one_per_cable_and_unknown_layer() -> None:
     drawing = star_with_extras()
     texts = [e for e in drawing.entities if isinstance(e, Text) and e.layer == LABELS.name]
-    tables = [t for t in texts if "\n" in t.text]
-    assert [t.text for t in tables] == ["=D00-W2*\n=D00-W100*"]
-    assert all(t.rotation == 90 for t in texts if t.text != LEGEND)
+    numbers = sorted(t.text for t in texts if t.text != LEGEND)
+    assert len(numbers) == 15 == len(set(numbers))
+    assert "=D00-W100*" in numbers and "=D00-W2*" in numbers
+    assert all("\n" not in t.text for t in texts)
     assert LEGEND in {t.text for t in texts}
-    frames = [e for e in drawing.entities if isinstance(e, Polyline) and e.layer == LABELS.name and e.closed]
-    assert len(frames) == 1
+    assert not [e for e in drawing.entities if isinstance(e, Polyline) and e.layer == LABELS.name]
     unknown = [e for e in drawing.entities if isinstance(e, BlockRef) and e.layer == NODES_UNKNOWN.name]
     assert len(unknown) == 1
-    hub = max(boxes(drawing), key=lambda b: b[3])  # верхний блок — центральный шкаф
+    hub = max(boxes(drawing), key=lambda b: b[2] - b[0])  # центральный шкаф — над всем первым рядом
     assert hub[2] - hub[0] >= 70
+
+
+def test_rays_from_hub_are_straight_and_pair_is_parallel() -> None:
+    drawing = star_with_extras()
+    hx1, hy1, hx2, hy2 = max(boxes(drawing), key=lambda b: b[2] - b[0])
+
+    def touches_hub(x: float, y: float) -> bool:
+        return hx1 <= x <= hx2 and hy1 <= y <= hy2
+
+    rays = [
+        line.points
+        for line in cable_lines(drawing)
+        if len(line.points) == 2 and any(touches_hub(x, y) for x, y in line.points)
+    ]
+    # Все кабели центрального шкафа — прямые лучи (вниз или вбок): 12 шкафов, к N2 два кабеля
+    assert len(rays) == 13
+
+    # Два кабеля к N2 — параллельные линии одной длины на расстоянии PITCH
+    def parallel(p: Points, q: Points) -> bool:
+        (px1, py1), (px2, py2) = p
+        (qx1, qy1), (qx2, qy2) = q
+        if px1 == px2 and qx1 == qx2:  # вертикальные
+            return abs(abs(px1 - qx1) - PITCH) < 0.01 and {py1, py2} == {qy1, qy2}
+        return abs(abs(py1 - qy1) - PITCH) < 0.01 and {px1, px2} == {qx1, qx2}
+
+    assert any(parallel(p, q) for i, p in enumerate(rays) for q in rays[i + 1 :])

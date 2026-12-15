@@ -17,7 +17,9 @@ _ATTACH = {
     "top_center": MTextEntityAlignment.TOP_CENTER,
     "top_right": MTextEntityAlignment.TOP_RIGHT,
     "middle_center": MTextEntityAlignment.MIDDLE_CENTER,
+    "bottom_left": MTextEntityAlignment.BOTTOM_LEFT,
     "bottom_center": MTextEntityAlignment.BOTTOM_CENTER,
+    "bottom_right": MTextEntityAlignment.BOTTOM_RIGHT,
 }
 
 

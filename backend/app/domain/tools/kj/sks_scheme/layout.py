@@ -1,76 +1,127 @@
-"""Компоновка схемы (ТЗ, п. 6): блоки шкафов по сетке, ортогональные трассы по коридорам, подписи кабелей.
+"""Компоновка схемы (ТЗ, п. 6): лучевая раскладка шкафов от центрального, трассы, подписи кабелей.
 
-Раскладка (первая версия):
-- центральный шкаф (больше всего связей) — отдельно сверху и крупнее; оптические коробки (PATCH) — крупнее;
-- остальные шкафы — рядами по сетке, по помещению, затем по коду;
-- связь подходит к блоку снизу (или сверху, если второй шкаф в ряду ниже) в своём «гнезде»; трасса идёт
-  только по коридорам между рядами и столбцами, у каждой связи своя дорожка — линии не проходят через блоки
-  и не накладываются друг на друга (пересекаться могут);
-- у одиночного кабеля номер — вертикально у линии, у пучка — табличка со всеми номерами в рамке. Подпись
-  ставится у шкафа с меньшим числом связей, чтобы не перегружать центральный.
+Раскладка:
+- у каждой связной группы шкафов свой центр — шкаф с наибольшим числом связей; от него строится дерево
+  обходом в ширину: каждый шкаф подключается к ближайшему (по числу связей до центра) и стоит под ним;
+  кольцо так превращается в две ветки, замыкающая связь — короткая линия между соседними нижними блоками;
+- центральный шкаф растягивается над шкафами первого ряда — лучи к ним идут прямо вниз (как в эталонной СКС);
+  при большом числе связей одиночные шкафы встают по бокам от него, а при очень большом — часть рядов сверху;
+- соседи в ряду упорядочены так, чтобы связанные между собой ветки стояли рядом (меньше пересечений);
+- каждый кабель — своя тонкая линия (CABLES_NEW), кабели одной пары шкафов идут параллельно с шагом PITCH;
+- связь соседних рядов идёт по коридору между ними, у каждой линии своя дорожка (порядок дорожек выбирается
+  так, чтобы линии не пересекались, где это возможно); соседи в ряду — горизонталью между блоками; дальние
+  связи — по обходному коридору сбоку от схемы;
+- номер кабеля — вертикально у линии, рядом со шкафом с меньшим числом связей; у горизонтали — над линией.
 """
 
 import math
-from collections import defaultdict
+from collections import defaultdict, deque
+from collections.abc import Sequence
 from dataclasses import dataclass, field
 from typing import Literal
 
 from app.domain.tools.kj.sks_scheme.drawing import (
     BLOCK_LAYER,
-    CABLES_BUNDLE,
     CABLES_NEW,
     LABELS,
     NODES,
     NODES_UNKNOWN,
     BlockRef,
     Drawing,
+    Entity,
     Polyline,
     Text,
 )
-from app.domain.tools.kj.sks_scheme.links import Bundle, Node, Scheme, natural_key
+from app.domain.tools.kj.sks_scheme.links import Bundle, Cable, Node, Scheme, natural_key
 
 LEGEND = "* — Вновь прокладываемый кабель"
 
 TEXT_H = 2.5  # высота подписей кабелей и текста обычного блока, мм
 BIG_TEXT_H = 3.5
-STEP = 4.5  # шаг дорожек и строк табличек
+PITCH = 5.0  # шаг параллельных линий и дорожек коридора
 CHAR_W = 0.7  # средняя ширина знака Arial в долях высоты — для оценки длины подписи
 BLOCK_W, BLOCK_H = 50.0, 30.0
 BIG_W, BIG_H = 70.0, 40.0
-MARGIN = 4.0  # поля внутри блока до первого гнезда
-GAP = 2.5  # промежуток между гнёздами
-LABEL_OFFSET = 2.0  # отступ подписи от блока
-MIN_STUB = 8.0  # минимальная высота зоны подписей в коридоре
-COL_GAP = 12.0  # минимальная ширина вертикального коридора
-MAX_COLUMNS = 8
+MARGIN = 5.0  # от угла блока до первой линии
+LABEL_OFFSET = 2.0  # от блока до подписи
+LABEL_GAP = 0.8  # от линии до подписи
+GAP = 20.0  # наименьший промежуток между блоками в ряду
+STACK_GAP = 10.0  # между блоками в столбце сбоку от центрального шкафа
+CORRIDOR_GAP = 15.0  # от схемы до первого обходного коридора
+COMPONENT_GAP = 60.0  # между несвязанными группами шкафов
+SIDE_FROM = 6  # больше связей у центра — одиночные шкафы встают по бокам
+MAX_SIDE = 3  # шкафов в столбце сбоку
+SPLIT_FROM = 10  # больше шкафов в первом ряду — часть веток уходит вверх
+EPS = 0.01
 
-type Side = Literal["top", "bottom"]
+type Side = Literal["top", "bottom", "left", "right"]
+type Edge = Literal["top", "bottom"]  # сторона коридора, с которой линия входит в него
+
+
+def label_length(text: str, height: float = TEXT_H) -> float:
+    """Оценка длины строки текста, мм."""
+    return len(text) * height * CHAR_W
 
 
 @dataclass
 class _End:
-    """Конец связи у блока: шкаф, сторона, строки подписи (пусто — без подписи), координата линии."""
+    """Конец кабеля у блока: шкаф, сторона, желаемая координата вдоль стороны, координата второго конца
+    (для порядка гнёзд), номер в пучке и итоговая координата."""
 
     node: str
     side: Side
-    lines: list[str]
-    x: float = 0.0
-    slot_left: float = 0.0
-
-    @property
-    def width(self) -> float:
-        """Ширина гнезда: табличка (строки × шаг) и сама линия."""
-        return len(self.lines) * STEP + 1.0
+    want: float = 0.0
+    target: float = 0.0
+    rank: int = 0
+    pos: float = 0.0
 
 
 @dataclass
-class _Link:
-    """Связь пары шкафов на схеме: концы a (выше или левее по порядку) и b, пучок."""
+class _Pin:
+    """Вход линии в коридор: конец у блока или точка обходного коридора (x задан)."""
 
+    edge: Edge
+    end: _End | None = None
+    x: float = 0.0
+
+    @property
+    def at(self) -> float:
+        return self.end.pos if self.end else self.x
+
+
+@dataclass(eq=False)
+class _Net:
+    """Участок одного кабеля в коридоре между рядами: два входа и номер дорожки (−1 — прямая без дорожки)."""
+
+    channel: int
+    pins: tuple[_Pin, _Pin]
+    track: int = -1
+
+    @property
+    def lo(self) -> float:
+        return min(p.at for p in self.pins)
+
+    @property
+    def hi(self) -> float:
+        return max(p.at for p in self.pins)
+
+    @property
+    def straight(self) -> bool:
+        a, b = self.pins
+        return a.edge != b.edge and abs(a.at - b.at) < EPS
+
+
+@dataclass
+class _Route:
+    """Трасса кабеля: вид, концы, участки в коридорах, обходной коридор и конец, у которого подпись."""
+
+    cable: Cable
+    kind: Literal["channel", "loop", "bypass", "side"]
     a: _End
     b: _End
-    bundle: Bundle
-    tracks: list[tuple[str, int, int]] = field(default_factory=list)  # (вид коридора, индекс, дорожка)
+    nets: list[_Net] = field(default_factory=list)
+    bypass: int = 0  # номер обходного коридора (со знаком стороны: −1, −2 … слева; 1, 2 … справа)
+    label: _End | None = None
 
 
 @dataclass(frozen=True)
@@ -83,13 +134,16 @@ class _Box:
     h: float
 
     @property
+    def right(self) -> float:
+        return self.x + self.w
+
+    @property
     def bottom(self) -> float:
         return self.y - self.h
 
-
-def label_length(text: str, height: float = TEXT_H) -> float:
-    """Оценка длины строки текста, мм."""
-    return len(text) * height * CHAR_W
+    @property
+    def cx(self) -> float:
+        return self.x + self.w / 2
 
 
 def _is_big(node: Node, hub: str) -> bool:
@@ -107,212 +161,644 @@ def _block_name(node: Node, used: set[str]) -> str:
     return name
 
 
-def _block(node: Node, w: float, h: float) -> list[Polyline | Text]:
+def _block(node: Node, w: float, h: float, big: bool) -> list[Entity]:
     """Блок шкафа (базовая точка — левый верхний угол): рамка, две черты, помещение / наименование / код."""
-    big = h > BLOCK_H
     text_h = BIG_TEXT_H if big else TEXT_H
-    edge = h * 0.24  # высота верхней и нижней секций
+    edge = min(h * 0.24, (BIG_H if big else BLOCK_H) * 0.3)  # высота верхней и нижней секций
     room, name = (node.match.entry.room, node.match.entry.name) if node.match else ("", "")
     return [
         Polyline(((0, 0), (w, 0), (w, -h), (0, -h)), BLOCK_LAYER, closed=True),
         Polyline(((0, -edge), (w, -edge)), BLOCK_LAYER),
         Polyline(((0, -h + edge), (w, -h + edge)), BLOCK_LAYER),
         *([Text(w / 2, -edge / 2, room, text_h, BLOCK_LAYER, width=w - 2)] if room else []),
-        *([Text(w / 2, -h / 2, name, text_h, BLOCK_LAYER, width=w - 2)] if name else []),
+        *([Text(w / 2, -h / 2, name, text_h, BLOCK_LAYER, width=min(w - 2, 90))] if name else []),
         Text(w / 2, -h + edge / 2, node.code, text_h, BLOCK_LAYER, width=w - 2),
     ]
 
 
-def _grid(scheme: Scheme, nodes: dict[str, Node], hub: str) -> dict[str, tuple[int, int | None]]:
-    """(ряд, столбец) шкафов: центральный — ряд 0 без столбца, остальные рядами по помещению и коду."""
-    others = sorted(
-        (k for k in scheme.nodes if k != hub),
-        key=lambda k: (
-            nodes[k].match is None,
-            nodes[k].match.entry.room if nodes[k].match else "",  # pyright: ignore[reportOptionalMemberAccess]
-            natural_key(nodes[k].code),
-        ),
-    )
-    columns = min(MAX_COLUMNS, max(3, math.ceil(math.sqrt(len(others) or 1))))
-    grid: dict[str, tuple[int, int | None]] = {hub: (0, None)}
-    for index, key in enumerate(others):
-        grid[key] = (1 + index // columns, index % columns)
-    return grid
-
-
-def build(scheme: Scheme, nodes: dict[str, Node]) -> Drawing:
-    """Чертёж одной схемы в мм: блоки шкафов, трассы, подписи и примечание под схемой."""
-    degree: dict[str, int] = defaultdict(int)
+def _components(scheme: Scheme) -> list[list[str]]:
+    """Связные группы шкафов схемы; крупные первыми."""
+    adjacent: dict[str, set[str]] = defaultdict(set)
     for bundle in scheme.bundles:
-        degree[bundle.a] += 1
-        degree[bundle.b] += 1
-    hub = min(scheme.nodes, key=lambda k: (-degree[k], natural_key(nodes[k].code)))
-    grid = _grid(scheme, nodes, hub)
-    columns = 1 + max((c for _, c in grid.values() if c is not None), default=0)
-    rows = 1 + max(r for r, _ in grid.values())
+        adjacent[bundle.a].add(bundle.b)
+        adjacent[bundle.b].add(bundle.a)
+    seen: set[str] = set()
+    result: list[list[str]] = []
+    for start in scheme.nodes:
+        if start in seen:
+            continue
+        group, queue = [], deque([start])
+        seen.add(start)
+        while queue:
+            key = queue.popleft()
+            group.append(key)
+            for other in sorted(adjacent[key] - seen):
+                seen.add(other)
+                queue.append(other)
+        result.append(group)
+    return sorted(result, key=len, reverse=True)
 
-    def column_of(key: str) -> float:
-        column = grid[key][1]
-        return (columns - 1) / 2 if column is None else column
 
-    # Связи и их концы: верхний шкаф — снизу, нижний — сверху; в одном ряду — оба снизу
-    links: list[_Link] = []
-    for bundle in scheme.bundles:
-        a, b = bundle.a, bundle.b
-        if (grid[a][0], column_of(a)) > (grid[b][0], column_of(b)):
-            a, b = b, a
-        same_row = grid[a][0] == grid[b][0]
-        labelled = (
-            b if (degree[b], natural_key(nodes[b].code)) <= (degree[a], natural_key(nodes[a].code)) else a
-        )
-        numbers = [c.number for c in bundle.cables]
-        links.append(
-            _Link(
-                _End(a, "bottom", numbers if labelled == a else []),
-                _End(b, "bottom" if same_row else "top", numbers if labelled == b else []),
-                bundle,
+def _clamp(value: float, lo: float, hi: float) -> float:
+    return max(lo, min(hi, value))
+
+
+def _spread(ends: list[_End], lo: float, hi: float) -> None:
+    """Гнёзда на стороне блока: по желаемым координатам, не ближе PITCH друг к другу, в пределах [lo, hi]."""
+    ends.sort(key=lambda e: (e.want, e.target, e.rank))
+    previous = -math.inf
+    for end in ends:
+        end.pos = max(_clamp(end.want, lo, hi), previous + PITCH)
+        previous = end.pos
+    following = math.inf
+    for end in reversed(ends):
+        end.pos = min(end.pos, following - PITCH, hi)
+        following = end.pos
+
+
+def route_channel(nets: Sequence[_Net]) -> int:
+    """Дорожки коридора (0 — верхняя); возвращает их число.
+
+    Линия, входящая сверху в точке внутри пролёта другой, должна идти выше неё, входящая снизу — ниже: тогда
+    они не пересекаются. Пролёты на одной дорожке не перекрываются. Противоречия (цикл) —
+    неизбежное пересечение: правило отбрасывается.
+    """
+    active = [n for n in nets if not n.straight]
+    above: dict[_Net, set[_Net]] = {n: set() for n in active}  # кто должен идти выше
+    for net in nets:
+        if net.straight:
+            continue
+        for pin in net.pins:
+            for other in active:
+                if other is net or not other.lo - EPS <= pin.at <= other.hi + EPS:
+                    continue
+                if pin.edge == "top":
+                    above[other].add(net)
+                else:
+                    above[net].add(other)
+    tracks: list[list[_Net]] = []
+    remaining = set(active)
+    while remaining:
+        ready = [n for n in remaining if not above[n] & remaining]
+        if not ready:
+            ready = [min(remaining, key=lambda n: (len(above[n] & remaining), n.lo, n.hi))]
+        for net in sorted(ready, key=lambda n: (n.lo, n.hi)):
+            track = max((p.track + 1 for p in above[net] if p.track >= 0), default=0)
+            while track < len(tracks) and any(
+                net.lo <= o.hi + PITCH / 2 and o.lo <= net.hi + PITCH / 2 for o in tracks[track]
+            ):
+                track += 1
+            if track == len(tracks):
+                tracks.append([])
+            tracks[track].append(net)
+            net.track = track
+            remaining.discard(net)
+    return len(tracks)
+
+
+class _Component:
+    """Раскладка одной связной группы шкафов в собственных координатах (центральный шкаф — у x = 0, y = 0)."""
+
+    def __init__(self, keys: list[str], bundles: list[Bundle], nodes: dict[str, Node]) -> None:
+        self.nodes = nodes
+        self.bundles = bundles
+        self.adjacent: dict[str, dict[str, Bundle]] = defaultdict(dict)
+        for bundle in bundles:
+            self.adjacent[bundle.a][bundle.b] = bundle
+            self.adjacent[bundle.b][bundle.a] = bundle
+        cables = {k: sum(len(b.cables) for b in self.adjacent[k].values()) for k in keys}
+        self.root = min(keys, key=lambda k: (-len(self.adjacent[k]), -cables[k], natural_key(nodes[k].code)))
+        self.kids: dict[str, list[str]] = defaultdict(list)
+        self.left: list[str] = []
+        self.right: list[str] = []
+        self.layer: dict[str, int] = {}
+        self.rows: dict[int, list[str]] = defaultdict(list)
+        self.size: dict[str, tuple[float, float]] = {}
+        self.box: dict[str, _Box] = {}
+        self.routes: list[_Route] = []
+        self.ends: dict[tuple[str, Side], list[_End]] = defaultdict(list)
+        self._tree()
+        self._classify()
+        self._sizes()
+        self._place_x()
+        self._pins()
+        self._place_y()
+
+    def _sort_key(self, key: str) -> tuple[object, ...]:
+        node = self.nodes[key]
+        return (node.match is None, node.match.entry.room if node.match else "", natural_key(node.code))
+
+    # --- дерево и порядок -------------------------------------------------------------------------------
+
+    def _tree(self) -> None:
+        """Дерево обходом в ширину от центра, порядок веток, боковые столбцы и верхние ряды."""
+        parent: dict[str, str | None] = {self.root: None}
+        children: dict[str, list[str]] = defaultdict(list)
+        queue = deque([self.root])
+        while queue:
+            key = queue.popleft()
+            for other in sorted(self.adjacent[key], key=self._sort_key):
+                if other not in parent:
+                    parent[other] = key
+                    children[key].append(other)
+                    queue.append(other)
+        self.extra = [b for b in self.bundles if parent.get(b.a) != b.b and parent.get(b.b) != b.a]
+        self.sub: dict[str, set[str]] = {}
+
+        def collect(key: str) -> set[str]:
+            members = {key}
+            for child in children[key]:
+                members |= collect(child)
+            self.sub[key] = members
+            return members
+
+        collect(self.root)
+        for key, items in children.items():
+            if key != self.root:
+                self.kids[key] = [k for unit in self._units(items) for k in unit]
+
+        units = self._units(children[self.root])
+        touched = {k for b in self.extra for k in (b.a, b.b)}
+        count = len(children[self.root])
+        leaves = [u for u in units if len(u) == 1 and not children[u[0]] and u[0] not in touched]
+        sides = min(len(leaves), 2 * MAX_SIDE, count - SIDE_FROM) if count > SIDE_FROM else 0
+        chosen = [u[0] for u in leaves[len(leaves) - sides :]] if sides else []
+        self.left, self.right = chosen[: (sides + 1) // 2], chosen[(sides + 1) // 2 :]
+        units = [u for u in units if u[0] not in chosen]
+
+        weights = [sum(max(1, self._leaf_count(k, children)) for k in u) for u in units]
+        split = len(units)
+        if sum(len(u) for u in units) > SPLIT_FROM and len(units) > 1:
+            total, best = sum(weights), math.inf
+            for index in range(1, len(units)):
+                below = sum(weights[:index])
+                if below >= total - below and below - (total - below) < best:
+                    best, split = below - (total - below), index
+        self.below = [k for u in units[:split] for k in u]
+        self.above = [k for u in units[split:] for k in u]
+
+        self.layer[self.root] = 0
+        for key in self.left + self.right:
+            self.layer[key] = 0
+
+        def assign(key: str, layer: int, step: int) -> None:
+            self.layer[key] = layer
+            self.rows[layer].append(key)
+            for child in self.kids[key]:
+                assign(child, layer + step, step)
+
+        self.rows[0].append(self.root)
+        for key in self.below:
+            assign(key, 1, 1)
+        for key in self.above:
+            assign(key, -1, -1)
+
+    def _leaf_count(self, key: str, children: dict[str, list[str]]) -> int:
+        """Ширина ветки в листьях — для деления первого ряда на нижний и верхний."""
+        return sum(self._leaf_count(c, children) for c in children[key]) or 1
+
+    def _units(self, items: list[str]) -> list[list[str]]:
+        """Дочерние ветки, сгруппированные по связям между ними: связанные ветки — подряд, цепочкой."""
+        weight: dict[tuple[str, str], int] = defaultdict(int)
+        for bundle in self.extra:
+            owner_a = next((k for k in items if bundle.a in self.sub[k]), None)
+            owner_b = next((k for k in items if bundle.b in self.sub[k]), None)
+            if owner_a and owner_b and owner_a != owner_b:
+                weight[(owner_a, owner_b)] += 1
+                weight[(owner_b, owner_a)] += 1
+        linked: dict[str, set[str]] = defaultdict(set)
+        for a, b in weight:
+            linked[a].add(b)
+        seen: set[str] = set()
+        units: list[list[str]] = []
+        for start in sorted(items, key=self._sort_key):
+            if start in seen:
+                continue
+            group, stack = set(), [start]
+            while stack:
+                key = stack.pop()
+                if key not in group:
+                    group.add(key)
+                    stack.extend(linked[key] - group)
+            seen |= group
+            # Цепочка: от ветки с наименьшим числом соседей к самой связанной с последней
+            first = min(group, key=lambda k: (len(linked[k]), self._sort_key(k)))
+            chain = [first]
+            while len(chain) < len(group):
+                rest = group - set(chain)
+                near = [k for k in rest if (chain[-1], k) in weight]
+                pool = near or list(rest)
+                chain.append(
+                    min(pool, key=lambda k: (-weight[(chain[-1], k)], len(linked[k]), self._sort_key(k)))
+                )
+            units.append(chain)
+        return units
+
+    # --- связи ------------------------------------------------------------------------------------------
+
+    def _end(self, node: str, side: Side, rank: int) -> _End:
+        end = _End(node, side, rank=rank)
+        self.ends[(node, side)].append(end)
+        return end
+
+    def _classify(self) -> None:
+        """Вид трассы каждого кабеля: соседние ряды, соседи в ряду, петля по коридору, обход сбоку."""
+        index = {k: i for row in self.rows.values() for i, k in enumerate(row)}
+        bypasses = {"left": 0, "right": 0}
+        for bundle in self.bundles:
+            a, b = bundle.a, bundle.b
+            la, lb = self.layer[a], self.layer[b]
+            if la > lb or (la == lb and index.get(a, 0) > index.get(b, 0)):
+                a, b, la, lb = b, a, lb, la
+            for rank, cable in enumerate(bundle.cables):
+                if b in self.left or a in self.left:
+                    leaf = a if a in self.left else b
+                    route = _Route(
+                        cable, "side", self._end(leaf, "right", rank), self._end(self.root, "left", rank)
+                    )
+                elif b in self.right or a in self.right:
+                    leaf = a if a in self.right else b
+                    route = _Route(
+                        cable, "side", self._end(self.root, "right", rank), self._end(leaf, "left", rank)
+                    )
+                elif la == lb and abs(index[a] - index[b]) == 1:
+                    route = _Route(cable, "side", self._end(a, "right", rank), self._end(b, "left", rank))
+                elif la == lb:
+                    edge: Edge = "top" if la >= 0 else "bottom"
+                    side: Side = "bottom" if edge == "top" else "top"
+                    route = _Route(cable, "loop", self._end(a, side, rank), self._end(b, side, rank))
+                    channel = la if la >= 0 else la - 1
+                    route.nets.append(_Net(channel, (_Pin(edge, route.a), _Pin(edge, route.b))))
+                elif lb - la == 1:
+                    route = _Route(cable, "channel", self._end(a, "bottom", rank), self._end(b, "top", rank))
+                    route.nets.append(_Net(la, (_Pin("top", route.a), _Pin("bottom", route.b))))
+                else:
+                    route = _Route(cable, "bypass", self._end(a, "bottom", rank), self._end(b, "top", rank))
+                    route.nets.append(_Net(la, (_Pin("top", route.a), _Pin("bottom"))))
+                    route.nets.append(_Net(lb - 1, (_Pin("top"), _Pin("bottom", route.b))))
+                    rows_a, rows_b = self.rows[la], self.rows[lb]
+                    share = (index[a] + 0.5) / len(rows_a) + (index[b] + 0.5) / len(rows_b)
+                    if share > 1:
+                        bypasses["right"] += 1
+                        route.bypass = bypasses["right"]
+                    else:
+                        bypasses["left"] += 1
+                        route.bypass = -bypasses["left"]
+                self.routes.append(route)
+        degree = {k: len(v) for k, v in self.adjacent.items()}
+        for route in self.routes:
+            if route.kind != "side":
+                # Подпись — у шкафа с меньшим числом связей; при равенстве — у нижнего
+                route.label = min((route.b, route.a), key=lambda e: degree[e.node])
+
+    # --- размеры и положения ----------------------------------------------------------------------------
+
+    def _sizes(self) -> None:
+        """Размеры блоков: под число гнёзд на сторонах; центр — под боковые столбцы."""
+        for key in self.layer:
+            big = _is_big(self.nodes[key], self.root)
+            w, h = (BIG_W, BIG_H) if big else (BLOCK_W, BLOCK_H)
+            across = max(len(self.ends[(key, "top")]), len(self.ends[(key, "bottom")]))
+            along = max(len(self.ends[(key, "left")]), len(self.ends[(key, "right")]))
+            self.size[key] = (
+                max(w, (across - 1) * PITCH + 2 * MARGIN),
+                max(h, (along - 1) * PITCH + 2 * MARGIN),
             )
-        )
+        stacks = [self._stack_height(s) for s in (self.left, self.right)]
+        w, h = self.size[self.root]
+        self.size[self.root] = (w, max(h, *stacks))
+        # Соседи в ряду, связанные горизонталью, — по высоте меньшего из пары
+        for route in self.routes:
+            if route.kind == "side" and route.a.node not in self.left and route.b.node not in self.right:
+                need = (len(self.ends[(route.a.node, "right")]) - 1) * PITCH + 2 * MARGIN
+                for key in (route.a.node, route.b.node):
+                    w, h = self.size[key]
+                    self.size[key] = (w, max(h, need))
 
-    # Гнёзда на сторонах блоков, по порядку положения второго шкафа (меньше пересечений у блока)
-    ends: dict[tuple[str, Side], list[tuple[_End, str]]] = defaultdict(list)
-    for link in links:
-        ends[(link.a.node, link.a.side)].append((link.a, link.b.node))
-        ends[(link.b.node, link.b.side)].append((link.b, link.a.node))
-    for items in ends.values():
-        items.sort(key=lambda item: (column_of(item[1]), grid[item[1]][0]))
+    def _stack_height(self, keys: list[str]) -> float:
+        return sum(self.size[k][1] for k in keys) + STACK_GAP * max(0, len(keys) - 1)
 
-    size: dict[str, tuple[float, float]] = {}
-    for key in scheme.nodes:
-        big = _is_big(nodes[key], hub)
-        need = max(
+    def _labels_on(self, kind: str, nodes: set[str] | None = None) -> float:
+        """Длина самой длинной горизонтальной подписи среди трасс вида kind (у шкафов nodes, если заданы)."""
+        return max(
             (
-                sum(e.width for e, _ in ends[(key, side)]) + GAP * len(ends[(key, side)])
-                for side in ("top", "bottom")
+                label_length(r.cable.number)
+                for r in self.routes
+                if r.kind == kind and (nodes is None or {r.a.node, r.b.node} & nodes)
             ),
             default=0.0,
         )
-        size[key] = (max(BIG_W if big else BLOCK_W, need + 2 * MARGIN), BIG_H if big else BLOCK_H)
 
-    # Горизонтальный коридор r — под рядом r: сверху подписи нижних гнёзд ряда r, затем дорожки,
-    # снизу подписи верхних гнёзд ряда r + 1. Вертикальный коридор c — справа от столбца c.
-    def stub(items: list[_End]) -> float:
-        longest = max((label_length(line) for e in items for line in e.lines), default=0.0)
-        return max(MIN_STUB, longest + 2 * LABEL_OFFSET + 2) if longest else MIN_STUB
+    def _place_x(self) -> None:
+        """Положения по x: ветки без наложений, родитель над детьми, центр — над всем первым рядом."""
+        row_gap = max(GAP, self._labels_on("side", None) + 2 * LABEL_OFFSET + 4)
+        span: dict[str, float] = {}
 
-    bottom_ends: dict[int, list[_End]] = defaultdict(list)
-    top_ends: dict[int, list[_End]] = defaultdict(list)
-    for (key, side), items in ends.items():
-        (bottom_ends if side == "bottom" else top_ends)[grid[key][0]].extend(e for e, _ in items)
+        def measure(key: str) -> float:
+            inner = sum(measure(c) for c in self.kids[key]) + row_gap * max(0, len(self.kids[key]) - 1)
+            span[key] = max(self.size[key][0], inner)
+            return span[key]
 
-    h_tracks: dict[int, int] = defaultdict(int)
-    v_tracks: dict[int, int] = defaultdict(int)
-    for link in links:
-        ra, rb = grid[link.a.node][0], grid[link.b.node][0]
-        link.tracks.append(("h", ra, h_tracks[ra]))
-        h_tracks[ra] += 1
-        if rb > ra + 1:
-            ca, cb = grid[link.a.node][1], grid[link.b.node][1] or 0  # нижний шкаф всегда в сетке
-            column = cb if ca is None else min(ca, cb)
-            link.tracks.append(("v", column, v_tracks[column]))
-            v_tracks[column] += 1
-            link.tracks.append(("h", rb - 1, h_tracks[rb - 1]))
-            h_tracks[rb - 1] += 1
+        x: dict[str, float] = {}
 
-    top_stub = {r: stub(bottom_ends[r]) for r in range(rows)}
-    bottom_stub = {r: stub(top_ends[r + 1]) for r in range(rows)}
-    channel_h = {r: top_stub[r] + (h_tracks[r] + 1) * STEP + bottom_stub[r] for r in range(rows)}
+        def place(key: str, left: float) -> None:
+            kids = self.kids[key]
+            w = self.size[key][0]
+            if not kids:
+                x[key] = left + (span[key] - w) / 2
+                return
+            inner = sum(span[c] for c in kids) + row_gap * (len(kids) - 1)
+            cursor = left + (span[key] - inner) / 2
+            for child in kids:
+                place(child, cursor)
+                cursor += span[child] + row_gap
+            middle = (x[kids[0]] + self.size[kids[0]][0] / 2 + x[kids[-1]] + self.size[kids[-1]][0] / 2) / 2
+            x[key] = _clamp(middle - w / 2, left, left + span[key] - w)
 
-    # Координаты столбцов и рядов
-    col_w = [
-        max((size[k][0] for k, (_, c) in grid.items() if c == i), default=BLOCK_W) for i in range(columns)
-    ]
-    v_gap = [max(COL_GAP, (v_tracks[i] + 1) * STEP + 2 * GAP) for i in range(columns)]
-    col_x: list[float] = []
-    x = 0.0
-    for i in range(columns):
-        col_x.append(x)
-        x += col_w[i] + v_gap[i]
-    grid_w = x - v_gap[-1]
-    hub_w = size[hub][0]
-    shift = max(0.0, (hub_w - grid_w) / 2)
-    col_x = [cx + shift for cx in col_x]
-    row_top: list[float] = []
-    y = 0.0
-    for r in range(rows):
-        row_top.append(y)
-        row_h = max(size[k][1] for k, (rr, _) in grid.items() if rr == r)
-        y -= row_h + channel_h[r]
+        for forest in (self.below, self.above):
+            inner = sum(measure(k) for k in forest) + row_gap * max(0, len(forest) - 1)
+            cursor = -inner / 2
+            for key in forest:
+                place(key, cursor)
+                cursor += span[key] + row_gap
 
-    boxes: dict[str, _Box] = {}
-    for key, (r, c) in grid.items():
-        w, h = size[key]
-        left = (max(grid_w, hub_w) - w) / 2 if c is None else col_x[c] + (col_w[c] - w) / 2
-        boxes[key] = _Box(left, row_top[r], w, h)
+        w, h = self.size[self.root]
+        first = self.below + self.above
+        x1 = min([-w / 2, *(x[k] for k in first)])
+        x2 = max([w / 2, *(x[k] + self.size[k][0] for k in first)])
+        self.size[self.root] = (x2 - x1, h)
+        x[self.root] = x1
 
-    def row_bottom(r: int) -> float:
-        return min(boxes[k].bottom for k, (rr, _) in grid.items() if rr == r)
+        side_gap = max(GAP, self._labels_on("side", {*self.left, *self.right}) + 2 * LABEL_OFFSET + 4)
+        for key in self.left:
+            x[key] = x1 - side_gap - self.size[key][0]
+        for key in self.right:
+            x[key] = x2 + side_gap
+        self.x = x
 
-    # Гнёзда: подряд, по центру стороны блока
-    for (key, _side), items in ends.items():
-        box = boxes[key]
-        total = sum(e.width for e, _ in items) + GAP * (len(items) - 1)
-        cursor = box.x + (box.w - total) / 2
-        for end, _ in items:
-            end.slot_left = cursor
-            end.x = cursor + len(end.lines) * STEP + 0.5
-            cursor += end.width + GAP
+    def _pins(self) -> None:
+        """Желаемые координаты гнёзд по положению второго конца, затем раскладка гнёзд по сторонам."""
+        xs = [self.x[k] for k in self.layer] + [self.x[k] + self.size[k][0] for k in self.layer]
+        self.left_edge, self.right_edge = min(xs), max(xs)
 
-    # Отводы к блокам в одном коридоре (снизу ряда r и сверху ряда r + 1) и вертикальные коридоры не должны
-    # совпасть по x, иначе линии лягут друг на друга: совпавший отвод сдвигается на 1 мм (в пределах гнезда)
-    def track_x(c: int, track: int) -> float:
-        return col_x[c] + col_w[c] + GAP + (track + 1) * STEP
+        def bypass_x(number: int) -> float:
+            if number > 0:
+                return self.right_edge + CORRIDOR_GAP + (number - 1) * PITCH
+            return self.left_edge - CORRIDOR_GAP - (-number - 1) * PITCH
 
-    v_xs = [track_x(c, t) for c in range(columns) for t in range(v_tracks[c])]
-    for r in range(rows):
-        taken = list(v_xs)
-        for end in [*bottom_ends[r], *top_ends[r + 1]]:
-            while any(abs(end.x - x) < 0.75 for x in taken):
-                end.x += 1.0
-            taken.append(end.x)
+        def bounds(key: str) -> tuple[float, float]:
+            return self.x[key] + MARGIN, self.x[key] + self.size[key][0] - MARGIN
 
-    def track_y(r: int, track: int) -> float:
-        return row_bottom(r) - top_stub[r] - (track + 1) * STEP
+        def center(key: str) -> float:
+            return self.x[key] + self.size[key][0] / 2
 
+        by_pair: dict[tuple[str, str], list[_Route]] = defaultdict(list)
+        for route in self.routes:
+            by_pair[(route.a.node, route.b.node)].append(route)
+        for (a, b), routes in by_pair.items():
+            n = len(routes)
+            for route in routes:
+                shift = (route.a.rank - (n - 1) / 2) * PITCH
+                if route.kind == "side":
+                    continue
+                if route.kind == "bypass":
+                    xc = bypass_x(route.bypass)
+                    for end in (route.a, route.b):
+                        lo, hi = bounds(end.node)
+                        end.want, end.target = _clamp(xc, lo, hi) + shift, xc
+                    for net in route.nets:
+                        for pin in net.pins:
+                            if pin.end is None:
+                                pin.x = xc
+                    continue
+                (alo, ahi), (blo, bhi) = bounds(a), bounds(b)
+                lo, hi = max(alo, blo), min(ahi, bhi)
+                if route.kind == "channel" and hi - lo >= (n - 1) * PITCH:
+                    route.a.want = route.b.want = (lo + hi) / 2 + shift
+                else:
+                    route.a.want = _clamp(center(b), alo, ahi) + shift
+                    route.b.want = _clamp(center(a), blo, bhi) + shift
+                route.a.target, route.b.target = center(b), center(a)
+
+        for (key, side), ends in self.ends.items():
+            if side in ("top", "bottom"):
+                _spread(ends, *bounds(key))
+
+        # Вход сверху и вход снизу одного коридора в одной точке — линии легли бы друг на друга: сдвиг на 1 мм
+        by_channel: dict[int, list[_Net]] = defaultdict(list)
+        for route in self.routes:
+            for net in route.nets:
+                by_channel[net.channel].append(net)
+        self.channels = by_channel
+        for nets in by_channel.values():
+            tops = [(p.at, net) for net in nets for p in net.pins if p.edge == "top"]
+            for net in nets:
+                for pin in net.pins:
+                    if pin.edge != "bottom" or pin.end is None:
+                        continue
+                    while any(abs(pin.end.pos - x) < 0.75 and other is not net for x, other in tops):
+                        pin.end.pos += 1.0
+
+    def _place_y(self) -> None:
+        """Ряды сверху вниз, между ними коридоры: зона подписей сверху, дорожки, зона подписей снизу."""
+        tracks = {c: route_channel(nets) for c, nets in self.channels.items()}
+        zone_top: dict[int, float] = defaultdict(float)
+        zone_bottom: dict[int, float] = defaultdict(float)
+        for route in self.routes:
+            if route.label is None:
+                continue
+            for net in route.nets:
+                for pin in net.pins:
+                    if pin.end is route.label:
+                        zones = zone_top if pin.edge == "top" else zone_bottom
+                        zones[net.channel] = max(zones[net.channel], label_length(route.cable.number))
+        layers = sorted(set(self.layer.values()))
+        heights = {
+            layer: max(
+                self.size[k][1]
+                for k in self.layer
+                if self.layer[k] == layer and k not in self.left + self.right
+            )
+            for layer in layers
+        }
+
+        def channel_height(c: int) -> float:
+            def zone(value: float) -> float:
+                return value + 2 * LABEL_OFFSET if value else PITCH
+
+            return zone(zone_top[c]) + (tracks.get(c, 0) + 1) * PITCH + zone(zone_bottom[c])
+
+        self.channel_top: dict[int, float] = {}
+        self.zone_top = zone_top
+        layer_top: dict[int, float] = {}
+        y = 0.0
+        if layers[0] - 1 in self.channels:
+            self.channel_top[layers[0] - 1] = y
+            y -= channel_height(layers[0] - 1)
+        for layer in layers:
+            layer_top[layer] = y
+            y -= heights[layer]
+            if layer != layers[-1] or layer in self.channels:
+                self.channel_top[layer] = y
+                y -= channel_height(layer)
+        self.bottom = y
+        self.layer_top = layer_top
+
+        for key, layer in self.layer.items():
+            w, h = self.size[key]
+            self.box[key] = _Box(self.x[key], layer_top[layer], w, h)
+        root = self.box[self.root]
+        for keys in (self.left, self.right):
+            top = root.y - (root.h - self._stack_height(keys)) / 2
+            for key in keys:
+                w, h = self.size[key]
+                self.box[key] = _Box(self.x[key], top, w, h)
+                top -= h + STACK_GAP
+
+        # Горизонтали: у соседей в ряду — по высоте меньшего блока, у боковых — по середине бокового блока
+        by_pair: dict[tuple[str, str], list[_Route]] = defaultdict(list)
+        for route in self.routes:
+            if route.kind == "side":
+                by_pair[(route.a.node, route.b.node)].append(route)
+        for (a, b), routes in by_pair.items():
+            box_a, box_b = self.box[a], self.box[b]
+            if a in self.left or b in self.right:
+                leaf = box_a if a in self.left else box_b
+                middle = leaf.y - leaf.h / 2
+            else:
+                middle = box_a.y - min(box_a.h, box_b.h) / 2
+            n = len(routes)
+            for route in routes:
+                route.a.pos = route.b.pos = middle + ((n - 1) / 2 - route.a.rank) * PITCH
+
+    # --- чертёж -----------------------------------------------------------------------------------------
+
+    def track_y(self, net: _Net) -> float:
+        zone = self.zone_top[net.channel]
+        return (
+            self.channel_top[net.channel]
+            - (zone + 2 * LABEL_OFFSET if zone else PITCH)
+            - (net.track + 1) * PITCH
+        )
+
+    def _pin_y(self, end: _End) -> float:
+        box = self.box[end.node]
+        return box.bottom if end.side == "bottom" else box.y
+
+    def _points(self, route: _Route) -> list[tuple[float, float]]:
+        """Точки линии кабеля."""
+        a, b = route.a, route.b
+        if route.kind == "side":
+            return [(self.box[a.node].right, a.pos), (self.box[b.node].x, b.pos)]
+        if route.kind == "bypass":
+            first, second = route.nets
+            xc = first.pins[1].x
+            y1, y2 = self.track_y(first), self.track_y(second)
+            return [
+                (a.pos, self._pin_y(a)),
+                (a.pos, y1),
+                (xc, y1),
+                (xc, y2),
+                (b.pos, y2),
+                (b.pos, self._pin_y(b)),
+            ]
+        [net] = route.nets
+        if net.straight:
+            return [(a.pos, self._pin_y(a)), (b.pos, self._pin_y(b))]
+        y = self.track_y(net)
+        return [(a.pos, self._pin_y(a)), (a.pos, y), (b.pos, y), (b.pos, self._pin_y(b))]
+
+    def _label(self, route: _Route) -> Text:
+        """Номер кабеля: у горизонтали — над ней посередине; иначе вертикально слева от линии у блока."""
+        number = route.cable.number
+        if route.kind == "side":
+            left, right = self.box[route.a.node].right, self.box[route.b.node].x
+            return Text(
+                (left + right) / 2,
+                route.a.pos + LABEL_GAP,
+                number,
+                TEXT_H,
+                LABELS.name,
+                attach="bottom_center",
+            )
+        end = route.label or route.b
+        x = end.pos - LABEL_GAP
+        if end.side == "top":  # подпись над блоком, читается снизу вверх от блока
+            return Text(
+                x,
+                self._pin_y(end) + LABEL_OFFSET,
+                number,
+                TEXT_H,
+                LABELS.name,
+                attach="bottom_left",
+                rotation=90,
+            )
+        y = self._pin_y(end)
+        # Под блоком: конец подписи — у нижней границы ряда (блоки ряда выровнены по верху)
+        layer_bottom = self.layer_top[self.layer[end.node]] - max(
+            self.box[k].h for k in self.rows[self.layer[end.node]]
+        )
+        y = min(y, layer_bottom) - LABEL_OFFSET
+        return Text(x, y, number, TEXT_H, LABELS.name, attach="bottom_right", rotation=90)
+
+    def draw(self, dx: float, drawing: Drawing, used: set[str]) -> None:
+        """Блоки, линии и подписи со сдвигом dx по x."""
+        for key in sorted(self.layer, key=lambda k: natural_key(self.nodes[k].code)):
+            node, box = self.nodes[key], self.box[key]
+            name = _block_name(node, used)
+            drawing.blocks[name] = _block(node, box.w, box.h, _is_big(node, self.root))
+            layer = NODES if node.match else NODES_UNKNOWN
+            drawing.entities.append(BlockRef(name, box.x + dx, box.y, layer.name))
+        for route in self.routes:
+            points = _simplify([(x + dx, y) for x, y in self._points(route)])
+            drawing.entities.append(Polyline(points, CABLES_NEW.name))
+            label = self._label(route)
+            drawing.entities.append(
+                Text(
+                    label.x + dx,
+                    label.y,
+                    label.text,
+                    label.height,
+                    label.layer,
+                    label.attach,
+                    rotation=label.rotation,
+                )
+            )
+
+    @property
+    def extent(self) -> tuple[float, float]:
+        """Левая и правая границы группы вместе с обходными коридорами."""
+        numbers = [r.bypass for r in self.routes if r.kind == "bypass"]
+        left = self.left_edge - (
+            CORRIDOR_GAP + (max(-n for n in numbers if n < 0) - 1) * PITCH
+            if any(n < 0 for n in numbers)
+            else 0
+        )
+        right = self.right_edge + (
+            CORRIDOR_GAP + (max(n for n in numbers if n > 0) - 1) * PITCH
+            if any(n > 0 for n in numbers)
+            else 0
+        )
+        return left, right
+
+
+def build(scheme: Scheme, nodes: dict[str, Node]) -> Drawing:
+    """Чертёж схемы в мм: группы шкафов слева направо, линии кабелей, подписи и примечание под схемой."""
     drawing = Drawing()
     used: set[str] = set()
-    for key in scheme.nodes:
-        node, box = nodes[key], boxes[key]
-        name = _block_name(node, used)
-        drawing.blocks[name] = list(_block(node, box.w, box.h))
-        drawing.entities.append(BlockRef(name, box.x, box.y, (NODES if node.match else NODES_UNKNOWN).name))
-
-    for link in links:
-        a, b = boxes[link.a.node], boxes[link.b.node]
-        end_y = b.bottom if link.b.side == "bottom" else b.y
-        _, row1, track1 = link.tracks[0]
-        y1 = track_y(row1, track1)
-        if len(link.tracks) == 1:  # соседние ряды или один ряд: по коридору под верхним шкафом
-            points = [(link.a.x, a.bottom), (link.a.x, y1), (link.b.x, y1), (link.b.x, end_y)]
-        else:  # через вертикальный коридор к коридору над нижним шкафом
-            (_, column, v_track), (_, row2, track2) = link.tracks[1], link.tracks[2]
-            xv, y2 = track_x(column, v_track), track_y(row2, track2)
-            points = [
-                (link.a.x, a.bottom),
-                (link.a.x, y1),
-                (xv, y1),
-                (xv, y2),
-                (link.b.x, y2),
-                (link.b.x, end_y),
-            ]
-        layer = CABLES_BUNDLE if len(link.bundle.cables) > 1 else CABLES_NEW
-        drawing.entities.append(Polyline(_simplify(points), layer.name))
-        for end, box in ((link.a, a), (link.b, b)):
-            if end.lines:
-                drawing.entities += _label(end, box)
-
-    lowest = min(row_bottom(r) - channel_h[r] for r in range(rows))
-    drawing.entities.append(Text(0, lowest - 5, LEGEND, BIG_TEXT_H, LABELS.name, attach="top_left"))
+    cursor, lowest, leftmost = 0.0, 0.0, 0.0
+    for index, keys in enumerate(_components(scheme)):
+        members = set(keys)
+        bundles = [b for b in scheme.bundles if b.a in members]
+        component = _Component(keys, bundles, nodes)
+        left, right = component.extent
+        dx = cursor - left
+        if index == 0:
+            leftmost = left + dx
+        component.draw(dx, drawing, used)
+        cursor = right + dx + COMPONENT_GAP
+        lowest = min(lowest, component.bottom)
+    drawing.entities.append(Text(leftmost, lowest - 10, LEGEND, BIG_TEXT_H, LABELS.name, attach="top_left"))
     return drawing
 
 
@@ -331,22 +817,3 @@ def _simplify(points: list[tuple[float, float]]) -> tuple[tuple[float, float], .
                 continue
         result.append(point)
     return tuple(result)
-
-
-def _label(end: _End, box: _Box) -> list[Polyline | Text]:
-    """Подпись у гнезда: номер кабеля вертикально; у пучка — номера столбцом в рамке (табличка)."""
-    text = "\n".join(end.lines)
-    length = max(label_length(line) for line in end.lines)
-    width = len(end.lines) * STEP
-    if end.side == "bottom":
-        anchor_y = box.bottom - LABEL_OFFSET
-        label = Text(end.slot_left, anchor_y, text, TEXT_H, LABELS.name, attach="top_right", rotation=90)
-        y1, y2 = anchor_y - length - 1, anchor_y + 1
-    else:
-        anchor_y = box.y + LABEL_OFFSET
-        label = Text(end.slot_left, anchor_y, text, TEXT_H, LABELS.name, attach="top_left", rotation=90)
-        y1, y2 = anchor_y - 1, anchor_y + length + 1
-    if len(end.lines) == 1:
-        return [label]
-    x1, x2 = end.slot_left - 0.5, end.slot_left + width
-    return [label, Polyline(((x1, y1), (x2, y1), (x2, y2), (x1, y2)), LABELS.name, closed=True)]

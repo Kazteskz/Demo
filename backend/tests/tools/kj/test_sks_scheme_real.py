@@ -13,7 +13,7 @@ from python_calamine import CalamineWorkbook
 from app.domain.tools.kj.sks_scheme import layout
 from app.tools.base import ToolFile
 from app.tools.kj.sks_scheme import SksSchemeTool, load_rules
-from tests.domain.kj.test_sks_scheme_layout import check_routes
+from tests.domain.kj.test_sks_scheme_layout import check_routes, crossings
 
 DOCS = Path(__file__).resolve().parents[4] / "docs"
 PDF = DOCS / "1102796-2025-1-1-CC_КЖ.pdf"
@@ -32,9 +32,9 @@ def test_real_pdf(tmp_path: Path) -> None:
     tool = SksSchemeTool()
     files = {"kj": ToolFile(PDF), "directory": ToolFile(DIRECTORY)}
     prepared = tool.prepare(files)
-    # Шкафы, которых нет в справочнике (список из ТЗ, п. 4.3)
+    # Шкафы без справочника (ТЗ, п. 4.3); =X00+W4, =X00+EXT и =D00+RR в справочник добавлены
     assert {i.value for i in prepared.issues if i.code == "sks.unknown_node"} == {
-        "=X00+W4", "=D00+RR", "=D00+R12", "=X00+EXT", "=X00+OUTSIDE", "=СГП+RP50S_A74",
+        "=D00+R12", "=X00+OUTSIDE", "=СГП+RP50S_A74",
     }  # fmt: skip
     assert all(i.code == "sks.unknown_node" for i in prepared.issues)
     data = prepared.data
@@ -61,7 +61,9 @@ def test_real_pdf(tmp_path: Path) -> None:
     assert [c.number for c in w1_w2.cables] == ["=D00-WE1.5*", "=D00-WE1.6*", "=D00-WE2.4*", "=D00-WE2.5*"]
 
     for scheme in analysis.schemes:
-        check_routes(layout.build(scheme, analysis.nodes))
+        drawing = layout.build(scheme, analysis.nodes)
+        check_routes(drawing)
+        assert crossings(drawing) == 0, scheme.name
 
     out, *schemes, report_path = tool.run(files, tmp_path, {})
     assert [p.name for p in schemes] == ["Схема_Оптика.dxf", "Схема_Коммуникации.dxf", "Схема_Медь.dxf"]
@@ -75,7 +77,9 @@ def test_real_pdf(tmp_path: Path) -> None:
         "LABELS_CALLOUTS",
     }
     texts = [e.text for e in doc.modelspace().query("MTEXT") if isinstance(e, MText)]
-    assert "=D00-WE1.5*\\P=D00-WE1.6*\\P=D00-WE2.4*\\P=D00-WE2.5*" in texts
+    # Пучок W1–W2: каждый кабель — своя линия и своя подпись
+    assert {"=D00-WE1.5*", "=D00-WE1.6*", "=D00-WE2.4*", "=D00-WE2.5*"} <= set(texts)
+    assert not doc.modelspace().query("LWPOLYLINE[layer=='CABLES_BUNDLE']")
     assert out.name == "1102796-2025-1-1-CC_КЖ.xlsx"
     book = CalamineWorkbook.from_path(str(out))
     assert book.sheet_names == ["Вновь прокладываемый кабель"]

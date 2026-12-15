@@ -6,7 +6,9 @@
 from dataclasses import dataclass, field
 from typing import Literal
 
-type Attach = Literal["top_left", "top_center", "top_right", "middle_center", "bottom_center"]
+type Attach = Literal[
+    "top_left", "top_center", "top_right", "middle_center", "bottom_left", "bottom_center", "bottom_right"
+]
 
 
 @dataclass(frozen=True)
@@ -24,6 +26,7 @@ NODES = Layer("NODES", 5, 25)
 NODES_UNKNOWN = Layer("NODES_UNKNOWN", 30, 30)
 CABLES_NEW = Layer("CABLES_NEW", 7, 20)
 CABLES_EXIST = Layer("CABLES_EXIST", 8, 20, "DASHED")
+# Пучки не рисуются толстой линией: каждый кабель — своя тонкая линия на CABLES_NEW; слой остаётся по ТЗ
 CABLES_BUNDLE = Layer("CABLES_BUNDLE", 7, 40)
 LABELS = Layer("LABELS_CALLOUTS", 7, 18)
 LAYERS = (NODES, NODES_UNKNOWN, CABLES_NEW, CABLES_EXIST, CABLES_BUNDLE, LABELS)
