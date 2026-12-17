@@ -8,6 +8,7 @@ from pathlib import Path
 import pytest
 from ezdxf.entities.mtext import MText
 from ezdxf.filemanagement import readfile
+from openpyxl import Workbook
 from python_calamine import CalamineWorkbook
 
 from app.domain.tools.kj.sks_scheme import layout
@@ -15,9 +16,33 @@ from app.tools.base import ToolFile
 from app.tools.kj.sks_scheme import SksSchemeTool, load_rules
 from tests.domain.kj.test_sks_scheme_layout import check_routes, crossings
 
-DOCS = Path(__file__).resolve().parents[4] / "docs"
+DOCS = Path(__file__).resolve().parents[4] / "docs" / "Создание кж и скс схем"
 PDF = DOCS / "1102796-2025-1-1-CC_КЖ.pdf"
-DIRECTORY = DOCS / "ПС Туркибас Помещения-шкафы. Ред 3.xlsx"
+OLD_DIRECTORY = DOCS / "ПС Туркибас Помещения-шкафы. Ред 3.xlsx"
+
+
+def turkibas_directory(folder: Path) -> Path:
+    """Справочник Туркибаса в нынешнем формате: есть только старый, полное наименование собирается из его
+    столбцов «Помещение» и «Экспликация»."""
+    old = CalamineWorkbook.from_path(str(OLD_DIRECTORY))
+    header, *rows = old.get_sheet_by_name("Шкафы").to_python()
+    code, room, name = (header.index(title) for title in ("Присоединение", "Помещение", "Экспликация"))
+    book = Workbook()
+    cabinets = book.create_sheet("Шкафы")
+    cabinets.append(["Присоединение", "Полное наименование в проекте PAS"])
+    for row in rows:
+        cabinets.append([row[code], ": ".join(str(row[i]).strip() for i in (room, name) if row[i])])
+    rooms = book.create_sheet("Помещения")
+    for row in old.get_sheet_by_name("Помещения").to_python():
+        rooms.append(["" if value == "ШИФР" else value for value in row])
+    for sheet in (cabinets, rooms):  # коды «=…» — текст, а не формулы
+        for cells in sheet.iter_rows():
+            for c in cells:
+                if c.data_type == "f":
+                    c.data_type = "s"
+    path = folder / "ПС Туркибас. Наименование шкафов.xlsx"
+    book.save(path)
+    return path
 
 
 def test_default_rules_load() -> None:
@@ -27,10 +52,10 @@ def test_default_rules_load() -> None:
     assert rules.schemes.rules[rules.schemes.classify("509427", "8x0,25") or 0].name == "Коммуникации"
 
 
-@pytest.mark.skipif(not (PDF.exists() and DIRECTORY.exists()), reason="нет docs/ с КЖ в PDF")
+@pytest.mark.skipif(not (PDF.exists() and OLD_DIRECTORY.exists()), reason="нет docs/ с КЖ в PDF")
 def test_real_pdf(tmp_path: Path) -> None:
     tool = SksSchemeTool()
-    files = {"kj": ToolFile(PDF), "directory": ToolFile(DIRECTORY)}
+    files = {"kj": ToolFile(PDF), "directory": ToolFile(turkibas_directory(tmp_path))}
     prepared = tool.prepare(files)
     # Шкафы без справочника (ТЗ, п. 4.3); =X00+W4, =X00+EXT и =D00+RR в справочник добавлены
     assert {i.value for i in prepared.issues if i.code == "sks.unknown_node"} == {
@@ -39,16 +64,15 @@ def test_real_pdf(tmp_path: Path) -> None:
     assert all(i.code == "sks.unknown_node" for i in prepared.issues)
     data = prepared.data
     assert data is not None and data.journal is not None
-    # WDB101–WDB114, WBT102, WBT202; существующий WOP1 (A_Patch → B_Patch) берётся
-    assert data.journal.skipped_existing == 16
+    existing = {f"=D00-WDB{n}" for n in range(101, 115)} | {"=D00-WBT102", "=D00-WBT202"}
 
     analysis = data.analysis
     data_groups = data.journal.groups
     assert (analysis.total, len(analysis.intra), len(analysis.no_endpoint), analysis.on_schemes()) == (
-        125,
+        141,
         43,
         1,
-        81,
+        97,
     )
     # Все 1,5-метровые перемычки колец (W2R02, W2R04 …) — внутри одного шкафа; коротких между шкафами нет
     assert analysis.short == []
@@ -58,6 +82,7 @@ def test_real_pdf(tmp_path: Path) -> None:
     assert matches["=X00+B_PATCH"] is not None and matches["=X00+B_PATCH"].entry.code == "+В_Patch"
     assert matches["=D00+LER"] is not None and matches["=D00+LER"].entry.name == "ЛАЗ СДТУ"
     comm = analysis.schemes[1]
+    assert existing <= {c.number for b in comm.bundles for c in b.cables}
     w1_w2 = next(b for b in comm.bundles if {b.a, b.b} == {"=X00+W1", "=X00+W2"})
     assert [c.number for c in w1_w2.cables] == ["=D00-WE1.5*", "=D00-WE1.6*", "=D00-WE2.4*", "=D00-WE2.5*"]
 
@@ -81,7 +106,8 @@ def test_real_pdf(tmp_path: Path) -> None:
     # Пучок W1–W2: каждый кабель — своя линия и своя подпись
     assert {"=D00-WE1.5*", "=D00-WE1.6*", "=D00-WE2.4*", "=D00-WE2.5*"} <= set(texts)
     assert not doc.modelspace().query("LWPOLYLINE[layer=='CABLES_BUNDLE']")
-    # Существующий WOP1 между A_Patch и B_Patch — пунктиром на CABLES_EXIST
+    # Существующие — пунктиром: 16 на «Коммуникациях» и WOP1 между A_Patch и B_Patch на «Оптике»
+    assert len(doc.modelspace().query("LWPOLYLINE[layer=='CABLES_EXIST']")) == 16
     optics = readfile(schemes[0])
     assert len(optics.modelspace().query("LWPOLYLINE[layer=='CABLES_EXIST']")) == 1
     assert out.name == "1102796-2025-1-1-CC_КЖ.xlsx"
@@ -91,17 +117,15 @@ def test_real_pdf(tmp_path: Path) -> None:
     data = [[v if isinstance(v, float) else str(v) for v in r] for r in rows[2:]]
     numbers = [str(r[1]) for r in data]
 
-    # Внутри одного шкафа (=X00+W1-B1 → =X00+W1-B2 и т. п.) и короткие кабели в Excel не выводятся
-    assert len(numbers) == 125 - 43 == len(set(numbers))
-    assert not set(numbers) & analysis.not_drawn()
-    assert "=D00-WE1.1*" not in numbers and "=D00-WB200*" not in numbers
-    # Без «*» — только существующий кабель между оптическими коробками
-    assert [n for n in numbers if not n.endswith("*")] == ["=D00-WOP1"]
+    # В Excel — все кабели входного файла: и внутри шкафа, и существующие
+    assert len(numbers) == 141 == len(set(numbers))
+    assert {"=D00-WE1.1*", "=D00-WB200*", "=D00-W2R02*"} <= set(numbers)
+    assert {n for n in numbers if not n.endswith("*")} == existing | {"=D00-WOP1"}
     assert numbers[0] == "=DC-W154*"  # DC-W стоит в конце PDF, но первым в своей группе
     excel_groups = [str(r[0]) for r in data if r[0]]
-    assert excel_groups == [name for name, _ in data_groups if name in excel_groups]
+    assert excel_groups == [name for name, _ in data_groups]
 
-    # Монтажные единицы (до исключения внутришкафных) — по docs/Справочник_Монтажные_единицы_кабелей.xlsx
+    # Монтажные единицы — по docs/Справочник_Монтажные_единицы_кабелей.xlsx
     # (лист «Реестр_кабелей_КЖ»)
     assert {name: len(cables) for name, cables in data_groups} == {
         "Кабель питания": 16,
@@ -111,9 +135,9 @@ def test_real_pdf(tmp_path: Path) -> None:
         "Разветвительные коробки оптоволоконного кабеля (магистраль ОПУ–РЩ)": 1,
         "Коммуникационная сеть (оптический аплинк между шкафами СМиУ)": 2,
         "МЭК 60870-5-103. Сеть передачи данных REG-DA": 6,
-        "МЭК 60870-5-103. Сеть передачи данных с изм. датчиков SIMEAS T": 6,
+        "МЭК 60870-5-103. Сеть передачи данных с изм. датчиков SIMEAS T": 8,
         "MODBUS RTU. Сеть передачи данных с Метеостанцией": 3,
-        "Сеть DIGSI. Шина №1": 4,
+        "Сеть DIGSI. Шина №1": 18,
         "Патч-корды Ethernet": 29,
         "МЭК 60870-5-104. Каналы связи с РДЦ и удалённый доступ (ЛАЗ)": 3,
         "Кабели ОПУ (цепи дискретных входов/выходов DI/DO)": 14,
@@ -125,10 +149,10 @@ def test_real_pdf(tmp_path: Path) -> None:
 
     by_number = {r[1]: r for r in data}
     # Кабель, перенесённый со стр. 2 на стр. 3: берётся первая строка
-    # «Откуда»/«Куда»: сверху «Помещение: Экспликация» из справочника, снизу адрес — в одной ячейке
+    # «Откуда»/«Куда»: сверху «Помещение: Название» из справочника, снизу адрес — в одной ячейке
     assert by_number["=D00-W289*"][5:8] == [
         "ОПУ.ГЩУ: Шкаф СМиУ SICAM PAS\n=X00+W1-X1",
-        "РЩ: УДГР Т-1/2\n=H500+W1-X1",
+        "РЩ: Шкаф УДГР Т-1/2\n=H500+W1-X1",
         110.0,
     ]
     assert by_number["=D00-W501*"][6] == "Метеостанция\n=X00+EXT-H501"  # помещения нет
@@ -136,5 +160,5 @@ def test_real_pdf(tmp_path: Path) -> None:
     # «Откуда» есть только в строке-продолжении — строки-продолжения не учитываются
     assert by_number["=D00-PS32*"][5] == ""
     assert by_number["=D00-W2R01*"][7] == 30.0
-    assert "=D00-W2R02*" not in by_number  # перемычка 1,5 м внутри =H40+U2
+    assert by_number["=D00-W2R02*"][7] == 1.5  # перемычка внутри =H40+U2
     assert by_number["=D00-W272*"][5] == "=СГП+RP50S_A74-XN"

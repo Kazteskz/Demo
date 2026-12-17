@@ -18,9 +18,9 @@ RULES = parse_schemes({"schemes": [{"name": "Медь", "file": "Схема_Ме
 DIRECTORY = parse_directory(
     {
         "Шкафы": [
-            ["Помещение", "Присоединение", "Экспликация"],
-            *[["ОПУ", f"=W00+N{i}", f"Панель {i}"] for i in range(1, 12)],
-            ["ОПУ", "=X00+W1", "Шкаф СМиУ SICAM PAS"],
+            ["Присоединение", "Полное наименование в проекте PAS"],
+            *[[f"=W00+N{i}", f"ОПУ: Панель {i}"] for i in range(1, 12)],
+            ["=X00+W1", "ОПУ: Шкаф СМиУ SICAM PAS"],
         ]
     }
 )[0]
@@ -156,3 +156,15 @@ def test_rays_from_hub_are_straight_and_pair_is_parallel() -> None:
         return abs(abs(py1 - qy1) - PITCH) < 0.01 and {px1, px2} == {qx1, qx2}
 
     assert any(parallel(p, q) for i, p in enumerate(rays) for q in rays[i + 1 :])
+
+
+def test_long_chain_is_split_in_two_branches() -> None:
+    """Цепочка из 9 шкафов: центр — средний, под ним по 4 шкафа в ветке, а не 8 в столбец."""
+    chain = [
+        Cable(f"=D00-W{i}", "NYCY", "7x1,5", f"=W00+N{i}-X1", f"=W00+N{i + 1}-X1", "") for i in range(1, 9)
+    ]
+    assert DIRECTORY is not None
+    analysis = analyze(chain, DIRECTORY, RULES)
+    drawing = build(analysis.schemes[0], analysis.nodes)
+    check_routes(drawing)
+    assert len({round(box[3]) for box in boxes(drawing)}) == 5

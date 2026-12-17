@@ -1,12 +1,12 @@
-"""Кабели для схем из листа КЖ в Excel (результат этапа 1 или КЖ из Eplan): номера со «*»
-и существующие кабели между оптическими коробками (`…_Patch` → `…_Patch`).
+"""Кабели для схем из листа КЖ в Excel (результат этапа 1 или КЖ из Eplan): новые (номера со «*»)
+и существующие.
 Длина — из столбца «проект» (вторая строка шапки «Длина (м)»), если он есть."""
 
 from app.core.issues import Issue, Severity
 from app.domain.kj.table import Rows, cable_rows, cell, locate_columns
 from app.domain.kj.text import clean
 from app.domain.tools.kj.sks_scheme.journal import JournalCable, cable_number, parse_length
-from app.domain.tools.kj.sks_scheme.links import Cable, is_patch_link
+from app.domain.tools.kj.sks_scheme.links import Cable, is_dismantled
 
 _COLUMNS: dict[str, tuple[str, ...]] = {
     "number": ("№ кабеля", "номер кабеля"),
@@ -51,8 +51,8 @@ def _header_col(rows: Rows, data_start: int, title: str) -> int | None:
 
 
 def read_sheet(rows: Rows, sheet: str) -> tuple[list[Cable], list[Issue]]:
-    """Кабели со «*» и между оптическими коробками (остальные существующие пропускаются); ошибка, если нет
-    столбцов или нет ни одного кабеля."""
+    """Все кабели листа с номером; ошибка, если нет столбцов или выводить на схемы нечего (нет кабелей или
+    все демонтируемые)."""
     layout, issues = locate_columns(rows, sheet, _COLUMNS, _TITLES, _HINT)
     if layout is None:
         return [], issues
@@ -63,8 +63,8 @@ def read_sheet(rows: Rows, sheet: str) -> tuple[list[Cable], list[Issue]]:
         number = cable_number(clean(cell(row, layout.columns["number"])))
         source = clean(cell(row, layout.columns["from"]))
         target = clean(cell(row, layout.columns["to"]))
-        if not number.endswith("*") and not is_patch_link(source, target):
-            continue
+        if not number or not (source or target or clean(cell(row, layout.columns["brand"]))):
+            continue  # пустая строка или заголовок группы в столбце номера
         cables.append(
             Cable(
                 number=number,
@@ -78,13 +78,13 @@ def read_sheet(rows: Rows, sheet: str) -> tuple[list[Cable], list[Issue]]:
                 else None,
             )
         )
-    if not cables:
+    if all(is_dismantled(c.note) for c in cables):
         issues.append(
             Issue(
                 severity=Severity.ERROR,
-                code="sks.no_new_cables",
-                message=f"На листе «{sheet}» нет вновь прокладываемых кабелей (номеров со «*»): "
-                "строить нечего.",
+                code="sks.no_cables",
+                message=f"На листе «{sheet}» нет новых и существующих кабелей (только демонтируемые "
+                "или пусто): строить нечего.",
                 sheet=sheet,
             )
         )

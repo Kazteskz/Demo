@@ -10,7 +10,6 @@ from app.domain.tools.kj.sks_scheme.journal import (
     clean_text,
     parse_length,
     read_cables,
-    without,
 )
 
 # Шапка как в PDF из Eplan: латинские буквы вместо букв кириллицы, вторая строка — «Проектная / Действит.»
@@ -59,8 +58,8 @@ def test_parse_length() -> None:
     assert parse_length("-") == "-"
 
 
-def test_only_new_cables_first_row() -> None:
-    cables, skipped, issues = read_cables(
+def test_all_cables_by_first_row() -> None:
+    cables, issues = read_cables(
         [
             page(
                 row("(=D00-W275*)"),
@@ -71,8 +70,8 @@ def test_only_new_cables_first_row() -> None:
         ]
     )
     assert issues == []
-    assert skipped == 1
-    [cable] = cables
+    cable, existing = cables
+    assert existing.number == "=D00-WDB101"
     assert (cable.number, cable.source, cable.target, cable.length) == (
         "=D00-W275*",
         "=X00+W1-X1",
@@ -82,7 +81,7 @@ def test_only_new_cables_first_row() -> None:
 
 
 def test_cable_split_between_pages() -> None:
-    cables, _, _ = read_cables(
+    cables, _ = read_cables(
         [
             page(row("(=D00-W289*)"), continuation("=X00+W1-X300")),
             page(continuation("", "=H500+W1-X8"), number=2),
@@ -92,18 +91,19 @@ def test_cable_split_between_pages() -> None:
 
 
 def test_scan_without_text_is_error() -> None:
-    _, _, issues = read_cables([page(row("(=D00-W1*)")), PageTables(2, False, [])])
+    _, issues = read_cables([page(row("(=D00-W1*)")), PageTables(2, False, [])])
     assert [i.code for i in issues] == ["pdf.no_text"]
     assert "2" in issues[0].message
 
 
-def test_no_table_and_no_new_cables() -> None:
-    assert [i.code for i in read_cables([PageTables(1, True, [[["Изм."]]])])[2]] == ["pdf.no_table"]
-    assert [i.code for i in read_cables([page(row("(=D00-W1)"))])[2]] == ["pdf.no_new_cables"]
+def test_no_table_and_no_cables() -> None:
+    assert [i.code for i in read_cables([PageTables(1, True, [[["Изм."]]])])[1]] == ["pdf.no_table"]
+    assert [i.code for i in read_cables([page()])[1]] == ["pdf.no_cables"]
+    assert read_cables([page(row("(=D00-W1)"))])[1] == []  # одни существующие — схемы строятся
 
 
 def test_length_not_number_and_duplicate_warn() -> None:
-    _, _, issues = read_cables([page(row("(=D00-W1*)", length="-"), row("(=D00-W1*)"))])
+    _, issues = read_cables([page(row("(=D00-W1*)", length="-"), row("(=D00-W1*)"))])
     assert sorted(i.code for i in issues) == ["pdf.duplicate", "pdf.length"]
     assert all(i.severity == "warning" for i in issues)
 
@@ -155,27 +155,35 @@ def test_slot_without_group_in_pattern() -> None:
         parse_groups({"groups": [{"name": "Кольцо №{1}", "patterns": ["^=D00-W1R"]}]})
 
 
-def test_without_drops_cables_and_empty_groups() -> None:
-    rules = parse_groups(
-        {"groups": [{"name": "Патч-корды", "patterns": ["WE"]}, {"name": "Прочее", "patterns": ["."]}]}
-    )
-    journal, _ = build([page(row("(=D00-WE1.1*)"), row("(=D00-W1*)"))], rules)
-    assert journal is not None
-    assert [(n, [c.number for c in cs]) for n, cs in without(journal.groups, {"=D00-WE1.1*"})] == [
-        ("Прочее", ["=D00-W1*"])
-    ]
-
-
-def test_existing_cable_between_patches_is_kept() -> None:
+def test_journal_keeps_existing_inner_and_short_cables() -> None:
     journal, _ = build(
         [
             page(
-                row("(=D00-WOP1)", "=X00+A_PATCH-C1", "=X00+B_PATCH-C1"),
-                row("(=D00-W5)", "=X00+W1-X1", "=W00+N2-X1"),
-                row("(=D00-W1*)"),
+                row("(=D00-W5)"),  # существующий
+                row("(=D00-W6*)", "=X00+W1-B1", "=X00+W1-B2"),  # внутри шкафа
+                row("(=D00-W7*)", length="1,5"),  # короткий
             )
         ],
         RULES,
     )
-    assert journal is not None and journal.skipped_existing == 1
-    assert sorted(c.number for _, cables in journal.groups for c in cables) == ["=D00-W1*", "=D00-WOP1"]
+    assert journal is not None
+    assert [(n, [c.number for c in cs]) for n, cs in journal.groups] == [
+        ("Кабели ОПУ", ["=D00-W5", "=D00-W6*", "=D00-W7*"])
+    ]
+
+
+def test_unknown_number_inside_cabinet_is_grouped_without_warning() -> None:
+    journal, issues = build(
+        [
+            page(
+                row("(=XYZ-1*)", "=X00+W1-B4-P1", "=X00+W1-B41"),
+                row("(=XYZ-2*)", "=X00+W1-A651.2", "=X00+W2-B41"),
+            )
+        ],
+        RULES,
+    )
+    assert journal is not None
+    assert [(n, [c.number for c in cs]) for n, cs in journal.groups] == [
+        (OTHER_GROUP, ["=XYZ-1*", "=XYZ-2*"])
+    ]
+    assert [i.value for i in issues] == ["=XYZ-2* (=X00+W1-A651.2 → =X00+W2-B41)"]

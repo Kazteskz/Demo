@@ -1,11 +1,15 @@
-"""Справочник помещений и шкафов («<ПС> Помещения-шкафы.xlsx»): листы «Шкафы» и «Помещения».
+"""Справочник шкафов («<ПС>. Наименование шкафов.xlsx»): листы «Шкафы» и «Помещения».
+
+Формат — как «ПС Боран. Наименование шкафов. Ред 5»: помещение и название берутся из столбца «Полное
+наименование в проекте PAS» листа «Шкафы» вида «Помещение: название». Лист «Помещения» — для кодов, которых
+нет на «Шкафах» («=D00+RR»).
 
 Код шкафа сравнивается по ключу (code_key): буквы кириллицы, похожие на латинские, заменяются латинскими,
 регистр и пробелы не важны. Русские названия выводятся как в справочнике, без исправлений.
 """
 
 import re
-from collections.abc import Sequence
+from collections.abc import Iterable
 from dataclasses import dataclass, field
 from enum import StrEnum
 
@@ -16,22 +20,16 @@ from app.domain.kj.text import clean
 CABINETS_SHEET = "Шкафы"
 ROOMS_SHEET = "Помещения"
 
-_CABINET_COLUMNS = {
-    "code": ("присоединение",),
-    "room": ("помещение",),
-    "name": ("экспликация", "объект"),  # «Объект» — формат «Помещения и шкафы» (ПС Боран, Ред 6)
-}
-_ROOM_COLUMNS = {
-    "code": ("шифр",),
-    "room": ("помещение",),
-    "name": ("расшифровка",),
-}
+_FULL_NAME = "полное наименование"  # начало заголовка столбца с помещением и названием шкафа
+_CABINET_COLUMNS = {"code": ("присоединение",), "full": (_FULL_NAME,)}
+_ROOM_COLUMNS = {"room": ("помещение",), "name": ("расшифровка",)}
 _TITLES = {
-    "code": "Присоединение / ШИФР",
+    "code": "Присоединение",
+    "full": "Полное наименование в проекте PAS",
     "room": "Помещение",
-    "name": "Экспликация (Объект) / Расшифровка",
+    "name": "Расшифровка",
 }
-_HINT = "Нужен справочник «Помещения-шкафы» с шапкой в первой строке."
+_HINT = "Нужен справочник «<ПС>. Наименование шкафов» с шапкой в первой строке."
 
 # Кириллица → похожая латиница (только для кодов: «+В_Patch» = «+B_PATCH»)
 _CODE_HOMOGLYPHS = str.maketrans("АВЕКМНОРСТХаеорсухкм", "ABEKMHOPCTXaeopcyxkm")
@@ -101,69 +99,89 @@ class Directory:
         return None
 
 
-def _read_sheet(
-    rows: Rows, sheet: str, wanted: dict[str, tuple[str, ...]], target: dict[str, DirectoryEntry]
-) -> tuple[list[DirectoryEntry], list[Issue]]:
-    """Записи листа в target по ключу кода; строки без кода или с «-» пропускаются, повтор кода с другими
-    данными — предупреждение (одинаковые повторы — молча)."""
-    layout, issues = locate_columns(rows, sheet, wanted, _TITLES, _HINT)
-    if layout is None:
-        return [], issues
-    entries: list[DirectoryEntry] = []
-    for index in range(layout.data_start, len(rows)):
-        row = rows[index]
-        code = clean(cell(row, layout.columns["code"]))
-        if not any(ch.isalnum() for ch in code):  # пусто или заглушка «-»
+def _split_full_name(full: str) -> tuple[str, str]:
+    """Помещение и название из полного наименования: «КРУ: Шкаф СВ-10» → («КРУ», «Шкаф СВ-10»); без «:» —
+    помещение пустое."""
+    room, colon, name = full.partition(":")
+    return (room.strip(), name.strip()) if colon else ("", full)
+
+
+def _store(
+    entries: Iterable[DirectoryEntry], target: dict[str, DirectoryEntry], column: str | None
+) -> list[Issue]:
+    """Записи в target по ключу кода. Строки без кода или с «-» пропускаются; повтор кода с другими данными —
+    предупреждение (одинаковые повторы — молча), остаётся первая запись."""
+    issues: list[Issue] = []
+    for entry in entries:
+        if not any(ch.isalnum() for ch in entry.code):  # пусто или заглушка «-»
             continue
-        entry = DirectoryEntry(
-            code=code,
-            room=clean(cell(row, layout.columns["room"])),
-            name=clean(cell(row, layout.columns["name"])),
-            sheet=sheet,
-            row=index + 1,
-        )
-        key = code_key(code)
-        previous = target.get(key)
-        if previous is not None:
-            if (previous.room, previous.name) != (entry.room, entry.name):
-                issues.append(
-                    Issue(
-                        severity=Severity.WARNING,
-                        code="dir.duplicate",
-                        message="Код повторяется с другим помещением или названием: на схеме будет первая "
-                        "запись. Оставьте в справочнике одну.",
-                        sheet=sheet,
-                        row=entry.row,
-                        column=_TITLES["code"],
-                        value=code,
-                    )
+        previous = target.setdefault(code_key(entry.code), entry)
+        if (previous.room, previous.name) != (entry.room, entry.name):
+            issues.append(
+                Issue(
+                    severity=Severity.WARNING,
+                    code="dir.duplicate",
+                    message="Код повторяется с другим помещением или названием: в КЖ и на схеме будет первая "
+                    "запись. Оставьте в справочнике одну.",
+                    sheet=entry.sheet,
+                    row=entry.row,
+                    column=column,
+                    value=entry.code,
                 )
-            continue
-        target[key] = entry
-        entries.append(entry)
-    return entries, issues
+            )
+    return issues
 
 
-def _with_code_header(rows: Rows) -> Rows:
-    """Лист «Помещения» без заголовка «ШИФР» (новый формат): им становится безымянный столбец шапки,
-    в котором есть коды («=D00+LER»). Есть «ШИФР» или такого столбца нет — строки как есть."""
-    if not rows or any(normalize_header(value) == "шифр" for row in rows[:HEADER_SCAN_ROWS] for value in row):
-        return rows
-    header = list(rows[0])
-    for col in range(max(len(row) for row in rows)):
-        if clean(cell(header, col)):
-            continue
-        if any(clean(cell(row, col)).startswith(("=", "+")) for row in rows[1:]):
-            header += [""] * (col + 1 - len(header))
-            header[col] = "ШИФР"
-            return [header, *rows[1:]]
-    return rows
+def _read_cabinets(rows: Rows, target: dict[str, DirectoryEntry]) -> list[Issue]:
+    """Лист «Шкафы»: код и «Полное наименование …»; нет столбца — ошибка."""
+    headers = [normalize_header(value) for row in rows[:HEADER_SCAN_ROWS] for value in row]
+    full = next((header for header in headers if header.startswith(_FULL_NAME)), _FULL_NAME)
+    layout, issues = locate_columns(
+        rows, CABINETS_SHEET, _CABINET_COLUMNS | {"full": (full,)}, _TITLES, _HINT
+    )
+    if layout is None:
+        return issues
+    entries = [
+        DirectoryEntry(
+            clean(cell(row, layout.columns["code"])),
+            *_split_full_name(clean(cell(row, layout.columns["full"]))),
+            CABINETS_SHEET,
+            number,
+        )
+        for number, row in enumerate(rows[layout.data_start :], layout.data_start + 1)
+    ]
+    return _store(entries, target, _TITLES["code"])
+
+
+def _read_rooms(rows: Rows, target: dict[str, DirectoryEntry]) -> list[Issue]:
+    """Лист «Помещения»: столбец кодов — без заголовка, узнаётся по значениям («=D00+LER»). Нет столбцов —
+    предупреждение, нет кодов — записей не будет."""
+    layout, issues = locate_columns(rows, ROOMS_SHEET, _ROOM_COLUMNS, _TITLES, _HINT)
+    if layout is None:
+        return [i.model_copy(update={"severity": Severity.WARNING}) for i in issues]
+    data = rows[layout.data_start :]
+    width = max((len(row) for row in data), default=0)
+    codes = next(
+        (col for col in range(width) if any(clean(cell(r, col)).startswith(("=", "+")) for r in data)), None
+    )
+    if codes is None:
+        return []
+    entries = [
+        DirectoryEntry(
+            clean(cell(row, codes)),
+            clean(cell(row, layout.columns["room"])),
+            clean(cell(row, layout.columns["name"])),
+            ROOMS_SHEET,
+            number,
+        )
+        for number, row in enumerate(data, layout.data_start + 1)
+    ]
+    return _store(entries, target, None)
 
 
 def parse_directory(sheets: dict[str, Rows]) -> tuple[Directory | None, list[Issue]]:
-    """Справочник «Помещения-шкафы» в двух форматах: «Экспликация» и «ШИФР» (Туркибас) или «Объект» и код
-    помещения без заголовка (Боран). Нет листа «Шкафы» или его столбцов — ошибка, нет «Помещений» —
-    предупреждение."""
+    """Справочник «Наименование шкафов». Нет листа «Шкафы» или его столбцов — ошибка; лист «Помещения»
+    необязательный."""
     directory = Directory()
     if CABINETS_SHEET not in sheets:
         found = ", ".join(f"«{name}»" for name in sheets)
@@ -174,27 +192,12 @@ def parse_directory(sheets: dict[str, Rows]) -> tuple[Directory | None, list[Iss
                 message=f"В справочнике нет листа «{CABINETS_SHEET}». В файле есть листы: {found}.",
             )
         ]
-    cabinets, issues = _read_sheet(
-        sheets[CABINETS_SHEET], CABINETS_SHEET, _CABINET_COLUMNS, directory.cabinets
-    )
+    issues = _read_cabinets(sheets[CABINETS_SHEET], directory.cabinets)
     if any(i.severity is Severity.ERROR for i in issues):
         return None, issues
-    rooms: Sequence[DirectoryEntry] = []
     if ROOMS_SHEET in sheets:
-        rooms, room_issues = _read_sheet(
-            _with_code_header(sheets[ROOMS_SHEET]), ROOMS_SHEET, _ROOM_COLUMNS, directory.rooms
-        )
-        issues += [i.model_copy(update={"severity": Severity.WARNING}) for i in room_issues]
-    else:
-        issues.append(
-            Issue(
-                severity=Severity.WARNING,
-                code="dir.no_rooms",
-                message=f"В справочнике нет листа «{ROOMS_SHEET}»: "
-                f"шкафы ищутся только на листе «{CABINETS_SHEET}».",
-            )
-        )
-    for entry in [*cabinets, *rooms]:
+        issues += _read_rooms(sheets[ROOMS_SHEET], directory.rooms)
+    for entry in [*directory.cabinets.values(), *directory.rooms.values()]:
         key = code_key(entry.code)
         if key.startswith("=+"):
             key = key[1:]

@@ -1,9 +1,8 @@
 """Этап 1 по docs/ТЗ_Автогенерация_СКС_из_КЖ.docx: таблицы кабельного журнала из PDF → строки КЖ.
 
-Берутся вновь прокладываемые кабели (номер со «*») и существующие между двумя оптическими коробками
-(`…_Patch` → `…_Patch`, например магистраль `=D00-WOP1`), каждый — по первой строке. Строки-продолжения
-(пустой номер, «x» в жильности: дополнительные клеммы и порты) пропускаются, остальные существующие кабели
-тоже — для схем они не нужны. Кабели раскладываются по монтажным единицам (groups.MountGroups).
+Берутся все кабели входного файла — новые, существующие, внутри шкафа, короткие, — каждый по первой строке.
+Строки-продолжения (пустой номер, «x» в жильности: дополнительные клеммы и порты) пропускаются. Кабели
+раскладываются по монтажным единицам (groups.MountGroups). Что из них идёт на схемы, решает links.analyze.
 """
 
 import re
@@ -14,7 +13,7 @@ from dataclasses import dataclass
 from app.core.issues import Issue, Severity
 from app.domain.kj.text import INVISIBLE_RE
 from app.domain.tools.kj.sks_scheme.groups import OTHER_GROUP, GroupMatch, MountGroups
-from app.domain.tools.kj.sks_scheme.links import is_patch_link, natural_key
+from app.domain.tools.kj.sks_scheme.links import natural_key, same_cabinet
 
 OUTPUT_SHEET = "Вновь прокладываемый кабель"
 # Шапка в две строки, как в шаблонном КЖ: «Длина (м)» делится на «проект» и «факт»
@@ -68,7 +67,7 @@ class PageTables:
 
 @dataclass(frozen=True)
 class JournalCable:
-    """Вновь прокладываемый кабель из PDF. Длина — число, None (пусто) или текст, если не число."""
+    """Кабель из PDF. Длина — число, None (пусто) или текст, если не число."""
 
     number: str
     brand: str
@@ -84,10 +83,9 @@ class JournalCable:
 
 @dataclass(frozen=True)
 class Journal:
-    """Разобранный журнал: [(монтажная единица, кабели)] и число пропущенных существующих кабелей."""
+    """Разобранный журнал: все кабели по монтажным единицам."""
 
     groups: list[tuple[str, list[JournalCable]]]
-    skipped_existing: int
 
 
 def _header(value: str) -> str:
@@ -164,8 +162,8 @@ def _issue(severity: Severity, code: str, message: str, value: str | None = None
     return Issue(severity=severity, code=code, message=message, column="Номер кабеля", value=value)
 
 
-def read_cables(pages: Sequence[PageTables]) -> tuple[list[JournalCable], int, list[Issue]]:
-    """Вновь прокладываемые кабели всех страниц по порядку, число пропущенных существующих и проблемы.
+def read_cables(pages: Sequence[PageTables]) -> tuple[list[JournalCable], list[Issue]]:
+    """Кабели всех страниц по порядку и проблемы.
 
     Ошибки: страницы без текстового слоя (скан), нет ни одной таблицы КЖ. Длина не числом — предупреждение.
     """
@@ -173,7 +171,6 @@ def read_cables(pages: Sequence[PageTables]) -> tuple[list[JournalCable], int, l
     if blank:
         return (
             [],
-            0,
             [
                 _issue(
                     Severity.ERROR,
@@ -186,7 +183,6 @@ def read_cables(pages: Sequence[PageTables]) -> tuple[list[JournalCable], int, l
 
     cables: list[JournalCable] = []
     issues: list[Issue] = []
-    skipped = 0
     found_table = False
     for page in pages:
         for table in page.tables:
@@ -199,10 +195,6 @@ def read_cables(pages: Sequence[PageTables]) -> tuple[list[JournalCable], int, l
                 number = cable_number(_cell(row, columns, "number"))
                 if not number:
                     continue  # строка-продолжение или пустая разлинованная строка
-                source, target = _cell(row, columns, "from"), _cell(row, columns, "to")
-                if not number.endswith("*") and not is_patch_link(clean_text(source), clean_text(target)):
-                    skipped += 1
-                    continue
                 cores = clean_text(_cell(row, columns, "cores"))
                 cable = JournalCable(
                     number=number,
@@ -242,8 +234,8 @@ def read_cables(pages: Sequence[PageTables]) -> tuple[list[JournalCable], int, l
         issues.append(
             _issue(
                 Severity.ERROR,
-                "pdf.no_new_cables",
-                "В кабельном журнале нет вновь прокладываемых кабелей (номеров со «*»): строить нечего.",
+                "pdf.no_cables",
+                "В кабельном журнале нет ни одного кабеля: строить нечего.",
             )
         )
     for number, count in Counter(c.number for c in cables).items():
@@ -257,7 +249,7 @@ def read_cables(pages: Sequence[PageTables]) -> tuple[list[JournalCable], int, l
                     number,
                 )
             )
-    return cables, skipped, issues
+    return cables, issues
 
 
 def _route(cable: JournalCable) -> str:
@@ -271,22 +263,24 @@ def group_cables(
     """Монтажные единицы в порядке правил (группы с номером — по номеру: кольцо №1, №2 … №10); внутри —
     в порядке шаблонов правила, затем как в PDF.
 
-    Кабели без подходящего правила — в «Прочие кабели» в конце, по предупреждению на каждый.
+    Кабели без подходящего правила — в «Прочие кабели» в конце, по предупреждению на каждый (кроме
+    кабелей внутри одного шкафа: они в «Прочих», но без предупреждения).
     """
     keyed: list[tuple[tuple[object, ...], str, JournalCable]] = []
     issues: list[Issue] = []
     for index, cable in enumerate(cables):
         match = rules.classify(cable.number)
         if match is None:
-            issues.append(
-                _issue(
-                    Severity.WARNING,
-                    "kj.group",
-                    f"Номер кабеля не подходит ни под одно правило монтажных единиц: кабель попадёт в "
-                    f"«{OTHER_GROUP}». Если это постоянный тип кабеля, добавьте шаблон в файл правил.",
-                    f"{cable.number} ({_route(cable)})",
+            if not same_cabinet(cable.source, cable.target):
+                issues.append(
+                    _issue(
+                        Severity.WARNING,
+                        "kj.group",
+                        f"Номер кабеля не подходит ни под одно правило монтажных единиц: кабель попадёт в "
+                        f"«{OTHER_GROUP}». Если это постоянный тип кабеля, добавьте шаблон в файл правил.",
+                        f"{cable.number} ({_route(cable)})",
+                    )
                 )
-            )
             match = GroupMatch(len(rules.rules), 0, OTHER_GROUP)
         keyed.append(((match.index, natural_key(match.name), match.pattern, index), match.name, cable))
     keyed.sort(key=lambda item: item[0])
@@ -299,21 +293,13 @@ def group_cables(
     return groups, issues
 
 
-def without(
-    groups: Sequence[tuple[str, list[JournalCable]]], numbers: set[str]
-) -> list[tuple[str, list[JournalCable]]]:
-    """Группы без кабелей с номерами из numbers (внутри шкафа, короткие); опустевшие группы убираются."""
-    result = [(name, [c for c in cables if c.number not in numbers]) for name, cables in groups]
-    return [(name, cables) for name, cables in result if cables]
-
-
 def build(pages: Sequence[PageTables], rules: MountGroups) -> tuple[Journal | None, list[Issue]]:
     """Журнал по страницам PDF; None — если есть ошибки (строить нечего)."""
-    cables, skipped, issues = read_cables(pages)
+    cables, issues = read_cables(pages)
     if any(i.severity is Severity.ERROR for i in issues):
         return None, issues
     groups, group_issues = group_cables(cables, rules)
-    return Journal(groups=groups, skipped_existing=skipped), issues + group_issues
+    return Journal(groups=groups), issues + group_issues
 
 
 def output_rows(cable: JournalCable, describe: Callable[[str], str] = str) -> tuple[str | float | None, ...]:

@@ -7,7 +7,7 @@
 - центральный шкаф растягивается над шкафами первого ряда — лучи к ним идут прямо вниз (как в эталонной СКС);
   при большом числе связей одиночные шкафы встают по бокам от него, а при очень большом — часть рядов сверху;
 - соседи в ряду упорядочены так, чтобы связанные между собой ветки стояли рядом (меньше пересечений);
-- каждый кабель — своя тонкая линия (CABLES_NEW; существующий между оптическими коробками — пунктир
+- каждый кабель — своя тонкая линия (CABLES_NEW; существующий — пунктир
   CABLES_EXIST), кабели одной пары шкафов идут параллельно с шагом PITCH;
 - связь соседних рядов идёт по коридору между ними, у каждой линии своя дорожка (порядок дорожек выбирается
   так, чтобы линии не пересекались, где это возможно); соседи в ряду — горизонталью между блоками; дальние
@@ -17,7 +17,7 @@
 
 import math
 from collections import defaultdict, deque
-from collections.abc import Sequence
+from collections.abc import Collection, Mapping, Sequence
 from dataclasses import dataclass, field
 from typing import Literal
 
@@ -202,6 +202,19 @@ def _components(scheme: Scheme) -> list[list[str]]:
     return sorted(result, key=len, reverse=True)
 
 
+def _farthest(start: str, adjacent: Mapping[str, Collection[str]]) -> int:
+    """Число связей от шкафа до самого дальнего в его группе."""
+    distance = {start: 0}
+    queue = deque([start])
+    while queue:
+        key = queue.popleft()
+        for other in adjacent[key]:
+            if other not in distance:
+                distance[other] = distance[key] + 1
+                queue.append(other)
+    return max(distance.values())
+
+
 def _clamp(value: float, lo: float, hi: float) -> float:
     return max(lo, min(hi, value))
 
@@ -270,7 +283,16 @@ class _Component:
             self.adjacent[bundle.a][bundle.b] = bundle
             self.adjacent[bundle.b][bundle.a] = bundle
         cables = {k: sum(len(b.cables) for b in self.adjacent[k].values()) for k in keys}
-        self.root = min(keys, key=lambda k: (-len(self.adjacent[k]), -cables[k], natural_key(nodes[k].code)))
+        # При равенстве — ближе к середине: длинная цепочка делится на две ветки поровну
+        self.root = min(
+            keys,
+            key=lambda k: (
+                -len(self.adjacent[k]),
+                -cables[k],
+                _farthest(k, self.adjacent),
+                natural_key(nodes[k].code),
+            ),
+        )
         self.kids: dict[str, list[str]] = defaultdict(list)
         self.left: list[str] = []
         self.right: list[str] = []

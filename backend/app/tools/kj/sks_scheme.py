@@ -106,7 +106,7 @@ def _read_kj(
 
 
 def _read_directory(path: Path) -> tuple[Directory | None, list[Issue]]:
-    """Справочник «Помещения-шкафы»."""
+    """Справочник «Наименование шкафов»."""
     sheets, issues = open_xlsx(path)
     if sheets is None:
         return None, issues
@@ -151,9 +151,10 @@ class SksSchemeTool(PreparedTool[SchemeData]):
         id="sks-scheme",
         title="Создание КЖ и СКС схем",
         accent="teal",
-        description="Схемы кабельных связей по кабельному журналу: только вновь прокладываемые кабели "
-        "(со «*»). "
-        "Из PDF — ещё и КЖ в Excel по монтажным единицам. Шкафы — по справочнику «Помещения-шкафы».",
+        description="Схемы кабельных связей по кабельному журналу: новые кабели (со «*») — сплошной линией, "
+        "существующие — пунктиром. "
+        "Из PDF — ещё и полный КЖ в Excel по монтажным единицам. "
+        "Шкафы — по справочнику «Наименование шкафов».",
         inputs=[
             ToolInput(
                 key="kj",
@@ -166,8 +167,9 @@ class SksSchemeTool(PreparedTool[SchemeData]):
             ),
             ToolInput(
                 key="directory",
-                title="Справочник помещений и шкафов",
-                description="«<ПС> Помещения-шкафы.xlsx» с листами «Шкафы» и «Помещения».",
+                title="Справочник шкафов",
+                description="«<ПС>. Наименование шкафов. Ред N.xlsx» с листами «Шкафы» и «Помещения»: "
+                "помещения и названия — из столбца «Полное наименование в проекте PAS».",
             ),
         ],
     )
@@ -188,7 +190,7 @@ class SksSchemeTool(PreparedTool[SchemeData]):
     def produce(
         self, data: SchemeData, files: dict[str, ToolFile], out_dir: Path, params: Params
     ) -> list[Path]:
-        """КЖ в Excel (только для PDF; без кабелей внутри шкафа и коротких — они есть в отчёте),
+        """КЖ в Excel (только для PDF; все кабели журнала),
         «Схема_<…>.dxf» на каждую схему с кабелями и «Отчет_проверки.xlsx»."""
         outputs: list[Path] = []
         if data.journal is not None:
@@ -204,7 +206,7 @@ class SksSchemeTool(PreparedTool[SchemeData]):
                 header_merges=journal.OUTPUT_HEADER_MERGES,
                 groups=[
                     (name, [journal.output_rows(c, describe) for c in cables])
-                    for name, cables in journal.without(data.journal.groups, data.analysis.not_drawn())
+                    for name, cables in data.journal.groups
                 ],
                 widths=journal.OUTPUT_WIDTHS,
             )
@@ -213,13 +215,12 @@ class SksSchemeTool(PreparedTool[SchemeData]):
             path = out_dir / f"{scheme.file}.dxf"
             write_scheme(path, layout.build(scheme, data.analysis.nodes))
             outputs.append(path)
-        skipped = data.journal.skipped_existing if data.journal is not None else None
         report_path = out_dir / report.OUTPUT_NAME
         write_tables(
             report_path,
             [
                 TableSheet(s.sheet, s.headers, s.rows, s.widths, s.bold_rows, wrap=True)
-                for s in report.build_report(data.analysis, skipped)
+                for s in report.build_report(data.analysis)
             ],
         )
         outputs.append(report_path)

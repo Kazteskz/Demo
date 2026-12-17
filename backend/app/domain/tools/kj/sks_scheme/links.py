@@ -15,13 +15,27 @@ from app.domain.tools.kj.sks_scheme.schemes import UNASSIGNED_FILE, UNASSIGNED_N
 
 _NODE_RE = re.compile(r"^([^+]*\+[^-]*)")
 _EXISTING_RE = re.compile(r"существующ", re.IGNORECASE)
+_NEW_RE = re.compile(r"\bвновь\b", re.IGNORECASE)
+_DISMANTLED_RE = re.compile(r"демонт", re.IGNORECASE)
 _DIGITS_RE = re.compile(r"(\d+)")
+# Названия, к которым в КЖ не добавляется «Шкаф»: уже шкаф или панель, либо вовсе не шкаф
+_NO_PREFIX_WORDS = (
+    "шкаф",
+    "панель",
+    "щит",
+    "коробка",
+    "бокс",
+    "комната",
+    "место",
+    "метеостанция",
+    "охлаждение",
+)
 
 
 @dataclass(frozen=True)
 class Cable:
-    """Вновь прокладываемый кабель: номер, марка, жильность, адреса «Откуда»/«Куда», примечание и проектная
-    длина (м; None — пусто или не число)."""
+    """Кабель КЖ, новый (номер со «*») или существующий: номер, марка, жильность, адреса
+    «Откуда»/«Куда», примечание и проектная длина (м; None — пусто или не число)."""
 
     number: str
     brand: str
@@ -45,19 +59,43 @@ def node_code(address: str) -> str:
     return (match.group(1) if match else text.split("-", 1)[0]).strip()
 
 
-def is_patch_link(source: str, target: str) -> bool:
-    """Кабель между двумя оптическими коробками («…_Patch» в обоих шкафах): такой берётся в КЖ и на схему,
-    даже если он существующий (без «*»)."""
-    return all("PATCH" in code_key(node_code(address)) for address in (source, target))
+def same_cabinet(source: str, target: str) -> bool:
+    """Оба конца кабеля в одном шкафу (=X00+W1-B4-P1 → =X00+W1-B41); без адреса — нет."""
+    a, b = code_key(node_code(source)), code_key(node_code(target))
+    return bool(a) and a == b
 
 
 def is_existing(cable: "Cable") -> bool:
-    """Существующий кабель: номер без «*» (на схему попадает только между оптическими коробками)."""
+    """Существующий кабель: номер без «*»; на схеме — пунктиром."""
     return not cable.number.endswith("*")
 
 
+def is_dismantled(note: str) -> bool:
+    """Демонтируемый кабель по примечанию: после работ его не будет, на схемы он не идёт."""
+    return bool(_DISMANTLED_RE.search(note))
+
+
+def _contradicts(cable: "Cable") -> bool:
+    """Номер и примечание расходятся: «*» у существующего или нет «*» у вновь прокладываемого."""
+    if is_existing(cable):
+        return bool(_NEW_RE.search(cable.note)) and not _EXISTING_RE.search(cable.note)
+    return bool(_EXISTING_RE.search(cable.note))
+
+
+def cabinet_title(match: Match) -> str:
+    """Название шкафа для КЖ: «Л-Кулан» → «Шкаф Л-Кулан». Без изменений — если слово «шкаф» или «панель» уже
+    есть (в том числе с латинскими двойниками букв), это не шкаф (_NO_PREFIX_WORDS)
+    или запись листа «Помещения»."""
+    name = match.entry.name
+    key = code_key(name.upper())
+    if not name or match.kind is MatchKind.ROOMS or any(code_key(w.upper()) in key for w in _NO_PREFIX_WORDS):
+        return name
+    return f"Шкаф {name}"
+
+
 def with_name(address: str, directory: Directory) -> str:
-    """Адрес для «Откуда»/«Куда» КЖ: сверху «Помещение: Экспликация» шкафа из справочника, снизу адрес
+    """Адрес для «Откуда»/«Куда» КЖ: сверху «Помещение: Название» шкафа из справочника (со словом
+    «Шкаф», см. cabinet_title), снизу адрес
     («ОПУ.ГЩУ: Шкаф СМиУ SICAM PAS\n=X00+W1-X110»). Шкафа нет в справочнике или адрес пустой — адрес как есть.
     Прежнее название над адресом заменяется."""
     lines = [line.strip() for line in address.splitlines() if line.strip()]
@@ -65,8 +103,7 @@ def with_name(address: str, directory: Directory) -> str:
     match = directory.find(code) if code else None
     if match is None or not lines:
         return address
-    entry = match.entry
-    title = ": ".join(part for part in (entry.room, entry.name) if part)
+    title = ": ".join(part for part in (match.entry.room, cabinet_title(match)) if part)
     return f"{title}\n{lines[-1]}" if title else lines[-1]
 
 
@@ -108,17 +145,15 @@ class Analysis:
     """Всё для схем и отчёта: шкафы, схемы и кабели, не попавшие на схемы."""
 
     total: int = 0
+    existing: int = 0  # из total — с номером без «*»
     nodes: dict[str, Node] = field(default_factory=dict)
     schemes: list[Scheme] = field(default_factory=list)
     intra: list[tuple[Cable, str]] = field(default_factory=list)  # (кабель, код шкафа)
     short: list[Cable] = field(default_factory=list)  # длина в диапазоне «short_cables»
+    dismantled: list[Cable] = field(default_factory=list)
     no_endpoint: list[Cable] = field(default_factory=list)
     unassigned: list[Cable] = field(default_factory=list)
     status_mismatch: list[Cable] = field(default_factory=list)
-
-    def not_drawn(self) -> set[str]:
-        """Номера кабелей внутри одного шкафа и коротких: их нет ни на схемах, ни в Excel этапа 1."""
-        return {c.number for c, _ in self.intra} | {c.number for c in self.short}
 
     def on_schemes(self) -> int:
         """Сколько кабелей выведено на все схемы."""
@@ -148,17 +183,21 @@ def _scheme(
 
 
 def analyze(cables: Sequence[Cable], directory: Directory, rules: SchemeRules) -> Analysis:
-    """Раскладывает кабели: без шкафа «Откуда»/«Куда», внутри шкафа (=X00+W1-B4-P2 → =X00+W1-B41), короткие
+    """Раскладывает новые и существующие кабели: демонтируемые, без шкафа «Откуда»/«Куда»,
+    внутри шкафа (=X00+W1-B4-P2 → =X00+W1-B41), короткие
     (длина в «short_cables», 1,5–2 м), по схемам (иначе — «Нераспределенные»).
 
     Сумма всех разделов равна числу кабелей (проверка баланса в отчёте).
     """
-    analysis = Analysis(total=len(cables))
+    analysis = Analysis(total=len(cables), existing=sum(is_existing(c) for c in cables))
     by_scheme: list[dict[tuple[str, str], list[Cable]]] = [
         defaultdict(list) for _ in range(len(rules.rules) + 1)
     ]
     for cable in cables:
-        if not is_existing(cable) and _EXISTING_RE.search(cable.note):
+        if is_dismantled(cable.note):
+            analysis.dismantled.append(cable)
+            continue
+        if _contradicts(cable):
             analysis.status_mismatch.append(cable)
         source, target = node_code(cable.source), node_code(cable.target)
         if not source or not target:
@@ -223,8 +262,8 @@ def issues(analysis: Analysis) -> list[Issue]:
             Issue(
                 severity=Severity.WARNING,
                 code="sks.status",
-                message="Номер со «*» (вновь прокладываемый), а в «Примечании» — существующий кабель. "
-                "Исправьте номер или примечание в КЖ.",
+                message="Номер и «Примечание» расходятся: «*» в конце номера — только у вновь прокладываемых "
+                "кабелей. На схеме кабель показан по номеру. Исправьте номер или примечание в КЖ.",
                 column="Номер кабеля",
                 value=cable.number,
             )

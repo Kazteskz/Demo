@@ -1,11 +1,21 @@
 """Справочник шкафов, шкафы кабелей, деление на схемы и пучки — на синтетических данных."""
 
-from app.domain.tools.kj.sks_scheme.directory import MatchKind, code_key, parse_directory
+import pytest
+
+from app.domain.tools.kj.sks_scheme.directory import (
+    DirectoryEntry,
+    Match,
+    MatchKind,
+    code_key,
+    parse_directory,
+)
+from app.domain.tools.kj.sks_scheme.drawing import Polyline
+from app.domain.tools.kj.sks_scheme.layout import build
 from app.domain.tools.kj.sks_scheme.links import (
     Cable,
     analyze,
     autofixes,
-    is_patch_link,
+    cabinet_title,
     issues,
     natural_key,
     node_code,
@@ -13,16 +23,17 @@ from app.domain.tools.kj.sks_scheme.links import (
 )
 from app.domain.tools.kj.sks_scheme.report import build_report
 from app.domain.tools.kj.sks_scheme.schemes import UNASSIGNED_NAME, parse_schemes
+from app.domain.tools.kj.sks_scheme.sheet import read_sheet
 
 CABINETS = [
-    ["№", "Помещение", "Присоединение", "Линия", "Экспликация"],
-    [1, "ОПУ.ГЩУ", "=X00+W1", "", "Шкаф СМиУ SICAM PAS"],
-    [2, "ОПУ.ГЩУ", "=X00+W2", "", "Шкаф СМиУ SICAM WINCC"],
-    [3, "РЩ", "+В_Patch", "", "Оптическая коробка"],
-    [4, "РЩ", "=D00+W1", "", "Шкаф центрального координатора №1"],
-    [5, "ОПУ.ЛАЗ", "", "", "ЗССС"],
+    ["№", "Помещение", "Присоединение", "Полное наименование \nв проекте PAS"],
+    [1, "ОПУ", "=X00+W1", "ОПУ.ГЩУ: Шкаф СМиУ SICAM PAS"],
+    [2, "ОПУ", "=X00+W2", "ОПУ.ГЩУ: Шкаф СМиУ SICAM WINCC"],
+    [3, "РЩ", "+В_Patch", "РЩ: Оптическая коробка"],
+    [4, "РЩ", "=D00+W1", "РЩ: Шкаф центрального координатора №1"],
+    [5, "ОПУ.ЛАЗ", "", "ОПУ.ЛАЗ: ЗССС"],
 ]
-ROOMS = [["№", "Помещение", "Расшифровка", "ШИФР"], [1, "ОПУ.ЛАЗ", "ЛАЗ СДТУ", "=D00+LER"]]
+ROOMS = [["№", "Помещение", "Расшифровка", ""], [1, "ОПУ.ЛАЗ", "ЛАЗ СДТУ", "=D00+LER"]]
 RULES = parse_schemes(
     {
         "schemes": [
@@ -101,7 +112,7 @@ def test_analyze_intra_bundles_and_balance() -> None:
         "sks.unassigned": "=HRS-03*: 509427",
     }
     assert [code for code, _, _ in autofixes(a)] == ["=X00+B_PATCH"]
-    summary = build_report(a, None)[0]
+    summary = build_report(a)[0]
     assert summary.rows[-1] == ("Баланс кабелей", "сходится")
 
 
@@ -136,7 +147,7 @@ def test_same_cabinet_and_short_cables_are_not_drawn() -> None:
     assert [c.number for c, _ in a.intra] == ["=D00-WB200*"]
     assert [c.number for c in a.short] == ["=D00-W1*", "=D00-W2*"]
     assert [c.number for b in a.schemes[0].bundles for c in b.cables] == ["=D00-W3*", "=D00-W4*", "=D00-W5*"]
-    sheets = {s.sheet: s for s in build_report(a, None)}
+    sheets = {s.sheet: s for s in build_report(a)}
     assert sheets["Сводка"].rows[-1][1] == "сходится"
     assert [r[:2] for r in sheets["Короткие"].rows] == [("=D00-W1*", "1,5"), ("=D00-W2*", "2")]
 
@@ -156,13 +167,33 @@ def test_with_name() -> None:
     assert node_code(with_name("=X00+W1-X110", d)) == "=X00+W1"  # такой КЖ снова читается на входе
 
 
-def test_new_format_object_column_and_unnamed_room_code() -> None:
+@pytest.mark.parametrize(
+    ("name", "title"),
+    [
+        ("Л-Кулан", "Шкаф Л-Кулан"),
+        ("ЩПТ ЗУ-1", "Шкаф ЩПТ ЗУ-1"),
+        ("Шкaф yчeтa", "Шкaф yчeтa"),  # латинские «a», «y», «e»
+        ("Распред. шкаф ЩПТ", "Распред. шкаф ЩПТ"),
+        ("Kpocc-пaнeль", "Kpocc-пaнeль"),
+        ("Панель учета 220кВ", "Панель учета 220кВ"),
+        ("Оптическая коробка", "Оптическая коробка"),
+        ("Комната персонала РЗА", "Комната персонала РЗА"),
+        ("Метеостанция", "Метеостанция"),
+        ("", ""),
+    ],
+)
+def test_cabinet_title(name: str, title: str) -> None:
+    entry = DirectoryEntry("=H10A+U1", "РЩ", name, "Шкафы", 2)
+    assert cabinet_title(Match(entry, MatchKind.CABINETS)) == title
+
+
+def test_stub_codes_repeats_and_unnamed_room_code() -> None:
     cabinets = [
-        ["№", "Номер панели", "Помещение", "Присоединение", "Линия", "Объект"],
-        [1, "-", "ОПУ", "+A1_Patch", "", "Оптическая коробка"],
-        [2, "15P", "ОПУ. РЩ", "=E13+U1", "", "АТ-2"],
-        [3, "15P", "ОПУ. РЩ", "=E13+U1", "", "АТ-2"],  # одинаковый повтор — без предупреждения
-        [4, "-", "ОПУ. РЩ", "-", "", "УСПД"],  # заглушка вместо кода
+        ["№", "Присоединение", "Полное наименование в проекте PAS"],
+        [1, "+A1_Patch", "ОПУ: Оптическая коробка"],
+        [2, "=E13+U1", "ОПУ. РЩ: АТ-2"],
+        [3, "=E13+U1", "ОПУ. РЩ: АТ-2"],  # одинаковый повтор — без предупреждения
+        [4, "-", "ОПУ. РЩ: УСПД"],  # заглушка вместо кода
     ]
     rooms = [
         ["№", "Помещение", "Расшифровка", "Табличка", ""],
@@ -176,23 +207,71 @@ def test_new_format_object_column_and_unnamed_room_code() -> None:
     assert e13 is not None and (e13.entry.room, e13.entry.name) == ("ОПУ. РЩ", "АТ-2")
     ler = d.find("=D00+LER")
     assert ler is not None and ler.kind is MatchKind.ROOMS and ler.entry.room == "ОПУ. СДТУ"
-    assert with_name("=E13+U1-X1", d) == "ОПУ. РЩ: АТ-2\n=E13+U1-X1"
+    assert with_name("=E13+U1-X1", d) == "ОПУ. РЩ: Шкаф АТ-2\n=E13+U1-X1"
 
 
 def test_duplicate_with_other_data_is_warning_without_row_in_text() -> None:
     cabinets = [
-        ["Помещение", "Присоединение", "Экспликация"],
-        ["ОПУ", "=X00+W1", "А"],
-        ["РЩ", "=X00+W1", "Б"],
+        ["Присоединение", "Полное наименование в проекте PAS"],
+        ["=X00+W1", "ОПУ: А"],
+        ["=X00+W1", "РЩ: Б"],
     ]
     _, problems = parse_directory({"Шкафы": cabinets, "Помещения": ROOMS})
     assert [(p.code, p.row, p.value) for p in problems] == [("dir.duplicate", 3, "=X00+W1")]
     assert not any(ch.isdigit() for ch in problems[0].message)
 
 
-def test_existing_patch_to_patch_is_drawn_without_status_warning() -> None:
-    assert is_patch_link("=X00+A_PATCH-C1", "=X00+B_Patch-C1")
-    assert not is_patch_link("=X00+A_PATCH-C1", "=X00+W1-X1")
-    wop = cable("=D00-WOP1", "=X00+A_PATCH-C1", "=X00+B_PATCH-C1", note="Существующий кабель")
-    a = analyze([wop], directory(), RULES)
-    assert a.on_schemes() == 1 and a.status_mismatch == []
+def test_existing_are_drawn_and_dismantled_are_not() -> None:
+    cables = [
+        cable("=D00-WDB100*", "=X00+W1-X1", "=X00+W2-X1", "LiYCY"),
+        cable("=D00-WDB101", "=X00+W1-X1", "=X00+W2-X1", "LiYCY", note="Существующий кабель"),
+        cable("=D00-WDB102", "=X00+W1-X1", "=X00+W2-X1", "LiYCY", note="Демонтируемый кабель"),
+        cable("=D00-WDB103", "=X00+W1-X1", "=X00+W2-X1", "LiYCY"),  # без «*», а примечание «Вновь»
+    ]
+    a = analyze(cables, directory(), RULES)
+    [bundle] = a.schemes[0].bundles
+    assert [c.number for c in bundle.cables] == ["=D00-WDB100*", "=D00-WDB101", "=D00-WDB103"]
+    assert (a.total, a.existing, [c.number for c in a.dismantled]) == (4, 3, ["=D00-WDB102"])
+    assert [(i.code, i.value) for i in issues(a)] == [("sks.status", "=D00-WDB103")]
+    assert build_report(a)[0].rows[-1] == ("Баланс кабелей", "сходится")
+    drawing = build(a.schemes[0], a.nodes)
+    layers = [e.layer for e in drawing.entities if isinstance(e, Polyline)]
+    assert (layers.count("CABLES_NEW"), layers.count("CABLES_EXIST")) == (1, 2)
+
+
+def test_sheet_takes_all_cables() -> None:
+    header = ["Номер кабеля", "Тип кабеля", "Жильность X Сечение", "Откуда", "Куда", "Примечание"]
+    ends = ["LiYCY", "2x1", "=X00+W1-X1", "=X00+W2-X1"]
+    rows = [
+        header,
+        ["Сеть DIGSI", "", "", "", "", ""],
+        ["=D00-W1*", *ends, "Вновь"],
+        ["=D00-W2", *ends, "Существующий"],
+    ]
+    cables, problems = read_sheet(rows, "КЖ")
+    assert problems == [] and [c.number for c in cables] == ["=D00-W1*", "=D00-W2"]
+    _, problems = read_sheet([header, ["=D00-W2", *ends, "Демонтируемый кабель"]], "КЖ")
+    assert [i.code for i in problems] == ["sks.no_cables"]
+
+
+def test_full_name_gives_room_and_name() -> None:
+    """Столбец «Помещение» не читается; лист «Помещения» необязательный."""
+    cabinets = [
+        ["Присоединение", "Полное наименование\nв проекте PAS", "Помещение"],
+        ["=K101+S1", "КРУ: Шкаф СВ-10", "КРУ-10кВ"],
+        ["=K103+S1", "Шкаф без помещения", "ОПУ"],
+    ]
+    d, problems = parse_directory({"Шкафы": cabinets})
+    assert problems == [] and d is not None
+    assert [(e.room, e.name) for e in d.cabinets.values()] == [
+        ("КРУ", "Шкаф СВ-10"),
+        ("", "Шкаф без помещения"),
+    ]
+
+
+@pytest.mark.parametrize("name", ["Экспликация", "Объект"])
+def test_old_directory_formats_are_rejected(name: str) -> None:
+    d, problems = parse_directory({"Шкафы": [["Помещение", "Присоединение", name], ["ОПУ", "=X00+W1", "А"]]})
+    assert d is None
+    assert [(i.code, i.severity) for i in problems] == [("table.missing_column", "error")]
+    assert "«Полное наименование в проекте PAS»" in problems[0].message

@@ -79,6 +79,7 @@ class A3FormatTool(PreparedTool[Journal]):
     info = ToolInfo(
         id="a3-format",
         title="Оформление А3",
+        accent="teal",
         description="Раскладывает КЖ по листам А3 с рамкой и штампом: на первом листе большой, дальше малые. "
         "Листы считаются сами. Результат — Excel и PDF.",
         inputs=[

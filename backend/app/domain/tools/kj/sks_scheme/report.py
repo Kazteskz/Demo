@@ -20,13 +20,13 @@ class ReportSheet:
     bold_rows: Sequence[int] = ()
 
 
-def _summary(analysis: Analysis, skipped_existing: int | None) -> ReportSheet:
+def _summary(analysis: Analysis) -> ReportSheet:
     """Сводка: кабели КЖ → не на схемах → по схемам; последняя строка — сходится ли баланс."""
-    rows: list[tuple[str, int | str]] = []
-    if skipped_existing is not None:
-        rows.append(("Существующих кабелей в PDF (пропущены, на схемы не идут)", skipped_existing))
-    rows += [
-        ("Вновь прокладываемых кабелей (со «*»)", analysis.total),
+    rows: list[tuple[str, int | str]] = [
+        ("Кабелей в КЖ", analysis.total),
+        ("Из них вновь прокладываемых (со «*»)", analysis.total - analysis.existing),
+        ("Из них существующих (без «*», на схемах — пунктиром)", analysis.existing),
+        ("Демонтируемые, по примечанию (не выводятся)", len(analysis.dismantled)),
         ("Без шкафа в «Откуда» или «Куда» (не выводятся)", len(analysis.no_endpoint)),
         ("Внутри одного шкафа (не выводятся)", len(analysis.intra)),
         ("Короткие, между разными шкафами (не выводятся)", len(analysis.short)),
@@ -36,7 +36,8 @@ def _summary(analysis: Analysis, skipped_existing: int | None) -> ReportSheet:
          f"{len(s.bundles)} / {len(s.nodes)}")
         for s in analysis.schemes
     ]  # fmt: skip
-    counted = len(analysis.no_endpoint) + len(analysis.intra) + len(analysis.short) + analysis.on_schemes()
+    hidden = (analysis.dismantled, analysis.no_endpoint, analysis.intra, analysis.short)
+    counted = sum(len(cables) for cables in hidden) + analysis.on_schemes()
     balance = (
         "сходится" if counted == analysis.total else f"НЕ сходится: учтено {counted} из {analysis.total}"
     )
@@ -55,13 +56,13 @@ def _length(value: float | None) -> str:
     return (str(int(value)) if value.is_integer() else str(value)).replace(".", ",")
 
 
-def build_report(analysis: Analysis, skipped_existing: int | None) -> list[ReportSheet]:
-    """Листы отчёта; skipped_existing — None, если вход не PDF (тогда строки о существующих нет)."""
+def build_report(analysis: Analysis) -> list[ReportSheet]:
+    """Листы отчёта проверки."""
     nodes = analysis.nodes
     scheme_names = {k: [s.name for s in analysis.schemes if k in s.nodes] for k in nodes}
     unknown = sorted((n for n in nodes.values() if n.match is None), key=lambda n: natural_key(n.code))
     return [
-        _summary(analysis, skipped_existing),
+        _summary(analysis),
         ReportSheet(
             "Шкафы без описания",
             ("Код шкафа", "Схемы"),
@@ -91,6 +92,12 @@ def build_report(analysis: Analysis, skipped_existing: int | None) -> list[Repor
             ("Номер кабеля", "Длина (м)", "Откуда", "Куда"),
             [(c.number, _length(c.length), c.source, c.target) for c in analysis.short],
             (20, 12, 26, 26),
+        ),
+        ReportSheet(
+            "Демонтируемые",
+            ("Номер кабеля", "Откуда", "Куда", "Примечание"),
+            [(c.number, c.source, c.target, c.note) for c in analysis.dismantled],
+            (20, 26, 26, 40),
         ),
         ReportSheet(
             "Номер и примечание",
