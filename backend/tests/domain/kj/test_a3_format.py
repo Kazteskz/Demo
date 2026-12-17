@@ -8,6 +8,7 @@ from app.domain.tools.kj.a3_format.journal import (
     UnitRow,
     document_title,
     parse,
+    select_rows,
 )
 from app.domain.tools.kj.a3_format.pages import Person, Stamp, build, paginate
 from app.domain.tools.kj.sks_scheme.journal import OUTPUT_HEADER
@@ -64,6 +65,28 @@ def test_parse_reports_problems() -> None:
     assert [i.code for i in parse(list(OUTPUT_HEADER), NEW)[1]] == ["a3.no_cables"]
     journal, issues = parse([["Откуда", "Куда"]], NEW)
     assert journal is None and {i.code for i in issues} == {"table.missing_column"}
+
+
+def test_only_cables_of_chosen_document() -> None:
+    rows = [
+        *OUTPUT_HEADER,
+        cable("DIGSI", "=D00-W1", note="Существующий кабель"),
+        cable("Кольцо", "=D00-W2*", note="Вновь прокладываемый кабель в ПВХ гофре"),
+        cable(number="=D00-W3", note="Существующий кабель"),
+        cable(number="(=D00-W4*)", note=""),
+        cable(number="=D00-W5", note="Вновь прокладываемый кабель"),
+        cable("Старое", "=D00-W6", note="Демонтируемый кабель"),
+        cable(number="=D00-W7", note=""),
+    ]
+    journal, issues = parse(rows, NEW)
+    assert journal is not None
+    assert [(i.code, i.value) for i in issues] == [("a3.unmarked", "(=D00-W7)")]
+
+    def names(title: str) -> list[str]:
+        return [r.name if isinstance(r, UnitRow) else r.number for r in select_rows(journal.rows, title)]
+
+    assert names(NEW_TITLE) == ["Кольцо", "(=D00-W2*)", "(=D00-W4*)", "(=D00-W5)"]
+    assert names(DISMANTLED_TITLE) == ["Старое", "(=D00-W6)", "(=D00-W7)"]
 
 
 def test_title_by_sheet_then_by_notes() -> None:

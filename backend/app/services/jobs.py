@@ -58,6 +58,7 @@ class Job(BaseModel):
     issues: list[Issue]
     outputs: list[str] = []
     params: dict[str, ParamValue] = {}
+    defaults: dict[str, ParamValue] = {}  # параметры, подобранные по файлам при проверке
 
 
 def _storage() -> JobStorage:
@@ -107,6 +108,8 @@ def _failure_guard(storage: JobStorage, job: Job, stage: str) -> Iterator[None]:
     """
     try:
         yield
+    except AppError:  # понятная пользователю причина: задание остаётся как было
+        raise
     except Exception:
         log.exception("Сбой при %s, задание %s, инструмент %s", stage, job.id, job.tool_id)
         job.status = JobStatus.FAILED
@@ -119,7 +122,8 @@ def _failure_guard(storage: JobStorage, job: Job, stage: str) -> Iterator[None]:
 def _validate(storage: JobStorage, tool: Tool, job: Job) -> Job:
     """Проверяет файлы задания и выставляет статус invalid/ready; сбой проверки — AppError."""
     with _failure_guard(storage, job, "проверке файла"):
-        job.issues = tool.validate(_tool_files(storage, job))
+        issues, defaults = tool.check(_tool_files(storage, job))
+    job.issues, job.defaults = issues, dict(defaults)
     job.status = JobStatus.INVALID if has_errors(job.issues) else JobStatus.READY
     return _save(storage, job)
 
@@ -225,9 +229,9 @@ def _check_number(definition: ToolParam, value: ParamValue) -> float:
 
 
 def _check_text(definition: ToolParam, value: ParamValue) -> str:
-    """Текст без пробелов по краям, дата «ГГГГ-ММ-ДД» или картинка росписи (data URL).
+    """Текст без пробелов по краям, дата «ГГГГ-ММ-ДД», картинка росписи (data URL) или вариант из списка.
 
-    Пустое обязательное поле, не дата, непригодная картинка — AppError.
+    Пустое обязательное поле, не дата, непригодная картинка, не из списка — AppError.
     """
     text = str(value).strip()
     if not text and definition.required:
@@ -237,6 +241,8 @@ def _check_text(definition: ToolParam, value: ParamValue) -> str:
             return date.fromisoformat(text).isoformat()
         except ValueError:
             raise AppError(f"«{definition.title}»: укажите дату.") from None
+    if definition.type == "select" and text and text not in definition.options:
+        raise AppError(f"«{definition.title}»: выберите значение из списка.")
     if definition.type == "image" and text:
         try:
             read_signature(text)
@@ -245,8 +251,11 @@ def _check_text(definition: ToolParam, value: ParamValue) -> str:
     return text
 
 
-def _resolve_params(definitions: list[ToolParam], given: dict[str, ParamValue]) -> dict[str, ParamValue]:
-    """Параметры запуска с умолчаниями; нет обязательного или значение не подходит — AppError.
+def _resolve_params(
+    definitions: list[ToolParam], given: dict[str, ParamValue], suggested: dict[str, ParamValue]
+) -> dict[str, ParamValue]:
+    """Параметры запуска; не присланные — подобранные по файлам (suggested), затем умолчания;
+    нет обязательного или значение не подходит — AppError.
 
     Неизвестные параметры отбрасываются (в лог): их присылает вкладка, открытая до обновления программы.
     """
@@ -256,7 +265,7 @@ def _resolve_params(definitions: list[ToolParam], given: dict[str, ParamValue]) 
     result: dict[str, ParamValue] = {}
     for definition in definitions:
         d = definition.with_auto_default(date.today())
-        value = given.get(d.key, d.default)
+        value = given.get(d.key, suggested.get(d.key, d.default))
         if value is None:
             raise AppError(f"Укажите «{d.title}».")
         result[d.key] = _check_number(d, value) if d.type == "number" else _check_text(d, value)
@@ -270,7 +279,7 @@ def run_job(job_id: str, params: dict[str, ParamValue] | None = None) -> Job:
     """
     job = get_job(job_id)
     tool = get_tool(job.tool_id)
-    resolved = _resolve_params(tool.info.params, params or {})
+    resolved = _resolve_params(tool.info.params, params or {}, job.defaults)
     if job.status is JobStatus.DONE and resolved == job.params:
         return job
     if job.status not in (JobStatus.READY, JobStatus.DONE):

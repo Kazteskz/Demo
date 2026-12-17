@@ -23,14 +23,20 @@ export function useJobFlow(tool: ToolInfo) {
   const [files, setFiles] = useState<Record<string, File[]>>({});
   const [job, setJob] = useState<Job | undefined>();
   const params = useJobParams(tool);
+  /** Задание проверено: показать его и заполнить форму подобранными по файлам значениями. */
+  function checked(next: Job) {
+    setJob(next);
+    params.suggest(next);
+  }
+
   const create = useMutation({
     mutationFn: (all: Record<string, File[]>) => createJob(tool.id, all),
-    onSuccess: setJob,
+    onSuccess: checked,
   });
   const sheet = useMutation({
     mutationFn: ({ jobId, key, name }: { jobId: string; key: string; name: string }) =>
       selectSheets(jobId, { [key]: name }),
-    onSuccess: setJob,
+    onSuccess: checked,
   });
   const run = useMutation({
     mutationFn: ({ jobId, values }: { jobId: string; values: Record<string, ParamValue> }) =>

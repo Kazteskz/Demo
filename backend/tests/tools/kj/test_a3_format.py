@@ -16,7 +16,7 @@ from PIL import Image, ImageDraw
 from reportlab.pdfbase import pdfmetrics
 
 from app.core.print_grid import GridCell
-from app.domain.tools.kj.a3_format.journal import DISMANTLED_TITLE, parse
+from app.domain.tools.kj.a3_format.journal import DISMANTLED_TITLE, NEW_TITLE, parse, select_rows
 from app.domain.tools.kj.a3_format.pages import build
 from app.domain.tools.kj.sks_scheme.journal import OUTPUT_HEADER
 from app.infra.images import read_signature
@@ -39,11 +39,15 @@ PROJECT = (
 PARAMS = {p.key: p.with_auto_default(date(2026, 3, 16)).default or "" for p in A3FormatTool.info.params} | {
     "code": "1102796/2025/1-10-СС.КЖ.2",
     "project": PROJECT,
+    "title": NEW_TITLE,
 }
 
 
 def _run(tmp_path: Path, sheet: str = NEW, count: int = 30, **params: str) -> tuple[Path, Path]:
-    rows = [*OUTPUT_HEADER, cable("Питание"), *[cable(number=f"=D00-W{n}") for n in range(count - 1)]]
+    note = "Демонтируемый кабель" if sheet == DISMANTLED else "Вновь"
+    numbers = ["=D00-W1" + ("" if sheet == DISMANTLED else "*"), *[f"=D00-W{n}" for n in range(count - 1)]]
+    cables = [cable("" if i else "Питание", number, note=note) for i, number in enumerate(numbers)]
+    rows = [*OUTPUT_HEADER, *cables]
     path = write_kj_sheets(tmp_path / "1-CC. КЖ. Ред 2.xlsx", {sheet: rows})
     xlsx, pdf = A3FormatTool().run({"kj": ToolFile(path, sheet)}, tmp_path, PARAMS | params)
     return xlsx, pdf
@@ -84,7 +88,7 @@ def test_signature_only_for_its_owner(tmp_path: Path) -> None:
 
 
 def test_other_sheet_in_name(tmp_path: Path) -> None:
-    xlsx, pdf = _run(tmp_path, DISMANTLED, 5)
+    xlsx, pdf = _run(tmp_path, DISMANTLED, 5, title=DISMANTLED_TITLE)
     assert xlsx.name == "1-CC. КЖ. Ред 2. А3 (Демонтируемый кабель).xlsx"
     assert pdf.stem == xlsx.stem
     assert load_workbook(xlsx)["Лист 1"]["O56"].value == DISMANTLED_TITLE
@@ -103,6 +107,7 @@ def test_api_text_and_date_params(tmp_path: Path) -> None:
     good = {"code": " 1/2 ", "project": "Объект", "gip": ""}
     for wrong, message in (
         ({"code": "  "}, "Укажите «Шифр»"),
+        ({"title": "Журнал"}, "«Название документа»: выберите"),
         ({"date": "вчера"}, "«Дата»: укажите дату"),
         ({"year": "много"}, "«Год»: введите число"),
     ):
@@ -116,6 +121,36 @@ def test_api_text_and_date_params(tmp_path: Path) -> None:
         assert "01.02.2025" in (opened.pages[0].extract_text() or "")
 
 
+def test_no_cables_for_chosen_document(tmp_path: Path) -> None:
+    client = TestClient(create_app())
+    path = write_kj_sheets(tmp_path / "КЖ.xlsx", {NEW: [*OUTPUT_HEADER, cable("Питание")]})
+    job = client.post("/api/tools/a3-format/jobs", files={"kj": ("КЖ.xlsx", path.read_bytes())}).json()
+    url, good = f"/api/jobs/{job['id']}/run", {"code": "1", "project": "П"}
+    response = client.post(url, json={"params": good | {"title": DISMANTLED_TITLE}})
+    assert response.status_code == 400 and "в КЖ нет кабелей" in response.json()["message"]
+    assert client.post(url, json={"params": good}).json()["status"] == "done"  # задание не испорчено
+
+
+def test_title_is_suggested_by_sheet_and_can_be_changed(tmp_path: Path) -> None:
+    client = TestClient(create_app())
+    rows = [*OUTPUT_HEADER, cable("Питание"), cable(number="=D00-W9", note="Демонтируемый кабель")]
+    path = write_kj_sheets(tmp_path / "КЖ.xlsx", {NEW: rows, DISMANTLED: rows})
+    job = client.post("/api/tools/a3-format/jobs", files={"kj": ("КЖ.xlsx", path.read_bytes())}).json()
+    assert job["defaults"] == {"title": NEW_TITLE}
+    job = client.post(f"/api/jobs/{job['id']}/sheets", json={"sheets": {"kj": DISMANTLED}}).json()
+    assert job["defaults"] == {"title": DISMANTLED_TITLE}
+
+    def stamp(params: dict[str, str]) -> object:
+        done = client.post(
+            f"/api/jobs/{job['id']}/run", json={"params": {"code": "1", "project": "П"} | params}
+        ).json()
+        xlsx = client.get(f"/api/jobs/{job['id']}/files/{done['outputs'][0]}")
+        return load_workbook(io.BytesIO(xlsx.content))["Лист 1"]["O56"].value
+
+    assert stamp({}) == DISMANTLED_TITLE  # не прислано — по листу
+    assert stamp({"title": NEW_TITLE}) == NEW_TITLE
+
+
 @pytest.mark.skipif(not TEMPLATE.exists(), reason="нет docs/ с шаблоном штампа")
 def test_matches_template_macro() -> None:
     """Лист Listing шаблона даёт те же листы CS 1…CS 7, что построил макрос (кроме опечаток)."""
@@ -123,6 +158,7 @@ def test_matches_template_macro() -> None:
     listing = [list(row) for row in book["Listing"].iter_rows(min_row=8, max_col=10, values_only=True)]
     journal, issues = parse([*OUTPUT_HEADER, *listing], DISMANTLED)
     assert issues == [] and journal is not None
+    assert select_rows(journal.rows, journal.title) == journal.rows
     sheets = build(journal.rows, make_stamp(PARAMS, journal.title), text_width)
     reference = [book[name] for name in book.sheetnames if name.startswith("CS ") and "0" not in name]
     assert len(sheets) == len(reference) == 7

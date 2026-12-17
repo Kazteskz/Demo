@@ -24,6 +24,7 @@ const tool: ToolInfo = {
 const param = {
   description: '',
   type: 'number' as const,
+  options: [],
   multiline: false,
   required: true,
   step: 1,
@@ -52,6 +53,7 @@ function job(status: Job['status'], outputs: string[] = [], params: Job['params'
     issues: [],
     outputs,
     params,
+    defaults: {},
   };
 }
 
@@ -113,6 +115,17 @@ describe('useJobFlow', () => {
     act(() => result.current.check());
     await waitFor(() => expect(result.current.step).toBe('check'));
     expect(vi.mocked(api.createJob).mock.calls[0]?.[1].estimates).toHaveLength(2);
+  });
+
+  it('подобранное по файлу значение попадает в форму и меняется вместе с листом', async () => {
+    vi.mocked(api.createJob).mockResolvedValue({ ...job('ready'), defaults: { vat: 12 } });
+    vi.mocked(api.selectSheets).mockResolvedValue({ ...job('ready'), defaults: { vat: 10 } });
+    const { result } = renderFlow(estimateTool);
+    act(() => result.current.selectFiles('estimates', [file('a.xls')]));
+    act(() => result.current.check());
+    await waitFor(() => expect(result.current.params.values.vat).toBe(12));
+    act(() => result.current.selectSheet('estimates', 'Лист2'));
+    await waitFor(() => expect(result.current.params.values.vat).toBe(10));
   });
 
   it('запуск только с заполненными параметрами; пересчёт после изменения', async () => {

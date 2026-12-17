@@ -10,6 +10,7 @@ const signature: ToolParam = {
   title: 'Роспись: ГИП',
   type: 'image',
   description: '',
+  options: [],
   multiline: false,
   required: false,
   default: '',
@@ -17,7 +18,7 @@ const signature: ToolParam = {
   unit: '',
 };
 
-const base = { description: '', multiline: false, required: true, step: 1, unit: '' };
+const base = { description: '', options: [], multiline: false, required: true, step: 1, unit: '' };
 const params: ToolParam[] = [
   { ...base, key: 'code', title: 'Шифр', type: 'text' },
   { ...base, key: 'gip', title: 'ГИП', type: 'text', required: false, default: 'Иванов' },
@@ -37,6 +38,28 @@ describe('ParamsForm', () => {
 
     fireEvent.change(screen.getByLabelText('Шифр'), { target: { value: '1/2-СС' } });
     expect(onChange).toHaveBeenCalledWith('code', '1/2-СС');
+  });
+
+  it('выбор из списка показывает все варианты и отдаёт выбранный', () => {
+    const onChange = vi.fn();
+    const title: ToolParam = {
+      ...base,
+      key: 'title',
+      title: 'Название документа',
+      type: 'select',
+      options: ['Демонтируемые', 'Новые'],
+    };
+    render(
+      <ParamsForm
+        params={[title]}
+        values={{ title: 'Новые' }}
+        disabled={false}
+        onChange={onChange}
+      />,
+    );
+    expect(screen.getByLabelText('Новые')).toBeChecked();
+    fireEvent.click(screen.getByLabelText('Демонтируемые'));
+    expect(onChange).toHaveBeenCalledWith('title', 'Демонтируемые');
   });
 
   it('загружает роспись картинкой и убирает её', async () => {

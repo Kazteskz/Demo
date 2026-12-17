@@ -1,5 +1,6 @@
 """Разбор листа КЖ (вид — как у результата «Создание КЖ и СКС схем») в строки для листов А3."""
 
+from collections.abc import Sequence
 from dataclasses import dataclass
 
 from app.core.issues import Issue, Severity
@@ -67,7 +68,7 @@ type JournalRow = UnitRow | CableRow
 
 @dataclass(frozen=True)
 class Journal:
-    """Строки КЖ по порядку (заголовки и кабели) и название документа для штампа."""
+    """Строки КЖ по порядку (заголовки и кабели) и название документа, подобранное по листу."""
 
     rows: list[JournalRow]
     title: str
@@ -96,10 +97,43 @@ def document_title(sheet: str, notes: list[str]) -> tuple[str, bool]:
     return (DISMANTLED_TITLE if dismantled * 2 > len(notes) else NEW_TITLE), False
 
 
+def _is_new(cable: CableRow) -> bool:
+    """Вновь прокладываемый: «*» в конце номера или «вновь» в примечании (и не «демонтируемый»)."""
+    note = cable.note.lower()
+    return "демонт" not in note and (cable.number.rstrip(")").endswith("*") or "вновь" in note)
+
+
+def _is_unmarked(cable: CableRow) -> bool:
+    """Ни по номеру, ни по примечанию не понять, новый кабель, существующий или демонтируемый."""
+    note = cable.note.lower()
+    return not _is_new(cable) and "существующ" not in note and "демонт" not in note
+
+
+def select_rows(rows: Sequence[JournalRow], title: str) -> list[JournalRow]:
+    """Строки для документа title: в журнале вновь прокладываемых — только новые кабели, в журнале
+    демонтируемых — без новых и существующих. Монтажные единицы без кабелей убираются."""
+    dismantled = title == DISMANTLED_TITLE
+    result: list[JournalRow] = []
+    unit: UnitRow | None = None
+    for row in rows:
+        if isinstance(row, UnitRow):
+            unit = row
+            continue
+        old = not _is_new(row) and "существующ" not in row.note.lower()
+        if not (old if dismantled else _is_new(row)):
+            continue
+        if unit is not None:
+            result.append(unit)
+            unit = None
+        result.append(row)
+    return result
+
+
 def parse(rows: Rows, sheet: str) -> tuple[Journal | None, list[Issue]]:
     """Строки листа и проблемы. Ошибки: нет столбца, длина не числом, нет ни одного кабеля.
 
-    Предупреждения: строка без номера кабеля (в листы не попадёт), название документа не по имени листа.
+    Предупреждения: строка без номера кабеля (в листы не попадёт), название документа не по имени листа,
+    кабель без признака нового.
     """
     header = [
         [normalize_header(value).translate(_HOMOGLYPHS) for value in row] for row in rows[:HEADER_SCAN_ROWS]
@@ -173,9 +207,22 @@ def parse(rows: Rows, sheet: str) -> tuple[Journal | None, list[Issue]]:
                 severity=Severity.WARNING,
                 code="a3.title",
                 message="По имени листа не понять, вновь прокладываемые это кабели или демонтируемые. "
-                f"Название в штампе взято по примечаниям: «{title}».",
+                f"Название документа подставлено по примечаниям: «{title}». Проверьте его в форме.",
                 sheet=sheet,
                 value=sheet,
             )
         )
+    if title == NEW_TITLE:
+        issues += [
+            Issue(
+                severity=Severity.WARNING,
+                code="a3.unmarked",
+                message="Не понять, новый ли это кабель: нет ни «*» в номере, ни пояснения в «Примечании». "
+                "В журнал вновь прокладываемых он не попадёт.",
+                sheet=sheet,
+                value=row.number,
+            )
+            for row in result
+            if isinstance(row, CableRow) and _is_unmarked(row)
+        ]
     return Journal(result, title), issues

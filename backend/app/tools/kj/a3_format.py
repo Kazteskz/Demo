@@ -5,7 +5,15 @@ from collections.abc import Mapping
 from datetime import date
 from pathlib import Path
 
-from app.domain.tools.kj.a3_format.journal import DEFAULT_SHEET, Journal, parse
+from app.core.errors import AppError
+from app.domain.tools.kj.a3_format.journal import (
+    DEFAULT_SHEET,
+    DISMANTLED_TITLE,
+    NEW_TITLE,
+    Journal,
+    parse,
+    select_rows,
+)
 from app.domain.tools.kj.a3_format.pages import GRID, Person, Stamp, build
 from app.infra.excel import write_grid
 from app.infra.images import read_signature
@@ -81,18 +89,26 @@ class A3FormatTool(PreparedTool[Journal]):
         title="Оформление А3",
         accent="teal",
         description="Раскладывает КЖ по листам А3 с рамкой и штампом: на первом листе большой, дальше малые. "
-        "Листы считаются сами. Результат — Excel и PDF.",
+        "В журнал попадают только вновь прокладываемые кабели (или только демонтируемые — по названию "
+        "документа). Результат — Excel и PDF.",
         inputs=[
             ToolInput(
                 key="kj",
                 title="Кабельный журнал",
                 description="Excel такого же вида, как результат «Создание КЖ и СКС схем». "
-                "По листу определяется название документа в штампе.",
+                "По листу подставляется название документа, его можно изменить.",
                 sheet_select=True,
                 default_sheet=DEFAULT_SHEET,
             )
         ],
         params=[
+            ToolParam(
+                key="title",
+                title="Название документа",
+                type="select",
+                options=[DISMANTLED_TITLE, NEW_TITLE],
+                description="Подставлено по листу КЖ, можно изменить",
+            ),
             ToolParam(
                 key="code",
                 title="Шифр",
@@ -143,14 +159,19 @@ class A3FormatTool(PreparedTool[Journal]):
         if kj is None:
             return Prepared(issues)
         journal, sheet_issues = parse(kj.rows, kj.sheet)
-        return Prepared(issues + sheet_issues, journal)
+        return Prepared(issues + sheet_issues, journal, {"title": journal.title} if journal else {})
 
     def produce(self, data: Journal, files: dict[str, ToolFile], out_dir: Path, params: Params) -> list[Path]:
-        """Excel и PDF с одинаковыми листами. Загруженные росписи — во временной папке, рядом с результатом
+        """Excel и PDF с одинаковыми листами: только кабели, подходящие к названию документа (нет ни одного —
+        AppError). Загруженные росписи — во временной папке, рядом с результатом
         их не остаётся."""
         source = files["kj"]
         stem = output_stem(source.path, source.sheet or DEFAULT_SHEET)
         # Не with_suffix: в имени есть точки
+        title = str(params["title"])
+        rows = select_rows(data.rows, title)
+        if not rows:
+            raise AppError(f"Для документа «{title}» в КЖ нет кабелей. Выберите другое название или лист.")
         xlsx, pdf = out_dir / f"{stem}.xlsx", out_dir / f"{stem}.pdf"
         images = {key: _SIGNATURES / f"{key}.png" for key in _PEOPLE}
         aspects: dict[str, float] = {}
@@ -161,7 +182,7 @@ class A3FormatTool(PreparedTool[Journal]):
                     content, aspects[key] = read_signature(picture)
                     images[key] = Path(folder) / f"{key}.png"
                     images[key].write_bytes(content)
-            sheets = build(data.rows, make_stamp(params, data.title, aspects), text_width)
+            sheets = build(rows, make_stamp(params, title, aspects), text_width)
             write_grid(xlsx, GRID, sheets, images)
-            write_grid_pdf(pdf, f"{params['code']}. {data.title}", GRID, sheets, images)
+            write_grid_pdf(pdf, f"{params['code']}. {title}", GRID, sheets, images)
         return [xlsx, pdf]

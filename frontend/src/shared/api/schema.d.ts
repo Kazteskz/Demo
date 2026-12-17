@@ -223,6 +223,13 @@ export interface components {
             params: {
                 [key: string]: components["schemas"]["ParamValue"];
             };
+            /**
+             * Defaults
+             * @default {}
+             */
+            defaults: {
+                [key: string]: components["schemas"]["ParamValue"];
+            };
         };
         /**
          * JobInput
@@ -355,7 +362,7 @@ export interface components {
          * @description Параметр запуска, который пользователь вводит в форме перед расчётом.
          *
          *     type — вид поля: число, текст, дата (значение — строка «ГГГГ-ММ-ДД») или картинка
-         *     PNG/JPG (data URL, пустая строка — не загружена);
+         *     PNG/JPG (data URL, пустая строка — не загружена), выбор одного из options;
          *     multiline — текст в несколько строк; required=False — текст можно оставить пустым.
          *     default — None: значения по умолчанию нет. auto — умолчание на момент открытия формы: сегодняшняя дата
          *     или текущий год (см. with_auto_default).
@@ -377,7 +384,12 @@ export interface components {
              * @default number
              * @enum {string}
              */
-            type: "number" | "text" | "date" | "image";
+            type: "number" | "text" | "date" | "image" | "select";
+            /**
+             * Options
+             * @default []
+             */
+            options: string[];
             /**
              * Multiline
              * @default false

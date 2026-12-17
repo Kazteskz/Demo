@@ -11,7 +11,7 @@ interface Props {
   onChange: (key: string, value: ParamValue | null) => void;
 }
 
-/** Сетка полей с пояснениями; пустое обязательное поле подсвечено, многострочное — во всю ширину. */
+/** Сетка полей с пояснениями; пустое обязательное поле подсвечено, многострочное и выбор — во всю ширину. */
 export function ParamsForm({ params, values, disabled, onChange }: Props) {
   // Росписи стоят парами с фамилиями: при четырёх столбцах пары не разрываются
   const columns = params.some((p) => p.type === 'image') ? 'lg:grid-cols-4' : 'lg:grid-cols-3';
@@ -36,7 +36,7 @@ export function ParamsForm({ params, values, disabled, onChange }: Props) {
                 ? `Укажите значение. ${param.type === 'text' ? param.description : ''}`.trim()
                 : param.description || undefined
             }
-            className={param.multiline ? '!mb-4 col-span-full' : '!mb-4'}
+            className={param.multiline || param.type === 'select' ? '!mb-4 col-span-full' : '!mb-4'}
           >
             <ParamInput
               param={param}

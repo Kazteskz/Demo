@@ -1,4 +1,4 @@
-"""Контракт инструмента: описание для фронтенда (ToolInfo) и методы validate/run."""
+"""Контракт инструмента: описание для фронтенда (ToolInfo) и методы check/run."""
 
 from abc import ABC, abstractmethod
 from collections.abc import Mapping
@@ -33,7 +33,7 @@ class ToolParam(BaseModel):
     """Параметр запуска, который пользователь вводит в форме перед расчётом.
 
     type — вид поля: число, текст, дата (значение — строка «ГГГГ-ММ-ДД») или картинка
-    PNG/JPG (data URL, пустая строка — не загружена);
+    PNG/JPG (data URL, пустая строка — не загружена), выбор одного из options;
     multiline — текст в несколько строк; required=False — текст можно оставить пустым.
     default — None: значения по умолчанию нет. auto — умолчание на момент открытия формы: сегодняшняя дата
     или текущий год (см. with_auto_default).
@@ -44,7 +44,8 @@ class ToolParam(BaseModel):
     key: str
     title: str
     description: str = ""
-    type: Literal["number", "text", "date", "image"] = "number"
+    type: Literal["number", "text", "date", "image", "select"] = "number"
+    options: list[str] = []
     multiline: bool = False
     required: bool = True
     default: float | str | None = None
@@ -103,8 +104,9 @@ class Tool(Protocol):
 
     info: ToolInfo
 
-    def validate(self, files: dict[str, ToolFile]) -> list[Issue]:
-        """Проверяет входные файлы (ключи — ToolInput.key) до запуска; пустой список — всё в порядке."""
+    def check(self, files: dict[str, ToolFile]) -> tuple[list[Issue], Params]:
+        """Проверяет входные файлы (ключи — ToolInput.key) до запуска: проблемы (пусто — всё в порядке) и
+        значения параметров, подобранные по файлам, — ими заполняется форма."""
         ...
 
     def run(self, files: dict[str, ToolFile], out_dir: Path, params: Params) -> list[Path]:
@@ -114,10 +116,13 @@ class Tool(Protocol):
 
 @dataclass
 class Prepared[T]:
-    """Итог чтения и проверки файлов: проблемы и данные для run (None — файлы прочитать не удалось)."""
+    """Итог чтения и проверки файлов: проблемы и данные для run (None — файлы прочитать не удалось).
+
+    defaults — параметры запуска, подобранные по файлам: пользователь видит их в форме и может изменить."""
 
     issues: list[Issue] = field(default_factory=list)
     data: T | None = None
+    defaults: Params = field(default_factory=dict)
 
 
 class PreparedTool[T](ABC):
@@ -138,8 +143,13 @@ class PreparedTool[T](ABC):
         """Сохраняет результаты в out_dir по проверенным данным и параметрам; возвращает пути файлов."""
 
     def validate(self, files: dict[str, ToolFile]) -> list[Issue]:
-        """Проблемы во входных файлах (Tool.validate)."""
+        """Только проблемы во входных файлах."""
         return self.prepare(files).issues
+
+    def check(self, files: dict[str, ToolFile]) -> tuple[list[Issue], Params]:
+        """Проблемы и подобранные параметры (Tool.check)."""
+        prepared = self.prepare(files)
+        return prepared.issues, prepared.defaults
 
     def run(self, files: dict[str, ToolFile], out_dir: Path, params: Params) -> list[Path]:
         """Результаты (Tool.run); с ошибками во входных файлах — ValueError (сервис до этого не допускает)."""

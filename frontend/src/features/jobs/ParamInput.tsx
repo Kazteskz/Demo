@@ -1,5 +1,5 @@
-/** Поле ввода одного параметра запуска: число, текст, дата или картинка — по описанию инструмента. */
-import { DatePicker, Input, InputNumber } from 'antd';
+/** Поле ввода одного параметра запуска: число, текст, дата, картинка или выбор — по описанию инструмента. */
+import { DatePicker, Input, InputNumber, Radio } from 'antd';
 import dayjs from 'dayjs';
 import type { ToolParam } from '@/shared/api/types';
 import { ImageInput } from './ImageInput';
@@ -24,6 +24,17 @@ export function ParamInput({ param, value, onChange }: Props) {
         allowClear={!param.required}
         value={value ? dayjs(String(value), ISO_DATE) : null}
         onChange={(next) => onChange(next ? next.format(ISO_DATE) : null)}
+      />
+    );
+  }
+  if (param.type === 'select') {
+    return (
+      <Radio.Group
+        aria-label={param.title}
+        className="!flex flex-col gap-2"
+        options={param.options}
+        value={value}
+        onChange={(event) => onChange(String(event.target.value))}
       />
     );
   }

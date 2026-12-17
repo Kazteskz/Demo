@@ -27,6 +27,11 @@ export function useJobParams(tool: ToolInfo) {
     setValues((prev) => ({ ...prev, [key]: value }));
   }
 
+  /** Подставляет значения, подобранные сервером по файлам задания (например, название документа по листу). */
+  function suggest(job: Job) {
+    setValues((prev) => ({ ...prev, ...job.defaults }));
+  }
+
   const complete = tool.params.every((p) => !p.required || !isEmpty(values[p.key]));
 
   /** Значения для запроса запуска: очищенный текст уходит пустой строкой, чтобы сервер не подставил умолчание. */
@@ -41,5 +46,5 @@ export function useJobParams(tool: ToolInfo) {
     return tool.params.some((p) => values[p.key] !== job.params[p.key]);
   }
 
-  return { values, setValue, complete, filled, changedSince };
+  return { values, setValue, suggest, complete, filled, changedSince };
 }
