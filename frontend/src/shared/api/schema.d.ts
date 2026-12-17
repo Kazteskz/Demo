@@ -221,7 +221,7 @@ export interface components {
              * @default {}
              */
             params: {
-                [key: string]: number;
+                [key: string]: components["schemas"]["ParamValue"];
             };
         };
         /**
@@ -252,6 +252,7 @@ export interface components {
          * @enum {string}
          */
         JobStatus: "invalid" | "ready" | "done" | "failed";
+        ParamValue: number | string;
         /**
          * RunRequest
          * @description Параметры запуска: ToolParam.key → значение; не указанные берутся по умолчанию.
@@ -262,7 +263,7 @@ export interface components {
              * @default {}
              */
             params: {
-                [key: string]: number;
+                [key: string]: number | string;
             };
         };
         /**
@@ -351,10 +352,15 @@ export interface components {
         };
         /**
          * ToolParam
-         * @description Числовой параметр запуска, который пользователь вводит в форме перед расчётом.
+         * @description Параметр запуска, который пользователь вводит в форме перед расчётом.
          *
-         *     default — None: поле обязательное, значения по умолчанию нет. min/max — допустимые границы
-         *     (включительно), step — шаг поля ввода, unit — единица измерения для подписи («%», «тенге»).
+         *     type — вид поля: число, текст, дата (значение — строка «ГГГГ-ММ-ДД») или картинка
+         *     PNG/JPG (data URL, пустая строка — не загружена);
+         *     multiline — текст в несколько строк; required=False — текст можно оставить пустым.
+         *     default — None: значения по умолчанию нет. auto — умолчание на момент открытия формы: сегодняшняя дата
+         *     или текущий год (см. with_auto_default).
+         *     min/max — допустимые границы числа (включительно), step — шаг поля ввода, unit — единица измерения
+         *     для подписи («%», «тенге»).
          */
         ToolParam: {
             /** Key */
@@ -366,8 +372,26 @@ export interface components {
              * @default
              */
             description: string;
+            /**
+             * Type
+             * @default number
+             * @enum {string}
+             */
+            type: "number" | "text" | "date" | "image";
+            /**
+             * Multiline
+             * @default false
+             */
+            multiline: boolean;
+            /**
+             * Required
+             * @default true
+             */
+            required: boolean;
             /** Default */
-            default?: number | null;
+            default?: number | string | null;
+            /** Auto */
+            auto?: ("today" | "year") | null;
             /** Min */
             min?: number | null;
             /** Max */

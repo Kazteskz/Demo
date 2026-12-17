@@ -1,0 +1,166 @@
+"""Инструмент «Оформление А3»: КЖ → листы А3 со штампом в Excel и PDF (логика — domain/tools/kj/a3_format)."""
+
+import tempfile
+from collections.abc import Mapping
+from datetime import date
+from pathlib import Path
+
+from app.domain.tools.kj.a3_format.journal import DEFAULT_SHEET, Journal, parse
+from app.domain.tools.kj.a3_format.pages import GRID, Person, Stamp, build
+from app.infra.excel import write_grid
+from app.infra.images import read_signature
+from app.infra.pdf import text_width, write_grid_pdf
+from app.tools.base import Params, Prepared, PreparedTool, ToolFile, ToolInfo, ToolInput, ToolParam
+from app.tools.kj.input import open_kj
+
+_SIGNATURES = Path(__file__).with_name("a3_signatures")
+# Подписывающие из шаблона: ключ параметра (он же имя файла росписи) → (должность, фамилия)
+_PEOPLE = {
+    "developer": ("Разраб.", "Дюсембаев А.З."),
+    "checker": ("Пров.", "Бекенов А.У."),
+    "gip": ("ГИП", "Даутов С.С."),
+    "approver": ("Утв.", "Махатов Б.К."),
+}
+
+
+def _person(key: str, name: str, uploaded: float | None) -> Person:
+    """Строка подписи. uploaded — пропорции загруженной росписи (None — не загружена).
+
+    Без загруженной ставится роспись из шаблона, но только если фамилия — её владельца.
+    """
+    role, owner = _PEOPLE[key]
+    if uploaded is not None:
+        return Person(role, name, key, uploaded)
+    signed = name == owner and (_SIGNATURES / f"{key}.png").is_file()
+    return Person(role, name, key if signed else None)
+
+
+def make_stamp(params: Params, title: str, uploaded: Mapping[str, float] | None = None) -> Stamp:
+    """Основная надпись из полей формы и названия документа; uploaded — пропорции загруженных росписей."""
+    aspects = uploaded or {}
+    people = {key: _person(key, str(params[key]), aspects.get(key)) for key in _PEOPLE}
+    empty = Person("", "")
+    return Stamp(
+        code=str(params["code"]),
+        project=str(params["project"]),
+        system=str(params["system"]),
+        title=title,
+        stage=str(params["stage"]),
+        organization=f"{params['organization']}\n{params['city']}, {int(params['year'])}г.",
+        date=date.fromisoformat(str(params["date"])).strftime("%d.%m.%Y"),
+        people=(people["developer"], people["checker"], people["gip"], empty, empty, people["approver"]),
+    )
+
+
+def _person_params(key: str) -> list[ToolParam]:
+    """Два поля формы на подписывающего: фамилия и роспись."""
+    role, name = _PEOPLE[key]
+    return [
+        ToolParam(key=key, title=role, type="text", default=name, required=False),
+        ToolParam(
+            key=f"{key}_signature",
+            title=f"Роспись: {role}",
+            type="image",
+            default="",
+            required=False,
+            description="Без файла — из шаблона, если фамилия не изменена",
+        ),
+    ]
+
+
+def output_stem(path: Path, sheet: str) -> str:
+    """«<имя КЖ>. А3»; лист не основной — с его именем: два листа одного КЖ не перепутать."""
+    return f"{path.stem}. А3" + ("" if sheet == DEFAULT_SHEET else f" ({sheet})")
+
+
+class A3FormatTool(PreparedTool[Journal]):
+    """КЖ (выбранный лист) + данные штампа → «<имя КЖ>. А3.xlsx» и такой же PDF."""
+
+    info = ToolInfo(
+        id="a3-format",
+        title="Оформление А3",
+        description="Раскладывает КЖ по листам А3 с рамкой и штампом: на первом листе большой, дальше малые. "
+        "Листы считаются сами. Результат — Excel и PDF.",
+        inputs=[
+            ToolInput(
+                key="kj",
+                title="Кабельный журнал",
+                description="Excel такого же вида, как результат «Создание КЖ и СКС схем». "
+                "По листу определяется название документа в штампе.",
+                sheet_select=True,
+                default_sheet=DEFAULT_SHEET,
+            )
+        ],
+        params=[
+            ToolParam(
+                key="code",
+                title="Шифр",
+                type="text",
+                description="Например, 1102796/2025/1-10-СС.КЖ.2. Переносится в малые штампы.",
+            ),
+            ToolParam(
+                key="date",
+                title="Дата",
+                type="date",
+                auto="today",
+                description="Подставлена текущая, можно изменить",
+            ),
+            ToolParam(
+                key="year",
+                title="Год",
+                auto="year",
+                min=2000,
+                max=2100,
+                description="Подставлен текущий, можно изменить",
+            ),
+            ToolParam(key="stage", title="Стадия", type="text", default="РП"),
+            ToolParam(
+                key="project",
+                title="Наименование объекта",
+                type="text",
+                multiline=True,
+                description="Например, Модернизация Системы мониторинга и управления ПС 220кВ «Макинск»",
+            ),
+            ToolParam(
+                key="system",
+                title="Система",
+                type="text",
+                multiline=True,
+                default="Система мониторинга и управления подстанцией SICAM PAS",
+            ),
+            *(param for key in _PEOPLE for param in _person_params(key)),
+            ToolParam(
+                key="organization", title="Организация", type="text", default='ТОО "Construction Base"'
+            ),
+            ToolParam(key="city", title="Город", type="text", default="г. Караганда"),
+        ],
+    )
+
+    def prepare(self, files: dict[str, ToolFile]) -> Prepared[Journal]:
+        """Файл, шапка, длины и номера кабелей листа. Имя файла КЖ не проверяется."""
+        kj, issues = open_kj(files["kj"].path, files["kj"].sheet, name_note=None)
+        if kj is None:
+            return Prepared(issues)
+        journal, sheet_issues = parse(kj.rows, kj.sheet)
+        return Prepared(issues + sheet_issues, journal)
+
+    def produce(self, data: Journal, files: dict[str, ToolFile], out_dir: Path, params: Params) -> list[Path]:
+        """Excel и PDF с одинаковыми листами. Загруженные росписи — во временной папке, рядом с результатом
+        их не остаётся."""
+        source = files["kj"]
+        stem = output_stem(source.path, source.sheet or DEFAULT_SHEET)
+        # Не with_suffix: в имени есть точки
+        xlsx, pdf = out_dir / f"{stem}.xlsx", out_dir / f"{stem}.pdf"
+        images = {key: _SIGNATURES / f"{key}.png" for key in _PEOPLE}
+        aspects: dict[str, float] = {}
+        with tempfile.TemporaryDirectory() as folder:
+            for key in _PEOPLE:
+                picture = str(params.get(f"{key}_signature", ""))
+                if picture:
+                    content, aspects[key] = read_signature(picture)
+                    images[key] = Path(folder) / f"{key}.png"
+                    images[key].write_bytes(content)
+            sheets = build(data.rows, make_stamp(params, data.title, aspects), text_width)
+            write_grid(xlsx, GRID, sheets, images)
+            write_grid_pdf(pdf, f"{params['code']}. {data.title}", GRID, sheets, images)
+        return [xlsx, pdf]

@@ -3,6 +3,7 @@
 from abc import ABC, abstractmethod
 from collections.abc import Mapping
 from dataclasses import dataclass, field
+from datetime import date
 from pathlib import Path
 from typing import ClassVar, Literal, Protocol
 
@@ -29,20 +30,39 @@ class ToolInput(BaseModel):
 
 
 class ToolParam(BaseModel):
-    """Числовой параметр запуска, который пользователь вводит в форме перед расчётом.
+    """Параметр запуска, который пользователь вводит в форме перед расчётом.
 
-    default — None: поле обязательное, значения по умолчанию нет. min/max — допустимые границы
-    (включительно), step — шаг поля ввода, unit — единица измерения для подписи («%», «тенге»).
+    type — вид поля: число, текст, дата (значение — строка «ГГГГ-ММ-ДД») или картинка
+    PNG/JPG (data URL, пустая строка — не загружена);
+    multiline — текст в несколько строк; required=False — текст можно оставить пустым.
+    default — None: значения по умолчанию нет. auto — умолчание на момент открытия формы: сегодняшняя дата
+    или текущий год (см. with_auto_default).
+    min/max — допустимые границы числа (включительно), step — шаг поля ввода, unit — единица измерения
+    для подписи («%», «тенге»).
     """
 
     key: str
     title: str
     description: str = ""
-    default: float | None = None
+    type: Literal["number", "text", "date", "image"] = "number"
+    multiline: bool = False
+    required: bool = True
+    default: float | str | None = None
+    auto: Literal["today", "year"] | None = None
     min: float | None = None
     max: float | None = None
     step: float = 1
     unit: str = ""
+
+    def with_auto_default(self, today: date) -> "ToolParam":
+        """Копия с умолчанием, посчитанным по auto на дату today; без auto — сам параметр.
+
+        Считается при каждом запросе: сервер работает месяцами, дата запуска устарела бы.
+        """
+        if self.auto is None:
+            return self
+        default = today.isoformat() if self.auto == "today" else float(today.year)
+        return self.model_copy(update={"default": default})
 
 
 class ToolInfo(BaseModel):
@@ -61,8 +81,9 @@ class ToolInfo(BaseModel):
     accent: Literal["teal"] | None = None
 
 
-# Значения параметров запуска: ToolParam.key → число (уже проверенные и с подставленными умолчаниями)
-type Params = Mapping[str, float]
+type ParamValue = float | str
+# Значения параметров запуска: ToolParam.key → значение (уже проверенные и с подставленными умолчаниями)
+type Params = Mapping[str, ParamValue]
 
 
 @dataclass(frozen=True)

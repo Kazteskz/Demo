@@ -21,6 +21,14 @@ const tool: ToolInfo = {
   ],
   params: [],
 };
+const param = {
+  description: '',
+  type: 'number' as const,
+  multiline: false,
+  required: true,
+  step: 1,
+  unit: '',
+};
 const estimateTool: ToolInfo = {
   id: 'cost-breakdown',
   title: 'Раскладка затрат',
@@ -28,8 +36,8 @@ const estimateTool: ToolInfo = {
   section: 'estimate',
   inputs: [{ ...input, key: 'estimates', title: 'Сметы', sheet_select: false, multiple: true }],
   params: [
-    { key: 'site_overhead', title: 'ОПЗ', description: '', step: 0.1, unit: '%' },
-    { key: 'vat', title: 'НДС', description: '', default: 16, step: 1, unit: '%' },
+    { ...param, key: 'site_overhead', title: 'ОПЗ', step: 0.1, unit: '%' },
+    { ...param, key: 'vat', title: 'НДС', default: 16, unit: '%' },
   ],
 };
 

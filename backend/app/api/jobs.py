@@ -68,7 +68,7 @@ def select_sheets(job_id: str, choice: SheetChoice) -> Job:
 class RunRequest(BaseModel):
     """Параметры запуска: ToolParam.key → значение; не указанные берутся по умолчанию."""
 
-    params: dict[str, float] = {}
+    params: dict[str, float | str] = {}
 
 
 @router.post("/jobs/{job_id}/run", response_model=Job)

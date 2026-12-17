@@ -20,7 +20,10 @@ export async function createJob(toolId: string, files: Record<string, File[]>): 
 }
 
 /** Запускает обработку проверенного задания с параметрами (ToolParam.key → значение). */
-export async function runJob(jobId: string, params: Record<string, number> = {}): Promise<Job> {
+export async function runJob(
+  jobId: string,
+  params: Record<string, number | string> = {},
+): Promise<Job> {
   return unwrap(
     await api.POST('/api/jobs/{job_id}/run', {
       params: { path: { job_id: jobId } },

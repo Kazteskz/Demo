@@ -260,11 +260,11 @@ class CostBreakdownTool(PreparedTool[logic.Collected]):
         breakdown = logic.build(
             data,
             logic.BreakdownParams(
-                site_overhead=params["site_overhead"],
-                profit=params["profit"],
-                contingency=params["contingency"],
-                index=params["index"],
-                vat=params["vat"],
+                site_overhead=float(params["site_overhead"]),
+                profit=float(params["profit"]),
+                contingency=float(params["contingency"]),
+                index=float(params["index"]),
+                vat=float(params["vat"]),
             ),
         )
         columns = [

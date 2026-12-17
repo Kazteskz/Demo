@@ -1,44 +1,47 @@
-/** Поля параметров запуска инструмента (проценты, индекс, суммы) перед расчётом. */
-import { Form, InputNumber } from 'antd';
+/** Поля параметров запуска инструмента (проценты, суммы, данные штампа) перед обработкой. */
+import { Form } from 'antd';
 import type { ToolParam } from '@/shared/api/types';
-import type { ParamValues } from './useJobParams';
+import { ParamInput } from './ParamInput';
+import { isEmpty, type ParamValue, type ParamValues } from './useJobParams';
 
 interface Props {
   params: ToolParam[];
   values: ParamValues;
   disabled: boolean;
-  onChange: (key: string, value: number | null) => void;
+  onChange: (key: string, value: ParamValue | null) => void;
 }
 
-/** Сетка числовых полей с единицами и пояснениями; пустое обязательное поле подсвечено. */
+/** Сетка полей с пояснениями; пустое обязательное поле подсвечено, многострочное — во всю ширину. */
 export function ParamsForm({ params, values, disabled, onChange }: Props) {
+  // Росписи стоят парами с фамилиями: при четырёх столбцах пары не разрываются
+  const columns = params.some((p) => p.type === 'image') ? 'lg:grid-cols-4' : 'lg:grid-cols-3';
+
   return (
     <Form
       layout="vertical"
       disabled={disabled}
-      className="grid gap-x-6 sm:grid-cols-2 lg:grid-cols-3"
+      className={`grid gap-x-6 sm:grid-cols-2 ${columns}`}
     >
       {params.map((param) => {
         const value = values[param.key] ?? null;
+        const missing = param.required && isEmpty(value);
         return (
           <Form.Item
             key={param.key}
             label={param.title}
-            required={param.default === null || param.default === undefined}
-            validateStatus={value === null ? 'error' : undefined}
-            help={value === null ? 'Укажите значение' : param.description || undefined}
-            className="!mb-4"
+            required={param.required && (param.default === null || param.default === undefined)}
+            validateStatus={missing ? 'error' : undefined}
+            help={
+              missing
+                ? `Укажите значение. ${param.type === 'text' ? param.description : ''}`.trim()
+                : param.description || undefined
+            }
+            className={param.multiline ? '!mb-4 col-span-full' : '!mb-4'}
           >
-            <InputNumber
-              aria-label={param.title}
-              className="!w-full"
+            <ParamInput
+              param={param}
               value={value}
-              min={param.min ?? undefined}
-              max={param.max ?? undefined}
-              step={param.step}
-              decimalSeparator=","
-              suffix={param.unit || undefined}
-              onChange={(next) => onChange(param.key, typeof next === 'number' ? next : null)}
+              onChange={(next) => onChange(param.key, next)}
             />
           </Form.Item>
         );

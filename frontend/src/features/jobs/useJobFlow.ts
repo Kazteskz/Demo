@@ -3,7 +3,7 @@ import { useMutation } from '@tanstack/react-query';
 import { useState } from 'react';
 import type { Job, ToolInfo } from '@/shared/api/types';
 import { createJob, runJob, selectSheets } from './api';
-import { useJobParams } from './useJobParams';
+import { useJobParams, type ParamValue } from './useJobParams';
 
 export type FlowStep = 'upload' | 'check' | 'result';
 
@@ -33,7 +33,7 @@ export function useJobFlow(tool: ToolInfo) {
     onSuccess: setJob,
   });
   const run = useMutation({
-    mutationFn: ({ jobId, values }: { jobId: string; values: Record<string, number> }) =>
+    mutationFn: ({ jobId, values }: { jobId: string; values: Record<string, ParamValue> }) =>
       runJob(jobId, values),
     onSuccess: setJob,
   });

@@ -1,6 +1,7 @@
 """Единственное место работы с xlsx: чтение, правка готовых книг, новые отчёты."""
 
 from app.infra.excel.editor import edit_workbook, highlight_cells
+from app.infra.excel.grid import write_grid
 from app.infra.excel.grouped import GroupCell, write_grouped_table
 from app.infra.excel.reader import (
     CellRange,
@@ -26,6 +27,7 @@ __all__ = [
     "merged_ranges",
     "read_workbook",
     "sheet_names",
+    "write_grid",
     "write_grouped_table",
     "write_report",
     "write_table",

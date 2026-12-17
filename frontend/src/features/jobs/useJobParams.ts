@@ -2,31 +2,37 @@
 import { useState } from 'react';
 import type { Job, ToolInfo } from '@/shared/api/types';
 
-export type ParamValues = Record<string, number | null>;
+export type ParamValue = number | string;
+export type ParamValues = Record<string, ParamValue | null>;
 
-/** Значения по умолчанию из описания инструмента; null — поле обязательное и пока пустое. */
+/** Пустое ли значение поля: не введено или одни пробелы. */
+export function isEmpty(value: ParamValue | null | undefined): boolean {
+  return value === null || value === undefined || (typeof value === 'string' && !value.trim());
+}
+
+/** Значения по умолчанию из описания инструмента; null — поле пока пустое. */
 function defaults(tool: ToolInfo): ParamValues {
   return Object.fromEntries(tool.params.map((p) => [p.key, p.default ?? null]));
 }
 
 /**
- * values — текущие значения полей; complete — все поля заполнены (можно запускать);
+ * values — текущие значения полей; complete — все обязательные поля заполнены (можно запускать);
  * changedSince(job) — значения отличаются от тех, с которыми задание уже посчитано.
  */
 export function useJobParams(tool: ToolInfo) {
   const [values, setValues] = useState<ParamValues>(() => defaults(tool));
 
   /** Меняет значение одного параметра; null — поле очищено. */
-  function setValue(key: string, value: number | null) {
+  function setValue(key: string, value: ParamValue | null) {
     setValues((prev) => ({ ...prev, [key]: value }));
   }
 
-  const complete = tool.params.every((p) => values[p.key] !== null && values[p.key] !== undefined);
+  const complete = tool.params.every((p) => !p.required || !isEmpty(values[p.key]));
 
-  /** Заполненные значения для запроса запуска. */
-  function filled(): Record<string, number> {
+  /** Значения для запроса запуска: очищенный текст уходит пустой строкой, чтобы сервер не подставил умолчание. */
+  function filled(): Record<string, ParamValue> {
     return Object.fromEntries(
-      Object.entries(values).filter((entry): entry is [string, number] => entry[1] !== null),
+      Object.entries(values).filter((entry): entry is [string, ParamValue] => entry[1] !== null),
     );
   }
 

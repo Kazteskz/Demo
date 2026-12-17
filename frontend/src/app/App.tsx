@@ -3,9 +3,14 @@ import { StyleProvider } from '@ant-design/cssinjs';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { App as AntApp, ConfigProvider } from 'antd';
 import ruRU from 'antd/locale/ru_RU';
+import dayjs from 'dayjs';
+import 'dayjs/locale/ru';
 import { RouterProvider } from 'react-router';
 import { router } from './router';
 import { theme } from './theme';
+
+// Названия месяцев и начало недели в календаре antd
+dayjs.locale('ru');
 
 /** Кэш запросов: одна повторная попытка, без перезапроса при возврате на вкладку. */
 const queryClient = new QueryClient({

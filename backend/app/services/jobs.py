@@ -4,7 +4,7 @@
 import logging
 from collections.abc import Iterator
 from contextlib import contextmanager
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from enum import StrEnum
 from pathlib import Path
 
@@ -14,8 +14,9 @@ from app.core.config import get_settings
 from app.core.errors import AppError, NotFoundError
 from app.core.issues import Issue, has_errors
 from app.infra.excel import WorkbookReadError, sheet_names
+from app.infra.images import SignatureError, read_signature
 from app.infra.storage.jobs import JobStorage, safe_filename
-from app.tools.base import Tool, ToolFile, ToolInput, ToolParam
+from app.tools.base import ParamValue, Tool, ToolFile, ToolInput, ToolParam
 from app.tools.registry import get_tool
 
 log = logging.getLogger(__name__)
@@ -56,7 +57,7 @@ class Job(BaseModel):
     inputs: dict[str, JobInput]
     issues: list[Issue]
     outputs: list[str] = []
-    params: dict[str, float] = {}
+    params: dict[str, ParamValue] = {}
 
 
 def _storage() -> JobStorage:
@@ -205,34 +206,64 @@ def select_sheets(job_id: str, choice: dict[str, str]) -> Job:
     return _validate(_storage(), get_tool(job.tool_id), job)
 
 
-def _resolve_params(definitions: list[ToolParam], given: dict[str, float]) -> dict[str, float]:
-    """Параметры запуска с умолчаниями; нет обязательного или значение вне границ — AppError.
+def _check_number(definition: ToolParam, value: ParamValue) -> float:
+    """Число в границах min/max; иначе — AppError."""
+    if isinstance(value, str):
+        raise AppError(f"«{definition.title}»: введите число.")
+    low, high = definition.min, definition.max
+    if (low is not None and value < low) or (high is not None and value > high):
+        bounds = " ".join(
+            part
+            for part in (
+                f"не меньше {low:g}" if low is not None else "",
+                f"не больше {high:g}" if high is not None else "",
+            )
+            if part
+        )
+        raise AppError(f"«{definition.title}»: значение должно быть {bounds}.")
+    return value
+
+
+def _check_text(definition: ToolParam, value: ParamValue) -> str:
+    """Текст без пробелов по краям, дата «ГГГГ-ММ-ДД» или картинка росписи (data URL).
+
+    Пустое обязательное поле, не дата, непригодная картинка — AppError.
+    """
+    text = str(value).strip()
+    if not text and definition.required:
+        raise AppError(f"Укажите «{definition.title}».")
+    if definition.type == "date" and text:
+        try:
+            return date.fromisoformat(text).isoformat()
+        except ValueError:
+            raise AppError(f"«{definition.title}»: укажите дату.") from None
+    if definition.type == "image" and text:
+        try:
+            read_signature(text)
+        except SignatureError as exc:
+            raise AppError(f"«{definition.title}»: {exc}") from None
+    return text
+
+
+def _resolve_params(definitions: list[ToolParam], given: dict[str, ParamValue]) -> dict[str, ParamValue]:
+    """Параметры запуска с умолчаниями; нет обязательного или значение не подходит — AppError.
 
     Неизвестные параметры отбрасываются (в лог): их присылает вкладка, открытая до обновления программы.
     """
     unknown = sorted(set(given) - {d.key for d in definitions})
     if unknown:
         log.warning("Пропущены неизвестные параметры запуска: %s", ", ".join(unknown))
-    result: dict[str, float] = {}
-    for d in definitions:
+    result: dict[str, ParamValue] = {}
+    for definition in definitions:
+        d = definition.with_auto_default(date.today())
         value = given.get(d.key, d.default)
         if value is None:
             raise AppError(f"Укажите «{d.title}».")
-        if (d.min is not None and value < d.min) or (d.max is not None and value > d.max):
-            bounds = " ".join(
-                part
-                for part in (
-                    f"не меньше {d.min:g}" if d.min is not None else "",
-                    f"не больше {d.max:g}" if d.max is not None else "",
-                )
-                if part
-            )
-            raise AppError(f"«{d.title}»: значение должно быть {bounds}.")
-        result[d.key] = value
+        result[d.key] = _check_number(d, value) if d.type == "number" else _check_text(d, value)
     return result
 
 
-def run_job(job_id: str, params: dict[str, float] | None = None) -> Job:
+def run_job(job_id: str, params: dict[str, ParamValue] | None = None) -> Job:
     """Запускает обработку задания в статусе ready с параметрами; результат — в job.outputs (имена файлов).
 
     Выполненное задание с теми же параметрами просто возвращается, с другими — считается заново.

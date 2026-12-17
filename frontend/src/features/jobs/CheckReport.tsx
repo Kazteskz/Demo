@@ -47,7 +47,7 @@ export function CheckReport({ job, params, runDisabled, running, onRun, onReset 
       {groups.length > 0 && <IssuesTable groups={groups} />}
       {params && (
         <div>
-          <Typography.Title level={5}>Параметры расчёта</Typography.Title>
+          <Typography.Title level={5}>Параметры</Typography.Title>
           {params}
         </div>
       )}
