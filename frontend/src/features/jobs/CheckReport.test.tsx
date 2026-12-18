@@ -37,12 +37,17 @@ describe('CheckReport', () => {
     renderReport(job('invalid', [error]));
     expect(screen.getByText('Найдено ошибок: 1')).toBeInTheDocument();
     expect(screen.getByText('Русская «Е» в номере')).toBeInTheDocument();
+    expect(screen.getByRole('img', { name: 'Ошибка' })).toBeInTheDocument();
+    // Пустые у всех проблем столбцы скрыты
+    expect(screen.getByText('Строки')).toBeInTheDocument();
+    expect(screen.queryByText('Лист')).not.toBeInTheDocument();
     expect(screen.queryByText('Сформировать результат')).not.toBeInTheDocument();
   });
 
   it('с предупреждениями разрешает запуск', () => {
     renderReport(job('ready', [warning]));
     expect(screen.getByText('Ошибок нет, предупреждений: 1')).toBeInTheDocument();
+    expect(screen.getByRole('img', { name: 'Предупреждение' })).toBeInTheDocument();
     expect(screen.getByText('Сформировать результат')).toBeInTheDocument();
   });
 });

@@ -1,4 +1,4 @@
-/** Запросы заданий: загрузка файлов с проверкой, запуск, ссылка на скачивание результата. */
+/** Запросы заданий: загрузка файлов с проверкой, запуск, ссылки на скачивание результата и шаблонов. */
 import { api, unwrap } from '@/shared/api/client';
 import type { Job } from '@/shared/api/types';
 
@@ -35,6 +35,11 @@ export async function runJob(
 /** Адрес для скачивания готового файла задания. */
 export function downloadUrl(jobId: string, filename: string): string {
   return `/api/jobs/${jobId}/files/${encodeURIComponent(filename)}`;
+}
+
+/** Адрес пустого шаблона входного файла (у входа задан ToolInput.template). */
+export function templateUrl(toolId: string, inputKey: string): string {
+  return `/api/tools/${encodeURIComponent(toolId)}/templates/${encodeURIComponent(inputKey)}`;
 }
 
 /** Меняет выбранные листы (ключ входа → лист); сервер сразу проверяет файл заново. */

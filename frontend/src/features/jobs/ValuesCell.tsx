@@ -1,30 +1,27 @@
-/** Ячейка «Значение» в таблице проблем: первые значения списком, все — во всплывающей подсказке. */
-import { Tooltip, Typography } from 'antd';
+/** Ячейка «Значение» в таблице проблем: первые значения списком, остальные раскрываются по нажатию. */
+import { useState } from 'react';
+import { MoreToggle } from './MoreToggle';
 
 /** Сколько первых значений показывать прямо в таблице. */
 const VISIBLE = 3;
 
-/** Значения по одному в строке; если их больше трёх — «и ещё N», полный список в подсказке. */
+/** Значения по одному в строке, строки через одну подсвечены; если их больше трёх — кнопка «и ещё N», которая раскрывает весь список. */
 export function ValuesCell({ values }: { values: string[] }) {
+  const [open, setOpen] = useState(false);
   if (values.length === 0) return <>—</>;
-  const shown = values.slice(0, VISIBLE).map((value) => <div key={value}>{value}</div>);
-  if (values.length <= VISIBLE) return <>{shown}</>;
 
-  const all = (
-    <div className="max-h-80 overflow-y-auto">
-      {values.map((value) => (
-        <div key={value}>{value}</div>
-      ))}
-    </div>
-  );
   return (
-    <Tooltip title={all} classNames={{ root: 'max-w-lg' }}>
-      <span className="cursor-help">
-        {shown}
-        <Typography.Text type="secondary" className="whitespace-nowrap">
-          {`и ещё ${values.length - VISIBLE}`}
-        </Typography.Text>
-      </span>
-    </Tooltip>
+    <>
+      <div className="max-h-96 overflow-y-auto">
+        {(open ? values : values.slice(0, VISIBLE)).map((value) => (
+          <div key={value} className="rounded px-2 py-0.5 odd:bg-blue-50 even:bg-white">
+            {value}
+          </div>
+        ))}
+      </div>
+      {values.length > VISIBLE && (
+        <MoreToggle hidden={values.length - VISIBLE} open={open} onToggle={() => setOpen(!open)} />
+      )}
+    </>
   );
 }

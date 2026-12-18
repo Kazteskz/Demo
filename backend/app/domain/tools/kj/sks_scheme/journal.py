@@ -41,9 +41,11 @@ _HOMOGLYPHS = str.maketrans("ABCEHKMOPTXaceopxyk", "АВСЕНКМОРТХасе
 _SPACES_RE = re.compile(r"\s+")
 # Перенос после «-», «(» или «/» — разрыв внутри марки («ОВК-Б-\nнг(А)»): склеивается без пробела
 _WORD_BREAK_RE = re.compile(r"([-(/])\s*\n\s*")
+# Оптические магистрали «WOP100**», «=WOP101*», «=D00-WOP1»
+_WOP_RE = re.compile(r"^(=|=[^\s-]*-)?WOP\d", re.IGNORECASE)
 _PLACEHOLDER = {"x", "х"}  # «x» латинская и русская в пустой жильности строк-продолжений
 
-# Ключ столбца → допустимые заголовки (после _header); «*» в конце — заголовок начинается так
+# Ключ столбца → допустимые заголовки (после header_text); «*» в конце — заголовок начинается так
 _COLUMNS: dict[str, tuple[str, ...]] = {
     "number": ("номер кабеля", "№ кабеля"),
     "brand": ("тип кабеля", "марка кабеля"),
@@ -67,7 +69,7 @@ class PageTables:
 
 @dataclass(frozen=True)
 class JournalCable:
-    """Кабель из PDF. Длина — число, None (пусто) или текст, если не число."""
+    """Кабель из PDF или Excel. Длина — число, None (пусто) или текст, если не число."""
 
     number: str
     brand: str
@@ -78,7 +80,6 @@ class JournalCable:
     length: float | str | None
     fact: float | str | None
     note: str
-    page: int
 
 
 @dataclass(frozen=True)
@@ -88,7 +89,7 @@ class Journal:
     groups: list[tuple[str, list[JournalCable]]]
 
 
-def _header(value: str) -> str:
+def header_text(value: str) -> str:
     """Заголовок для сравнения: буквы кириллицы вместо латинских двойников, без регистра и лишних пробелов."""
     return _SPACES_RE.sub(" ", value.translate(_HOMOGLYPHS)).strip().lower()
 
@@ -136,7 +137,7 @@ def _layout(table: Sequence[Sequence[str]]) -> tuple[dict[str, int], int] | None
         return None
     columns: dict[str, int] = {}
     for index, value in enumerate(table[0]):
-        header = _header(value)
+        header = header_text(value)
         for key, variants in _COLUMNS.items():
             if key not in columns and _matches(header, variants):
                 columns[key] = index
@@ -144,7 +145,7 @@ def _layout(table: Sequence[Sequence[str]]) -> tuple[dict[str, int], int] | None
         return None
     start = 1
     for index, row in enumerate(table[:3]):
-        if any(_header(cell).startswith("проект") for cell in row):
+        if any(header_text(cell).startswith("проект") for cell in row):
             start = index + 1
     return columns, start
 
@@ -160,6 +161,25 @@ def _cell(row: Sequence[str], columns: dict[str, int], key: str, shift: int = 0)
 def _issue(severity: Severity, code: str, message: str, value: str | None = None) -> Issue:
     """Проблема PDF; привязки к листу и строке нет — номер кабеля в value."""
     return Issue(severity=severity, code=code, message=message, column="Номер кабеля", value=value)
+
+
+def without_wop(issues: Sequence[Issue]) -> list[Issue]:
+    """Проблемы без предупреждений о кабелях WOP (номер — в начале value); ошибки остаются."""
+    return [i for i in issues if i.severity is Severity.ERROR or not _WOP_RE.match(i.value or "")]
+
+
+def duplicate_issues(cables: Sequence[JournalCable]) -> list[Issue]:
+    """Предупреждение на каждый номер, который встречается в журнале несколько раз."""
+    return [
+        _issue(
+            Severity.WARNING,
+            "kj.duplicate",
+            f"Номер кабеля встречается в журнале {count} раза: в Excel попадут все строки, проверьте их.",
+            number,
+        )
+        for number, count in Counter(c.number for c in cables).items()
+        if count > 1
+    ]
 
 
 def read_cables(pages: Sequence[PageTables]) -> tuple[list[JournalCable], list[Issue]]:
@@ -206,7 +226,6 @@ def read_cables(pages: Sequence[PageTables]) -> tuple[list[JournalCable], list[I
                     length=parse_length(_cell(row, columns, "length")),
                     fact=parse_length(_cell(row, columns, "length", shift=1)),
                     note=clean_text(_cell(row, columns, "note")),
-                    page=page.number,
                 )
                 for value in (cable.length, cable.fact):
                     if isinstance(value, str):
@@ -238,23 +257,14 @@ def read_cables(pages: Sequence[PageTables]) -> tuple[list[JournalCable], list[I
                 "В кабельном журнале нет ни одного кабеля: строить нечего.",
             )
         )
-    for number, count in Counter(c.number for c in cables).items():
-        if count > 1:
-            issues.append(
-                _issue(
-                    Severity.WARNING,
-                    "pdf.duplicate",
-                    f"Номер кабеля встречается в журнале {count} раза: в Excel попадут все строки, "
-                    "проверьте их.",
-                    number,
-                )
-            )
+    issues += duplicate_issues(cables)
     return cables, issues
 
 
 def _route(cable: JournalCable) -> str:
-    """«Откуда → Куда» кабеля для сообщений (пусто — «?»)."""
-    return f"{cable.source or '?'} → {cable.target or '?'}"
+    """«Откуда → Куда» кабеля для сообщений: адреса без названий шкафов над ними (пусто — «?»)."""
+    source, target = ((end.splitlines() or ["?"])[-1] for end in (cable.source, cable.target))
+    return f"{source} → {target}"
 
 
 def group_cables(
@@ -291,6 +301,24 @@ def group_cables(
             groups.append((name, []))
         groups[-1][1].append(cable)
     return groups, issues
+
+
+def group_by_units(
+    cables: Sequence[tuple[str, JournalCable]], rules: MountGroups
+) -> tuple[list[tuple[str, list[JournalCable]]], list[Issue]]:
+    """Группы для КЖ из Excel: (монтажная единица из файла, кабель). Указанная единица сохраняется (её могли
+    поправить вручную), порядок — как в файле; пустая и «Прочие кабели» — по правилам, см. group_cables."""
+    groups: dict[str, list[JournalCable]] = {}
+    rest: list[JournalCable] = []
+    for unit, cable in cables:
+        if unit and unit != OTHER_GROUP:
+            groups.setdefault(unit, []).append(cable)
+        else:
+            rest.append(cable)
+    by_rules, issues = group_cables(rest, rules)
+    for name, found in by_rules:
+        groups.setdefault(name, []).extend(found)
+    return list(groups.items()), issues
 
 
 def build(pages: Sequence[PageTables], rules: MountGroups) -> tuple[Journal | None, list[Issue]]:

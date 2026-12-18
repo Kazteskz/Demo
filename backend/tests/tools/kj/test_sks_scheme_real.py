@@ -12,6 +12,7 @@ from openpyxl import Workbook
 from python_calamine import CalamineWorkbook
 
 from app.domain.tools.kj.sks_scheme import layout
+from app.domain.tools.kj.sks_scheme.journal import OUTPUT_SHEET
 from app.tools.base import ToolFile
 from app.tools.kj.sks_scheme import SksSchemeTool, load_rules
 from tests.domain.kj.test_sks_scheme_layout import check_routes, crossings
@@ -94,6 +95,14 @@ def test_real_pdf(tmp_path: Path) -> None:
     out, *schemes, report_path = tool.run(files, tmp_path, {})
     assert [p.name for p in schemes] == ["Схема_Оптика.dxf", "Схема_Коммуникации.dxf", "Схема_Медь.dxf"]
     assert report_path.name == "Отчет_проверки.xlsx"
+    # Полученный Excel на входе: тот же КЖ и те же кабели на схемах
+    excel = files | {"kj": ToolFile(out, OUTPUT_SHEET)}
+    again = tool.prepare(excel)
+    assert again.data is not None and again.data.analysis.on_schemes() == analysis.on_schemes()
+    (tmp_path / "2").mkdir()
+    second, *_ = tool.run(excel, tmp_path / "2", {})
+    tables = [CalamineWorkbook.from_path(str(p)).get_sheet_by_index(0).to_python() for p in (out, second)]
+    assert second.name == out.name and tables[0] == tables[1]
     doc = readfile(schemes[1])
     assert doc.dxfversion == "AC1024"
     assert {layer.dxf.name for layer in doc.layers} >= {

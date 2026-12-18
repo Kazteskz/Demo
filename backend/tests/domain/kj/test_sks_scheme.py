@@ -10,6 +10,7 @@ from app.domain.tools.kj.sks_scheme.journal import (
     clean_text,
     parse_length,
     read_cables,
+    without_wop,
 )
 
 # Шапка как в PDF из Eplan: латинские буквы вместо букв кириллицы, вторая строка — «Проектная / Действит.»
@@ -104,7 +105,7 @@ def test_no_table_and_no_cables() -> None:
 
 def test_length_not_number_and_duplicate_warn() -> None:
     _, issues = read_cables([page(row("(=D00-W1*)", length="-"), row("(=D00-W1*)"))])
-    assert sorted(i.code for i in issues) == ["pdf.duplicate", "pdf.length"]
+    assert sorted(i.code for i in issues) == ["kj.duplicate", "pdf.length"]
     assert all(i.severity == "warning" for i in issues)
 
 
@@ -187,3 +188,11 @@ def test_unknown_number_inside_cabinet_is_grouped_without_warning() -> None:
         (OTHER_GROUP, ["=XYZ-1*", "=XYZ-2*"])
     ]
     assert [i.value for i in issues] == ["=XYZ-2* (=X00+W1-A651.2 → =X00+W2-B41)"]
+
+
+def test_wop_cables_are_kept_without_warnings() -> None:
+    numbers = ("(WOP100**)", "(=WOP101*)", "(=D00-WOP1)", "(=XYZ-1*)")
+    journal, issues = build([page(*(row(number) for number in numbers))], RULES)
+    assert journal is not None
+    assert [c.number for c in journal.groups[0][1]] == ["WOP100**", "=WOP101*", "=D00-WOP1", "=XYZ-1*"]
+    assert [i.value for i in without_wop(issues)] == ["=XYZ-1* (=X00+W1-X1 → =W00+N2-X1)"]

@@ -1,19 +1,41 @@
-"""Кабели для схем из листа КЖ в Excel (результат этапа 1 или КЖ из Eplan): новые (номера со «*»)
-и существующие.
-Длина — из столбца «проект» (вторая строка шапки «Длина (м)»), если он есть."""
+"""Кабели КЖ из листа Excel: результат этапа 1, КЖ из Eplan или PDF, переведённый в Excel.
+
+Столбцы ищутся по заголовкам (латинские двойники букв в них не мешают); длины, кол-во жил, примечание и
+монтажная единица необязательны.
+"""
+
+from collections.abc import Sequence
 
 from app.core.issues import Issue, Severity
-from app.domain.kj.table import Rows, cable_rows, cell, locate_columns
-from app.domain.kj.text import clean
-from app.domain.tools.kj.sks_scheme.journal import JournalCable, cable_number, parse_length
+from app.domain.kj.table import HEADER_SCAN_ROWS, Rows, cable_rows, cell, locate_columns
+from app.domain.kj.text import clean, normalize
+from app.domain.tools.kj.sks_scheme.groups import MountGroups
+from app.domain.tools.kj.sks_scheme.journal import (
+    Journal,
+    JournalCable,
+    cable_number,
+    duplicate_issues,
+    group_by_units,
+    header_text,
+    parse_length,
+)
 from app.domain.tools.kj.sks_scheme.links import Cable, is_dismantled
 
+# Заголовки — после header_text: буквы кириллицы, строчные
 _COLUMNS: dict[str, tuple[str, ...]] = {
     "number": ("№ кабеля", "номер кабеля"),
     "brand": ("тип кабеля", "марка кабеля"),
-    "cores": ("жильность x сечение", "жильность х сечение", "жильность"),
+    "cores": ("жильность х сечение", "жильность"),
     "from": ("откуда", "от куда"),
     "to": ("куда",),
+}
+# Необязательные: начало заголовка; «проект» важнее общей «Длина (м)» над ним
+_OPTIONAL: dict[str, tuple[str, ...]] = {
+    "unit": ("монт",),
+    "used": ("кол-во",),
+    "length": ("проект", "длина"),
+    "fact": ("факт", "действ"),
+    "note": ("примечание",),
 }
 _TITLES = {
     "number": "Номер кабеля",
@@ -26,7 +48,7 @@ _HINT = "Проверьте шапку таблицы: заголовки дол
 
 
 def from_journal(cable: JournalCable) -> Cable:
-    """Кабель этапа 1 (из PDF) в виде для схем."""
+    """Кабель журнала в виде для схем."""
     return Cable(
         cable.number, cable.brand, cable.cores, cable.source, cable.target, cable.note, _number(cable.length)
     )
@@ -37,48 +59,69 @@ def _number(value: float | str | None) -> float | None:
     return float(value) if isinstance(value, int | float) else None
 
 
-def _header_col(rows: Rows, data_start: int, title: str) -> int | None:
-    """Столбец, в шапке которого (над данными) есть ячейка с текстом title; None — нет."""
-    return next(
-        (
-            index
-            for row in rows[:data_start]
-            for index, value in enumerate(row)
-            if clean(value).lower() == title
-        ),
-        None,
-    )
-
-
-def read_sheet(rows: Rows, sheet: str) -> tuple[list[Cable], list[Issue]]:
-    """Все кабели листа с номером; ошибка, если нет столбцов или выводить на схемы нечего (нет кабелей или
-    все демонтируемые)."""
-    layout, issues = locate_columns(rows, sheet, _COLUMNS, _TITLES, _HINT)
-    if layout is None:
-        return [], issues
-    note_col = _header_col(rows, layout.data_start, "примечание")
-    length_col = _header_col(rows, layout.data_start, "проект")
-    cables: list[Cable] = []
-    for _, row in cable_rows(rows, layout):
-        number = cable_number(clean(cell(row, layout.columns["number"])))
-        source = clean(cell(row, layout.columns["from"]))
-        target = clean(cell(row, layout.columns["to"]))
-        if not number or not (source or target or clean(cell(row, layout.columns["brand"]))):
-            continue  # пустая строка или заголовок группы в столбце номера
-        cables.append(
-            Cable(
-                number=number,
-                brand=clean(cell(row, layout.columns["brand"])),
-                cores=clean(cell(row, layout.columns["cores"])),
-                source=source,
-                target=target,
-                note=clean(cell(row, note_col)) if note_col is not None else "",
-                length=_number(parse_length(clean(cell(row, length_col))))
-                if length_col is not None
-                else None,
+def _optional_columns(header: Rows) -> dict[str, int]:
+    """Необязательные столбцы, найденные в строках шапки."""
+    columns: dict[str, int] = {}
+    for key, starts in _OPTIONAL.items():
+        for start in starts:
+            found = next(
+                (col for row in header for col, value in enumerate(row) if str(value).startswith(start)),
+                None,
             )
+            if found is not None:
+                columns[key] = found
+                break
+    return columns
+
+
+def read_sheet(rows: Rows, sheet: str, rules: MountGroups) -> tuple[Journal | None, list[Issue]]:
+    """Журнал листа: все кабели с номером по монтажным единицам. Ошибка — нет столбцов или выводить на схемы
+    нечего (нет кабелей или все демонтируемые); длина не числом и повтор номера — предупреждения."""
+    header = [[header_text(clean(value)) for value in row] for row in rows[:HEADER_SCAN_ROWS]]
+    layout, issues = locate_columns(header, sheet, _COLUMNS, _TITLES, _HINT)
+    if layout is None:
+        return None, issues
+    # Шапка бывает в две строки («проект» и «факт» под «Длина (м)»): смотрим до первой строки с кабелем
+    first = next((index for index, _ in cable_rows(rows, layout)), len(rows))
+    columns = layout.columns | _optional_columns(header[:first])
+
+    def value(row: Sequence[object], key: str) -> str:
+        """Текст ячейки столбца key; столбца нет — пусто."""
+        return clean(cell(row, columns[key])) if key in columns else ""
+
+    cables: list[tuple[str, JournalCable]] = []
+    unit = ""
+    for index in range(first, len(rows)):
+        row = rows[index]
+        unit = normalize(value(row, "unit")) or unit  # объединённая ячейка: значение — в первой строке
+        number = cable_number(value(row, "number"))
+        if not number or not (value(row, "from") or value(row, "to") or value(row, "brand")):
+            continue  # строка-продолжение или заголовок группы в столбце номера
+        cable = JournalCable(
+            number=number,
+            brand=value(row, "brand"),
+            cores=value(row, "cores"),
+            used=value(row, "used"),
+            source=value(row, "from"),
+            target=value(row, "to"),
+            length=parse_length(value(row, "length")),
+            fact=parse_length(value(row, "fact")),
+            note=value(row, "note"),
         )
-    if all(is_dismantled(c.note) for c in cables):
+        issues += [
+            Issue(
+                severity=Severity.WARNING,
+                code="sks.length",
+                message="Длина — не число: в КЖ она попадёт текстом. Исправьте её.",
+                sheet=sheet,
+                row=index + 1,
+                value=length,
+            )
+            for length in (cable.length, cable.fact)
+            if isinstance(length, str)
+        ]
+        cables.append((unit, cable))
+    if all(is_dismantled(c.note) for _, c in cables):
         issues.append(
             Issue(
                 severity=Severity.ERROR,
@@ -88,4 +131,6 @@ def read_sheet(rows: Rows, sheet: str) -> tuple[list[Cable], list[Issue]]:
                 sheet=sheet,
             )
         )
-    return cables, issues
+        return None, issues
+    groups, group_issues = group_by_units(cables, rules)
+    return Journal(groups), issues + duplicate_issues([c for _, c in cables]) + group_issues

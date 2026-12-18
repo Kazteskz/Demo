@@ -24,6 +24,8 @@ from app.tools.kj.input import open_xlsx
 RULES_PATH = Path(__file__).with_name("sks_scheme_rules.json")
 KJ_LABEL = "Кабельный журнал"
 DIRECTORY_LABEL = "Справочник"
+# Пустой справочник по образцу «ПС Боран. Наименование шкафов. Ред 5» (шапки, оформление, список помещений)
+DIRECTORY_TEMPLATE = "Наименование шкафов. Шаблон.xlsx"
 
 
 @dataclass(frozen=True)
@@ -36,9 +38,9 @@ class Rules:
 
 @dataclass(frozen=True)
 class SchemeData:
-    """Проверенные данные: журнал из PDF (None — вход Excel) и разбор связей для схем."""
+    """Проверенные данные: журнал и разбор связей для схем."""
 
-    journal: journal.Journal | None
+    journal: journal.Journal
     analysis: links.Analysis
     directory: Directory
 
@@ -74,26 +76,20 @@ def _read_pdf(path: Path, rules: Rules) -> tuple[journal.Journal | None, list[Is
     return journal.build([journal.PageTables(p.number, p.has_text, p.tables) for p in pages], rules.groups)
 
 
-def _read_kj(
-    file: ToolFile, rules: Rules
-) -> tuple[journal.Journal | None, list[links.Cable] | None, list[Issue]]:
-    """Кабели КЖ: из PDF (с журналом этапа 1) или с выбранного листа Excel."""
+def _read_kj(file: ToolFile, rules: Rules) -> tuple[journal.Journal | None, list[Issue]]:
+    """Журнал из PDF или с выбранного листа Excel."""
     path = file.path
     suffix = path.suffix.lower()
     if suffix == ".pdf":
-        result, issues = _read_pdf(path, rules)
-        if result is None:
-            return None, None, issues
-        return result, [from_journal(c) for _, cables in result.groups for c in cables], issues
+        return _read_pdf(path, rules)
     if suffix != ".xlsx":
-        return None, None, [_error("file.format", f"Файл «{path.name}» не в формате PDF или .xlsx.")]
+        return None, [_error("file.format", f"Файл «{path.name}» не в формате PDF или .xlsx.")]
     sheets, issues = open_xlsx(path)
     if sheets is None:
-        return None, None, issues
+        return None, issues
     if file.sheet is None or file.sheet not in sheets:
         found = ", ".join(f"«{name}»" for name in sheets)
         return (
-            None,
             None,
             [
                 _error(
@@ -101,8 +97,8 @@ def _read_kj(
                 )
             ],
         )
-    cables, sheet_issues = read_sheet(sheets[file.sheet], file.sheet)
-    return None, cables, issues + sheet_issues
+    result, sheet_issues = read_sheet(sheets[file.sheet], file.sheet, rules.groups)
+    return result, issues + sheet_issues
 
 
 def _read_directory(path: Path) -> tuple[Directory | None, list[Issue]]:
@@ -145,7 +141,7 @@ def write_scheme(path: Path, plan: drawing.Drawing) -> None:
 
 
 class SksSchemeTool(PreparedTool[SchemeData]):
-    """КЖ (PDF или Excel) + справочник → КЖ в Excel (для PDF), DXF на каждую схему, отчёт проверки."""
+    """КЖ (PDF или Excel) + справочник → КЖ в Excel, DXF на каждую схему, отчёт проверки."""
 
     info = ToolInfo(
         id="sks-scheme",
@@ -153,7 +149,7 @@ class SksSchemeTool(PreparedTool[SchemeData]):
         accent="teal",
         description="Схемы кабельных связей по кабельному журналу: новые кабели (со «*») — сплошной линией, "
         "существующие — пунктиром. "
-        "Из PDF — ещё и полный КЖ в Excel по монтажным единицам. "
+        "И полный КЖ в Excel: с названиями шкафов, по монтажным единицам. "
         "Шкафы — по справочнику «Наименование шкафов».",
         inputs=[
             ToolInput(
@@ -170,6 +166,7 @@ class SksSchemeTool(PreparedTool[SchemeData]):
                 title="Справочник шкафов",
                 description="«<ПС>. Наименование шкафов. Ред N.xlsx» с листами «Шкафы» и «Помещения»: "
                 "помещения и названия — из столбца «Полное наименование в проекте PAS».",
+                template=DIRECTORY_TEMPLATE,
             ),
         ],
     )
@@ -179,38 +176,40 @@ class SksSchemeTool(PreparedTool[SchemeData]):
         rules, issues = load_rules()
         if rules is None:
             return Prepared(issues)
-        result, cables, kj_issues = _read_kj(files["kj"], rules)
+        result, kj_issues = _read_kj(files["kj"], rules)
         directory, dir_issues = _read_directory(files["directory"].path)
-        issues += tag_file(kj_issues, KJ_LABEL) + tag_file(dir_issues, DIRECTORY_LABEL)
-        if cables is None or directory is None or has_errors(issues):
+        issues += tag_file(journal.without_wop(kj_issues), KJ_LABEL) + tag_file(dir_issues, DIRECTORY_LABEL)
+        if result is None or directory is None or has_errors(issues):
             return Prepared(issues)
+        cables = [from_journal(c) for _, group in result.groups for c in group]
         analysis = links.analyze(cables, directory, rules.schemes)
-        return Prepared(issues + links.issues(analysis), SchemeData(result, analysis, directory))
+        return Prepared(
+            issues + journal.without_wop(links.issues(analysis)), SchemeData(result, analysis, directory)
+        )
 
     def produce(
         self, data: SchemeData, files: dict[str, ToolFile], out_dir: Path, params: Params
     ) -> list[Path]:
-        """КЖ в Excel (только для PDF; все кабели журнала),
+        """КЖ в Excel (все кабели журнала; имя — как у входного файла),
         «Схема_<…>.dxf» на каждую схему с кабелями и «Отчет_проверки.xlsx»."""
         outputs: list[Path] = []
-        if data.journal is not None:
 
-            def describe(address: str) -> str:
-                return links.with_name(address, data.directory)
+        def describe(address: str) -> str:
+            return links.with_name(address, data.directory)
 
-            path = out_dir / f"{files['kj'].path.stem}.xlsx"
-            write_grouped_table(
-                path,
-                sheet=journal.OUTPUT_SHEET,
-                header=journal.OUTPUT_HEADER,
-                header_merges=journal.OUTPUT_HEADER_MERGES,
-                groups=[
-                    (name, [journal.output_rows(c, describe) for c in cables])
-                    for name, cables in data.journal.groups
-                ],
-                widths=journal.OUTPUT_WIDTHS,
-            )
-            outputs.append(path)
+        path = out_dir / f"{files['kj'].path.stem}.xlsx"
+        write_grouped_table(
+            path,
+            sheet=journal.OUTPUT_SHEET,
+            header=journal.OUTPUT_HEADER,
+            header_merges=journal.OUTPUT_HEADER_MERGES,
+            groups=[
+                (name, [journal.output_rows(c, describe) for c in cables])
+                for name, cables in data.journal.groups
+            ],
+            widths=journal.OUTPUT_WIDTHS,
+        )
+        outputs.append(path)
         for scheme in data.analysis.schemes:
             path = out_dir / f"{scheme.file}.dxf"
             write_scheme(path, layout.build(scheme, data.analysis.nodes))

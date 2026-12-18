@@ -1,5 +1,5 @@
-/** Тесты ячейки «Значение»: короткий список целиком, длинный — с «ещё N» и подсказкой. */
-import { render, screen } from '@testing-library/react';
+/** Тесты ячейки «Значение»: короткий список целиком, длинный — раскрывается по нажатию. */
+import { fireEvent, render, screen } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import { ValuesCell } from './ValuesCell';
 
@@ -10,9 +10,14 @@ describe('ValuesCell', () => {
     expect(screen.getByText('=D00+RR')).toBeInTheDocument();
   });
 
-  it('длинный список обрезает и пишет, сколько скрыто', () => {
+  it('длинный список раскрывается и сворачивается по нажатию', () => {
     render(<ValuesCell values={['a', 'b', 'c', 'd', 'e']} />);
     expect(screen.getByText('и ещё 2')).toBeInTheDocument();
+    expect(screen.queryByText('e')).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByText('и ещё 2'));
+    expect(screen.getByText('e')).toBeInTheDocument();
+    fireEvent.click(screen.getByText('Свернуть'));
     expect(screen.queryByText('e')).not.toBeInTheDocument();
   });
 

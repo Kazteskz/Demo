@@ -44,6 +44,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/tools/{tool_id}/templates/{key}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Download Template
+         * @description Пустой шаблон входного файла (ToolInput.template) с его русским именем.
+         */
+        get: operations["download_template_api_tools__tool_id__templates__key__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/tools/{tool_id}/jobs": {
         parameters: {
             query?: never;
@@ -325,7 +345,8 @@ export interface components {
          *
          *     key — имя поля формы; accept — допустимые расширения; sheet_select — пользователь выбирает лист,
          *     default_sheet — лист, выбранный сразу после загрузки (если он есть в файле);
-         *     multiple — в поле можно загрузить несколько файлов (выбор листа для них не предусмотрен).
+         *     multiple — в поле можно загрузить несколько файлов (выбор листа для них не предусмотрен);
+         *     template — имя пустого шаблона для скачивания (файл в tools/<раздел>/templates/), None — шаблона нет.
          */
         ToolInput: {
             /** Key */
@@ -356,6 +377,8 @@ export interface components {
              * @default false
              */
             multiple: boolean;
+            /** Template */
+            template?: string | null;
         };
         /**
          * ToolParam
@@ -477,6 +500,36 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ToolInfo"][];
+                };
+            };
+        };
+    };
+    download_template_api_tools__tool_id__templates__key__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                tool_id: string;
+                key: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };

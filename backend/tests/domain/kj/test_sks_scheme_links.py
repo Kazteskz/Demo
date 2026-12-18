@@ -10,6 +10,7 @@ from app.domain.tools.kj.sks_scheme.directory import (
     parse_directory,
 )
 from app.domain.tools.kj.sks_scheme.drawing import Polyline
+from app.domain.tools.kj.sks_scheme.groups import parse_groups
 from app.domain.tools.kj.sks_scheme.layout import build
 from app.domain.tools.kj.sks_scheme.links import (
     Cable,
@@ -43,6 +44,8 @@ RULES = parse_schemes(
         ]
     }
 )
+
+GROUPS = parse_groups({"groups": [{"name": "ОПУ", "patterns": [r"^=D00-W\d+\*?$"]}]})
 
 
 def directory():
@@ -248,10 +251,60 @@ def test_sheet_takes_all_cables() -> None:
         ["=D00-W1*", *ends, "Вновь"],
         ["=D00-W2", *ends, "Существующий"],
     ]
-    cables, problems = read_sheet(rows, "КЖ")
-    assert problems == [] and [c.number for c in cables] == ["=D00-W1*", "=D00-W2"]
-    _, problems = read_sheet([header, ["=D00-W2", *ends, "Демонтируемый кабель"]], "КЖ")
+    journal, problems = read_sheet(rows, "КЖ", GROUPS)
+    assert problems == [] and journal is not None
+    assert [(n, [c.number for c in cs]) for n, cs in journal.groups] == [("ОПУ", ["=D00-W1*", "=D00-W2"])]
+    _, problems = read_sheet([header, ["=D00-W2", *ends, "Демонтируемый кабель"]], "КЖ", GROUPS)
     assert [i.code for i in problems] == ["sks.no_cables"]
+
+
+def test_sheet_converted_from_pdf() -> None:
+    """Шапка с латинскими двойниками букв в две строки: читаются и длины, и примечание."""
+    rows = [
+        ["№ кабеля", "Tип кaбeля", "Жильнocть X Ceчeниe", "Koл-вo иcп. жил", "Откуда", "Куда", "Длинa (м)",
+         "", "Пpимeчaниe"],
+        ["", "", "", "", "", "", "Пpoeктнaя", "Дeйcтвит.", ""],
+        ["(=D00-W1*)", "NYCY", "7x1,5", "4", "=X00+W1-X1", "=X00+W2-X1", 20.0, 21.5, "Вновь"],
+        ["", "", "x", "", "=X00+W1-X2", "", "", "", ""],
+        ["(=D00-W1*)", "NYCY", "7x1,5", "4", "=X00+W1-X1", "=X00+W2-X1", "-", "", "Вновь"],
+    ]  # fmt: skip
+    journal, problems = read_sheet(rows, "Sheet1", GROUPS)
+    assert journal is not None
+    first, second = journal.groups[0][1]
+    assert (first.number, first.used, first.length, first.fact, first.note) == (
+        "=D00-W1*",
+        "4",
+        20,
+        21.5,
+        "Вновь",
+    )
+    assert second.length == "-"
+    assert [(i.code, i.row, i.value) for i in problems] == [
+        ("sks.length", 5, "-"),
+        ("kj.duplicate", None, "=D00-W1*"),
+    ]
+
+
+def test_sheet_keeps_units_from_file() -> None:
+    """Единица из файла сохраняется, «Прочие кабели» и пустая — определяются по правилам."""
+    header = ["Монт. единица", "Номер кабеля", "Тип кабеля", "Жильность", "Откуда", "Куда"]
+    ends = ["NYCY", "2x1", "=X00+W1-X1", "=X00+W2-X1"]
+    rows = [
+        header,
+        ["", "=D00-W1*", *ends],
+        ["Моя группа", "=D00-W2*", *ends],
+        ["", "=D00-W3*", *ends],
+        ["Прочие кабели", "=D00-W4*", *ends],
+        ["", "=XYZ-5*", *ends],
+    ]
+    journal, problems = read_sheet(rows, "КЖ", GROUPS)
+    assert journal is not None
+    assert [(n, [c.number for c in cs]) for n, cs in journal.groups] == [
+        ("Моя группа", ["=D00-W2*", "=D00-W3*"]),
+        ("ОПУ", ["=D00-W1*", "=D00-W4*"]),
+        ("Прочие кабели", ["=XYZ-5*"]),
+    ]
+    assert [i.code for i in problems] == ["kj.group"]
 
 
 def test_full_name_gives_room_and_name() -> None:

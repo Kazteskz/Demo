@@ -17,7 +17,8 @@ class ToolInput(BaseModel):
 
     key — имя поля формы; accept — допустимые расширения; sheet_select — пользователь выбирает лист,
     default_sheet — лист, выбранный сразу после загрузки (если он есть в файле);
-    multiple — в поле можно загрузить несколько файлов (выбор листа для них не предусмотрен).
+    multiple — в поле можно загрузить несколько файлов (выбор листа для них не предусмотрен);
+    template — имя пустого шаблона для скачивания (файл в tools/<раздел>/templates/), None — шаблона нет.
     """
 
     key: str
@@ -27,6 +28,7 @@ class ToolInput(BaseModel):
     sheet_select: bool = False
     default_sheet: str | None = None
     multiple: bool = False
+    template: str | None = None
 
 
 class ToolParam(BaseModel):

@@ -1,6 +1,7 @@
 /** Рабочая область инструмента: шаги «Загрузка → Проверка → Результат» поверх useJobFlow. */
 import { Alert, Button, Card, Spin, Steps } from 'antd';
 import type { ToolInfo } from '@/shared/api/types';
+import { templateUrl } from './api';
 import { CheckReport } from './CheckReport';
 import { FileDrop } from './FileDrop';
 import { InputSummary } from './InputSummary';
@@ -40,6 +41,7 @@ export function JobRunner({ tool }: { tool: ToolInfo }) {
                   input={input}
                   files={flow.files[input.key] ?? []}
                   disabled={flow.checking}
+                  templateHref={input.template ? templateUrl(tool.id, input.key) : undefined}
                   onSelect={(files) => flow.selectFiles(input.key, files)}
                   onRemove={(name) => flow.removeFile(input.key, name)}
                 />

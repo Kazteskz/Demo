@@ -1,12 +1,15 @@
-/** Поле загрузки входного файла инструмента (перетаскивание или выбор); у входа multiple — нескольких. */
-import { FileExcelOutlined, InboxOutlined } from '@ant-design/icons';
-import { Tag, Typography, Upload } from 'antd';
+/** Поле загрузки входного файла инструмента (перетаскивание или выбор); у входа multiple — нескольких;
+ * у входа с шаблоном — ссылка на пустой шаблон. */
+import { DownloadOutlined, FileExcelOutlined, InboxOutlined } from '@ant-design/icons';
+import { Button, Tag, Typography, Upload } from 'antd';
 import type { ToolInput } from '@/shared/api/types';
 
 interface Props {
   input: ToolInput;
   files: File[];
   disabled: boolean;
+  /** Адрес пустого шаблона этого входа; не задан — ссылки нет. */
+  templateHref?: string;
   onSelect: (files: File[]) => void;
   onRemove: (name: string) => void;
 }
@@ -14,8 +17,9 @@ interface Props {
 /**
  * Принимает файлы с расширением из input.accept; они не отправляются сами — их забирает onSelect
  * (одним списком на каждый выбор). У входа multiple под полем — выбранные файлы, каждый можно убрать.
+ * Под полем — «Скачать пустой шаблон», если передан templateHref.
  */
-export function FileDrop({ input, files, disabled, onSelect, onRemove }: Props) {
+export function FileDrop({ input, files, disabled, templateHref, onSelect, onRemove }: Props) {
   const single = !input.multiple ? files[0] : undefined;
   const hint = input.multiple
     ? files.length
@@ -46,6 +50,19 @@ export function FileDrop({ input, files, disabled, onSelect, onRemove }: Props) 
           {hint}
         </Typography.Text>
       </Upload.Dragger>
+      {templateHref && (
+        <div>
+          <Button
+            type="link"
+            icon={<DownloadOutlined />}
+            href={templateHref}
+            download
+            className="!px-0"
+          >
+            Скачать пустой шаблон
+          </Button>
+        </div>
+      )}
       {input.multiple && files.length > 0 && (
         <div className="flex flex-wrap gap-2">
           {files.map((file) => (
