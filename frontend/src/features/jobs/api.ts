@@ -37,7 +37,7 @@ export function downloadUrl(jobId: string, filename: string): string {
   return `/api/jobs/${jobId}/files/${encodeURIComponent(filename)}`;
 }
 
-/** Адрес пустого шаблона входного файла (у входа задан ToolInput.template). */
+/** Адрес шаблона входного файла (у входа задан ToolInput.template). */
 export function templateUrl(toolId: string, inputKey: string): string {
   return `/api/tools/${encodeURIComponent(toolId)}/templates/${encodeURIComponent(inputKey)}`;
 }

@@ -17,6 +17,6 @@ def list_tools() -> list[ToolInfo]:
 
 @router.get("/{tool_id}/templates/{key}", response_class=FileResponse)
 def download_template(tool_id: str, key: str) -> FileResponse:
-    """Пустой шаблон входного файла (ToolInput.template) с его русским именем."""
+    """Шаблон входного файла (ToolInput.template) с его русским именем."""
     path = tools_service.template_path(tool_id, key)
     return FileResponse(path, filename=path.name)

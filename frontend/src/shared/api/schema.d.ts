@@ -53,7 +53,7 @@ export interface paths {
         };
         /**
          * Download Template
-         * @description Пустой шаблон входного файла (ToolInput.template) с его русским именем.
+         * @description Шаблон входного файла (ToolInput.template) с его русским именем.
          */
         get: operations["download_template_api_tools__tool_id__templates__key__get"];
         put?: never;
@@ -346,7 +346,7 @@ export interface components {
          *     key — имя поля формы; accept — допустимые расширения; sheet_select — пользователь выбирает лист,
          *     default_sheet — лист, выбранный сразу после загрузки (если он есть в файле);
          *     multiple — в поле можно загрузить несколько файлов (выбор листа для них не предусмотрен);
-         *     template — имя пустого шаблона для скачивания (файл в tools/<раздел>/templates/), None — шаблона нет.
+         *     template — имя шаблона для скачивания (файл в tools/<раздел>/templates/), None — шаблона нет.
          */
         ToolInput: {
             /** Key */

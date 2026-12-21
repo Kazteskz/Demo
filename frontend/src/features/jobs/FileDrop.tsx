@@ -1,5 +1,5 @@
 /** Поле загрузки входного файла инструмента (перетаскивание или выбор); у входа multiple — нескольких;
- * у входа с шаблоном — ссылка на пустой шаблон. */
+ * у входа с шаблоном — ссылка на шаблон. */
 import { DownloadOutlined, FileExcelOutlined, InboxOutlined } from '@ant-design/icons';
 import { Button, Tag, Typography, Upload } from 'antd';
 import type { ToolInput } from '@/shared/api/types';
@@ -8,7 +8,7 @@ interface Props {
   input: ToolInput;
   files: File[];
   disabled: boolean;
-  /** Адрес пустого шаблона этого входа; не задан — ссылки нет. */
+  /** Адрес шаблона этого входа; не задан — ссылки нет. */
   templateHref?: string;
   onSelect: (files: File[]) => void;
   onRemove: (name: string) => void;
@@ -17,7 +17,7 @@ interface Props {
 /**
  * Принимает файлы с расширением из input.accept; они не отправляются сами — их забирает onSelect
  * (одним списком на каждый выбор). У входа multiple под полем — выбранные файлы, каждый можно убрать.
- * Под полем — «Скачать пустой шаблон», если передан templateHref.
+ * Под полем — «Скачать шаблон», если передан templateHref.
  */
 export function FileDrop({ input, files, disabled, templateHref, onSelect, onRemove }: Props) {
   const single = !input.multiple ? files[0] : undefined;
@@ -59,7 +59,7 @@ export function FileDrop({ input, files, disabled, templateHref, onSelect, onRem
             download
             className="!px-0"
           >
-            Скачать пустой шаблон
+            Скачать шаблон
           </Button>
         </div>
       )}

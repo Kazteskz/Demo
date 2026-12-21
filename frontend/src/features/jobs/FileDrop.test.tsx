@@ -1,4 +1,4 @@
-/** Тесты поля загрузки: ссылка на пустой шаблон есть только у входа с шаблоном. */
+/** Тесты поля загрузки: ссылка на шаблон есть только у входа с шаблоном. */
 import { render, screen } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import type { ToolInput } from '@/shared/api/types';
@@ -29,12 +29,12 @@ function renderDrop(templateHref?: string) {
 describe('FileDrop', () => {
   it('показывает ссылку на шаблон', () => {
     renderDrop('/api/tools/sks-scheme/templates/directory');
-    const link = screen.getByRole('link', { name: /Скачать пустой шаблон/ });
+    const link = screen.getByRole('link', { name: /Скачать шаблон/ });
     expect(link).toHaveAttribute('href', '/api/tools/sks-scheme/templates/directory');
   });
 
   it('без шаблона ссылки нет', () => {
     renderDrop();
-    expect(screen.queryByText('Скачать пустой шаблон')).not.toBeInTheDocument();
+    expect(screen.queryByText('Скачать шаблон')).not.toBeInTheDocument();
   });
 });
