@@ -1,19 +1,21 @@
-/** Разделы приложения в шапке: «КЖ» и «Смета». */
+/** Разделы приложения в шапке: «КЖ», «Смета» и «Обследование». */
 import { Menu } from 'antd';
 import { Link, useLocation } from 'react-router';
 
-/** Раздел «Смета» и его инструменты живут под /estimate, всё остальное — раздел «КЖ». */
-const ESTIMATE_PATH = '/estimate';
+/** Разделы со своим адресом; всё, что не под ними, — раздел «КЖ». */
+const SECTION_PATHS = { estimate: '/estimate', survey: '/survey' } as const;
 
 const items = [
   { key: 'kj', label: <Link to="/">КЖ</Link> },
-  { key: 'estimate', label: <Link to={ESTIMATE_PATH}>Смета</Link> },
+  { key: 'estimate', label: <Link to={SECTION_PATHS.estimate}>Смета</Link> },
+  { key: 'survey', label: <Link to={SECTION_PATHS.survey}>Обследование</Link> },
 ];
 
 /** Горизонтальное меню разделов; активный раздел выбирается по текущему адресу. */
 export function HeaderNav() {
   const { pathname } = useLocation();
-  const selected = pathname.startsWith(ESTIMATE_PATH) ? 'estimate' : 'kj';
+  const selected =
+    Object.entries(SECTION_PATHS).find(([, path]) => pathname.startsWith(path))?.[0] ?? 'kj';
 
   return (
     <Menu

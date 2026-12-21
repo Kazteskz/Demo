@@ -1,1 +1,1 @@
-"""Логика инструментов по разделам: domain/tools/kj/<id>/ и domain/tools/estimate/<id>/."""
+"""Логика инструментов по разделам: domain/tools/<раздел>/<id>/ (kj, estimate, survey)."""

@@ -1,0 +1,61 @@
+{
+  "rooms": [
+    {"name": "ОПУ", "description": "Общеподстанционный пункт управления", "code": ""},
+    {"name": "ОПУ. РЩ", "description": "Помещение распределительных щитов", "code": ""},
+    {"name": "ОПУ. СДТУ", "description": "Комната средств диспетчерского и технологического управления", "code": "=D00+LER"},
+    {"name": "ОПУ. ГЩУ", "description": "Главный щит управления", "code": "=D00+OR"},
+    {"name": "ОПУ. РЗА", "description": "Кабинет РЗиЭ", "code": "=D00+RR"},
+    {"name": "ОПУ. СГП", "description": "Помещение системы гарантированного питания", "code": ""},
+    {"name": "КРУ-10кВ", "description": "Комплектное распределительное устройство 10 кВ", "code": ""},
+    {"name": "ОРУ-110", "description": "Открытое распределительное устройство 110 кВ", "code": "=E40"},
+    {"name": "ОРУ-220", "description": "Открытое распределительное устройство 220 кВ", "code": "=D40"}
+  ],
+  "room_rules": [
+    {"pattern": "^=D00\\+LER$", "room": "ОПУ. СДТУ"},
+    {"pattern": "^=D00\\+OR$", "room": "ОПУ. ГЩУ"},
+    {"pattern": "^=D00\\+RR$", "room": "ОПУ. РЗА"},
+    {"pattern": "^=D00\\+W3$", "room": "ОПУ. ГЩУ"},
+    {"pattern": "^=(D|E|F|H|W|X)\\d{2}[a-zA-Z]?\\+(U|W|N)\\d+", "room": "ОПУ. РЩ"},
+    {"pattern": "^=D40\\+S\\d+", "room": "ОРУ-220"},
+    {"pattern": "^=E40\\+S\\d+", "room": "ОРУ-110"},
+    {"pattern": "^=K\\d+\\+(Q|S|U)\\d+", "room": "КРУ-10кВ"},
+    {"pattern": "^=L\\d+\\+(Q|S|U)\\d+", "room": "ЗРУ-6кВ"},
+    {"pattern": "\\+A\\d*_Patch", "room": "ОПУ"},
+    {"pattern": "\\+D\\d*_Patch", "room": "КРУ-10кВ"}
+  ],
+  "unknown_room": "УТОЧНИТЬ",
+  "exclude": [
+    "^=D00\\+(COM|SKS|EXT|BOX|INSIDE|OUTSIDE|CS)$",
+    "^=[A-Z]\\d{2}\\+VT\\d+$",
+    "^=[A-Z]\\d{2}\\+S0$"
+  ],
+  "en100": [
+    {"key": "7SA6__EE", "value": "да", "comment": "Серия 7SA6xx (HW EE)"},
+    {"key": "7SA6__FF", "value": "да", "comment": "Серия 7SA6xx (HW FF)"},
+    {"key": "7SJ62__EE", "value": "да", "comment": "7SJ62x (HW EE)"},
+    {"key": "7SJ63__EE", "value": "да", "comment": "7SJ63x (HW EE)"},
+    {"key": "7SJ64__DD", "value": "да", "comment": "7SJ64x (HW DD)"},
+    {"key": "7SJ64__EE", "value": "да", "comment": "7SJ64x (HW EE)"},
+    {"key": "7UT61__EE", "value": "да", "comment": "Серия 7UT61x (HW EE)"},
+    {"key": "7UT613_EE", "value": "да", "comment": "Дифзащита 7UT613 (HW EE)"},
+    {"key": "7UT613_FF", "value": "да", "comment": "Дифзащита 7UT613 (HW FF)"},
+    {"key": "6MD664_FF", "value": "да", "comment": "Контроллер 6MD664 (HW FF)"},
+    {"key": "6MD664_EE", "value": "да", "comment": "Контроллер 6MD664 (HW EE)"},
+    {"key": "7UM62__EE", "value": "да", "comment": "Защита генератора (типовая)"},
+    {"key": "7SD61__EE", "value": "да", "comment": "Дифзащита линии (типовая)"},
+    {"key": "7SS522_ANY", "value": "нет", "comment": "ДЗШ 7SS522 — протокол МЭК-103!"}
+  ],
+  "limits": {
+    "en100_ring": 30,
+    "iec103_segment": 25,
+    "digsi_segment": 30,
+    "digsi_total": 230
+  },
+  "iec103": {
+    "REG-DA": {"network": "103F", "subscribers": 1},
+    "7SS522": {"network": "103F", "subscribers": 9},
+    "A8000": {"network": "103C", "subscribers": 1},
+    "miniRTU": {"network": "103C", "subscribers": 1},
+    "7KG6000": {"network": "103T", "subscribers": 1}
+  }
+}

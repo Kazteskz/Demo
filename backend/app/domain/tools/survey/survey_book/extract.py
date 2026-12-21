@@ -1,0 +1,470 @@
+"""Разбор листов SAS: кольца PROFIBUS, шины DIGSI, сеть МЭК-103 (REG-DA, 7SS522, A8000), датчики 7KG6000,
+ведомость оборудования и реестр всех шкафов. Всё, что не удалось разобрать, — в лог.
+"""
+
+import re
+from collections import Counter
+from collections.abc import Sequence
+from dataclasses import dataclass, field
+
+from app.domain.tools.survey.survey_book.page import (
+    Frame,
+    Kind,
+    Page,
+    Word,
+    cabinet_code,
+    cabinet_prefix,
+    joined,
+    text_lines,
+)
+from app.domain.tools.survey.survey_book.text import clean_code, code_key, normalize_text
+
+DESIGNATION_RE = re.compile(r"-F\d+")
+SERIES_RE = re.compile(r"(?:7UT|7SA|7SJ|6MD|7SS|7UM|7SD|7VE|7VK|7SK|7RW)\d+[A-Z]?")
+SIMEAS_RE = re.compile(r"7KG6\d{3}\S*")
+_P_RE = re.compile(r"-P\d+")
+_DEVICE_RE = re.compile(r"-[A-Z]\d+")
+_PANEL_RE = re.compile(r"\d+[PРП]|[IVX]+|п\.\s*№?\d+")
+_VOLTAGE_OBJECT_RE = re.compile(r"(?:ВЛ|КЛ|Л)(?:[-\s]?\d+\s*кВ)?$", re.IGNORECASE)
+_QUOTED_RE = re.compile(r"[\"«]([^\"»]+)[\"»]")
+# Слова на схемах колец и шин, которые не относятся к подписи шкафа: клеммы, жилы, порты
+_PIN_RE = re.compile(r"\d{1,2}|SH|BN|GN|Tx|Rx|A|B|C|F|-X\d+|-R\d+|\d+/\d+.*|.*/\d+\.\d+")
+_SERIES_GAP = 22.0  # серия прибора — под обозначением, не дальше, пт
+_COLUMN = 30.0  # допуск по горизонтали между обозначением и серией, пт
+_CAPTION_GAP = 14.0  # строки подписи шкафа идут подряд, пт
+_FEEDER_GAP = 50.0  # подпись присоединения под датчиком 7KG6000, пт
+
+
+@dataclass(frozen=True)
+class Event:
+    """Запись лога разбора: страница, тип события, код или текст, описание для инженера."""
+
+    page: str
+    kind: str
+    value: str
+    message: str
+
+
+@dataclass
+class CabinetInfo:
+    """Что известно о шкафе из PDF: панель, объект, линия, наименование в SAS, страницы."""
+
+    code: str
+    panel: str = ""
+    object: str = ""
+    line: str = ""
+    sas_name: str = ""
+    pages: set[int] = field(default_factory=set)
+
+
+@dataclass(frozen=True)
+class Terminal:
+    """Терминал SIPROTEC на кольце или шине: шкаф, обозначение, серия, номер кольца/шины, порядок."""
+
+    cabinet: str
+    device: str
+    series: str
+    network: int
+    order: int
+    page: int
+
+
+@dataclass(frozen=True)
+class Iec103Device:
+    """Прибор сети МЭК-103 с листа IEC 60870-5-103: тип «REG-DA», «7SS522», «A8000», «miniRTU»."""
+
+    cabinet: str
+    device: str
+    kind: str
+    model: str
+    object: str
+    page: int
+
+
+@dataclass(frozen=True)
+class Simeas:
+    """Датчик 7KG6000: шкаф установки, обозначение, тип, присоединение (что измеряет) и подпись линии."""
+
+    location: str
+    device: str
+    model: str
+    feeder: str
+    line: str
+    port: str
+    sheet: str
+    page: int
+
+
+@dataclass
+class Project:
+    """Всё, что извлечено из PDF SAS."""
+
+    substation: str | None
+    cabinets: dict[str, CabinetInfo]
+    rings: list[Terminal]
+    digsi: list[Terminal]
+    iec103: list[Iec103Device]
+    simeas: list[Simeas]
+    log: list[Event]
+    kinds: Counter[Kind]
+
+
+def _split_caption(text: str) -> tuple[str, str]:
+    """Подпись шкафа → (объект, линия): «ВЛ-220кВ Янко» → («ВЛ-220кВ», «Янко»), «СВ-220» → («СВ-220», «»)."""
+    words = text.split()
+    if len(words) > 1 and _VOLTAGE_OBJECT_RE.match(words[0]):
+        return words[0], " ".join(words[1:])
+    return text, ""
+
+
+def _bottom_caption(page: Page, frame: Frame) -> tuple[str, str, str]:
+    """Панель и подпись внизу рамки кольца или шины: строка «N 32P» и до двух строк над ней.
+
+    Возвращает (панель, объект, линия); пустые строки — если подписи нет.
+    """
+    inside = [w for w in page.words if frame.contains(w, 4) and not _PIN_RE.fullmatch(w.text)]
+    lines = text_lines(inside)
+    for index in range(len(lines) - 1, -1, -1):
+        line = lines[index]
+        texts = [w.text for w in line]
+        if "N" in texts and texts.index("N") + 1 < len(texts):
+            panel = texts[texts.index("N") + 1]
+        elif texts[0].startswith("N") and _PANEL_RE.fullmatch(texts[0][1:]):
+            panel = texts[0][1:]
+        else:
+            continue
+        caption: list[list[Word]] = []
+        top = line[0].top
+        for upper in reversed(lines[max(0, index - 2) : index]):
+            if top - upper[0].top > _CAPTION_GAP:
+                break
+            caption.insert(0, upper)
+            top = upper[0].top
+        text = normalize_text(" ".join(joined(c) for c in caption), full=True)
+        return normalize_text(panel, full=False), *_split_caption(text)
+    return "", "", ""
+
+
+def _devices(page: Page) -> list[tuple[Frame, Word, str]]:
+    """Терминалы листа: (рамка шкафа, обозначение -F…, серия под ним). Без серии — не терминал."""
+    found: list[tuple[Frame, Word, str]] = []
+    for word in page.words:
+        if not DESIGNATION_RE.fullmatch(word.text):
+            continue
+        series = [
+            w
+            for w in page.words
+            if SERIES_RE.match(w.text)
+            and 0 < w.top - word.top <= _SERIES_GAP
+            and abs(w.x0 - word.x0) <= _COLUMN
+        ]
+        frame = page.frame_of(word)
+        if series and frame:
+            found.append((frame, word, min(series, key=lambda w: w.top).text))
+    return found
+
+
+def _info(project: Project, code: str) -> CabinetInfo:
+    """Сведения о шкафе по коду (одна запись на ключ кода); создаётся при первом обращении."""
+    key = code_key(code)
+    if key not in project.cabinets:
+        project.cabinets[key] = CabinetInfo(code)
+    return project.cabinets[key]
+
+
+def _fill(info: CabinetInfo, panel: str = "", obj: str = "", line: str = "", sas_name: str = "") -> None:
+    """Дополняет сведения о шкафе: первое найденное значение не перезаписывается."""
+    info.panel = info.panel or panel
+    info.object = info.object or obj
+    info.line = info.line or line
+    info.sas_name = info.sas_name or sas_name
+
+
+def _network(project: Project, pages: Sequence[Page], kind: Kind) -> list[Terminal]:
+    """Кольца PROFIBUS или шины DIGSI: рамки слева направо, внутри — сверху вниз; номер — из названия листа.
+
+    Кольцо на нескольких листах продолжает нумерацию. Лист без номера в названии — в лог, номер 0.
+    """
+    result: list[Terminal] = []
+    order: Counter[int] = Counter()
+    name = "Кольцо" if kind is Kind.RING else "Шина"
+    for page in pages:
+        if page.kind is not kind:
+            continue
+        network = page.index or 0
+        if page.index is None:
+            project.log.append(
+                Event(
+                    page.label,
+                    "Нет номера",
+                    name,
+                    f"В названии листа нет номера ({name.lower()} №N): "
+                    "номер не определён, укажите его вручную.",
+                )
+            )
+        devices = sorted(_devices(page), key=lambda d: (d[0].x0, d[1].top))
+        if not devices:
+            project.log.append(
+                Event(
+                    page.label, "Пустой лист", name, "На листе не найдено терминалов SIPROTEC (-F… с серией)."
+                )
+            )
+        for frame in sorted({id(d[0]): d[0] for d in devices}.values(), key=lambda f: f.x0):
+            assert frame.code is not None
+            info = _info(project, frame.code)
+            info.pages.add(page.number)
+            panel, obj, line = _bottom_caption(page, frame)
+            _fill(info, panel, obj, line)
+        for frame, word, series in devices:
+            assert frame.code is not None
+            order[network] += 1
+            result.append(
+                Terminal(
+                    _info(project, frame.code).code, word.text, series, network, order[network], page.number
+                )
+            )
+    return result
+
+
+def _iec103(project: Project, pages: Sequence[Page]) -> list[Iec103Device]:
+    """Приборы листов IEC 60870-5-103: REG-DA, ДЗШ 7SS522, контроллеры A8000 и miniRTU."""
+    result: list[Iec103Device] = []
+    seen: set[tuple[str, str]] = set()
+    for page in pages:
+        if page.kind is not Kind.IEC103:
+            continue
+        for word in page.words:
+            text = word.text.upper()
+            if text == "REG-DA":
+                kind = "REG-DA"
+            elif text.startswith("7SS52"):
+                kind = "7SS522"
+            elif re.fullmatch(r"CP-\d{4}|A8000", text):
+                kind = "A8000"
+            elif text == "MINIRTU":
+                kind = "miniRTU"
+            else:
+                continue
+            above = [
+                w
+                for w in page.words
+                if _DEVICE_RE.fullmatch(w.text)
+                and 0 < word.top - w.top <= 25
+                and abs(w.x0 - word.x0) <= _COLUMN
+            ]
+            frame = page.frame_of(word)
+            if not above or frame is None or frame.code is None:
+                continue
+            device = max(above, key=lambda w: w.top).text
+            if (code_key(frame.code), device) in seen:
+                continue
+            seen.add((code_key(frame.code), device))
+            caption = [
+                w
+                for w in page.words
+                if 0 < w.top - word.bottom <= _FEEDER_GAP
+                and abs(w.x0 - word.x0) <= _COLUMN
+                and not cabinet_code(w.text)
+                and not w.text.upper().startswith("RS")
+            ]
+            obj = normalize_text(" ".join(joined(line) for line in text_lines(caption)), full=True)
+            info = _info(project, frame.code)
+            info.pages.add(page.number)
+            result.append(Iec103Device(info.code, device, kind, word.text, obj, page.number))
+    return result
+
+
+def _top_caption(page: Page, frame: Frame) -> str:
+    """Наименование рамки в SAS: строки рядом с кодом рамки («Шкаф учета 220 кВ», «ТН-220 кВ (4.2D)»)."""
+    if frame.code_word is None:
+        return ""
+    code = frame.code_word
+    near = [
+        w
+        for w in page.words
+        if frame.contains(w, 4)
+        and w is not code
+        and abs(w.top - code.top) <= _CAPTION_GAP
+        and not cabinet_code(w.text)
+        and not _DEVICE_RE.fullmatch(w.text)
+        and not _PIN_RE.fullmatch(w.text)
+    ]
+    return normalize_text(" ".join(joined(line) for line in text_lines(near)), full=True)
+
+
+def _simeas(project: Project, pages: Sequence[Page]) -> list[Simeas]:
+    """Датчики 7KG6000: шкаф установки — рамка, присоединение — код под датчиком (нет — шкаф установки)."""
+    result: list[Simeas] = []
+    for page in pages:
+        if page.kind is not Kind.SIMEAS:
+            continue
+        for word in page.words:
+            if not SIMEAS_RE.fullmatch(word.text):
+                continue
+            above = [
+                w
+                for w in page.words
+                if _P_RE.fullmatch(w.text) and 0 < word.top - w.top <= 20 and abs(w.cx - word.cx) <= _COLUMN
+            ]
+            frame = page.frame_of(word)
+            if not above or frame is None or frame.code is None:
+                project.log.append(
+                    Event(
+                        page.label,
+                        "Не распознан",
+                        word.text,
+                        "Датчик без обозначения -P… или вне рамки шкафа: внесите его вручную.",
+                    )
+                )
+                continue
+            location = _info(project, frame.code)
+            location.pages.add(page.number)
+            frame_name = _top_caption(page, frame)
+            _fill(location, sas_name=frame_name)
+            below = [
+                w
+                for w in page.words
+                if 0 < w.top - word.bottom <= _FEEDER_GAP
+                and abs(w.cx - word.cx) <= 45
+                and frame.contains(w, 4)
+            ]
+            lines = text_lines(below)
+            feeder = next((code for w in below if (code := cabinet_code(w.text))), None)
+            port = next(
+                (
+                    w.text
+                    for w in page.words
+                    if w.text.startswith("RS") and 0 < word.top - w.top <= 70 and abs(w.cx - word.cx) <= 30
+                ),
+                "",
+            )
+            line = ""
+            if feeder:
+                caption = normalize_text(" ".join(joined(ln) for ln in lines), full=True)
+                quoted = _QUOTED_RE.search(caption)
+                line = quoted.group(1).strip() if quoted else ""
+                feeder_info = _info(project, feeder)
+                feeder_info.pages.add(page.number)
+                rest = [joined(ln) for ln in lines if not any(cabinet_code(w.text) for w in ln)]
+                obj = normalize_text(_QUOTED_RE.sub("", rest[0]) if rest else "", full=True)
+                _fill(feeder_info, obj=obj.strip(), line=line)
+            else:
+                bottom = [
+                    w
+                    for w in page.words
+                    if frame.contains(w, 4) and frame.bottom - w.bottom <= 30 and w.top > word.bottom
+                ]
+                line = normalize_text(" ".join(joined(ln) for ln in text_lines(bottom)), full=True)
+                _fill(location, line=line)
+            result.append(
+                Simeas(
+                    location.code,
+                    max(above, key=lambda w: w.top).text,
+                    word.text,
+                    _info(project, feeder).code if feeder else location.code,
+                    line,
+                    port,
+                    page.stamp.ref,
+                    page.number,
+                )
+            )
+    return result
+
+
+def _bom_check(project: Project, pages: Sequence[Page]) -> None:
+    """Сверка датчиков 7KG6000 с ведомостью оборудования коммуникационных сетей; расхождения — в лог."""
+    bom: dict[str, tuple[str, Page]] = {}
+    for page in pages:
+        if page.kind is not Kind.BOM:
+            continue
+        for word in page.words:
+            if not SIMEAS_RE.fullmatch(word.text):
+                continue
+            row = [w for w in page.words if abs(w.cy - word.cy) < 4 and w.x0 > word.x1]
+            ref = next((clean_code(w.text) for w in row if cabinet_prefix(w.text) and "-P" in w.text), None)
+            if ref:
+                bom[code_key(ref)] = (ref, page)
+    if not bom:
+        return
+    schemes = {code_key(f"{s.location}{s.device}"): s for s in project.simeas}
+    for key, (ref, page) in bom.items():
+        if key not in schemes:
+            project.log.append(
+                Event(
+                    page.label,
+                    "Расхождение с ведомостью",
+                    ref,
+                    "Датчик 7KG6000 есть в ведомости оборудования, "
+                    "но не найден на схемах 7KG6000: проверьте шкаф установки на объекте.",
+                )
+            )
+    for key, sensor in schemes.items():
+        if key not in bom:
+            project.log.append(
+                Event(
+                    f"стр. {sensor.page}",
+                    "Расхождение с ведомостью",
+                    f"{sensor.location}{sensor.device}",
+                    "Датчик 7KG6000 есть на схеме, но не найден в ведомости оборудования.",
+                )
+            )
+
+
+def _registry(project: Project, pages: Sequence[Page]) -> None:
+    """Все коды шкафов со всех листов; регистровые дубли («=D01a+U1» / «=D01A+U1») сводятся к частому виду."""
+    spellings: dict[str, Counter[str]] = {}
+    first_page: dict[str, int] = {}
+    for page in pages:
+        for word in page.words:
+            code = cabinet_prefix(word.text)
+            if code is None:
+                continue
+            key = code.upper()
+            spellings.setdefault(key, Counter())[code] += 1
+            first_page.setdefault(key, page.number)
+            info = project.cabinets.get(key)
+            if info is not None:
+                info.pages.add(page.number)
+    for key, counter in spellings.items():
+        best = counter.most_common(1)[0][0]
+        if key in project.cabinets:
+            best = project.cabinets[key].code
+        else:
+            project.cabinets[key] = CabinetInfo(best, pages={first_page[key]})
+        if len(counter) > 1:
+            variants = ", ".join(sorted(counter))
+            project.log.append(
+                Event(
+                    f"стр. {first_page[key]}",
+                    "Дубль кода",
+                    variants,
+                    f"Один шкаф записан по-разному ({variants}): в книге — «{best}».",
+                )
+            )
+
+
+def extract(pages: Sequence[Page]) -> Project:
+    """Разбор всего PDF: сначала схемы сетей (дают панели и подписи), затем реестр шкафов и сверки."""
+    substations = Counter(p.stamp.substation for p in pages if p.stamp.substation)
+    project = Project(
+        substation=substations.most_common(1)[0][0] if substations else None,
+        cabinets={},
+        rings=[],
+        digsi=[],
+        iec103=[],
+        simeas=[],
+        log=[],
+        kinds=Counter(p.kind for p in pages),
+    )
+    project.rings = _network(project, pages, Kind.RING)
+    project.digsi = _network(project, pages, Kind.DIGSI)
+    project.iec103 = _iec103(project, pages)
+    project.simeas = _simeas(project, pages)
+    for page in pages:
+        if page.kind in {Kind.PATCH, Kind.SIMEAS, Kind.IEC103, Kind.DIGSI}:
+            for frame in page.frames:
+                if frame.code:
+                    _fill(_info(project, frame.code), sas_name=_top_caption(page, frame))
+    _bom_check(project, pages)
+    _registry(project, pages)
+    return project

@@ -1,7 +1,18 @@
-"""Единственное место работы с PDF: извлечение линованных таблиц постранично и печать листов А3."""
+"""Единственное место работы с PDF: таблицы и раскладка страниц (слова, линии), печать листов А3."""
 
 from app.infra.pdf.drawing_font import text_width
 from app.infra.pdf.grid import write_grid_pdf
+from app.infra.pdf.layout import PdfLayoutPage, PdfLine, PdfWord, read_pdf_layout
 from app.infra.pdf.reader import PdfPage, PdfReadError, read_pdf_tables
 
-__all__ = ["PdfPage", "PdfReadError", "read_pdf_tables", "text_width", "write_grid_pdf"]
+__all__ = [
+    "PdfLayoutPage",
+    "PdfLine",
+    "PdfPage",
+    "PdfReadError",
+    "PdfWord",
+    "read_pdf_layout",
+    "read_pdf_tables",
+    "text_width",
+    "write_grid_pdf",
+]

@@ -9,14 +9,15 @@ const toolsQuery = queryOptions({
   queryFn: async (): Promise<ToolInfo[]> => unwrap(await api.GET('/api/tools')),
 });
 
-/** Инструменты раздела шапки («КЖ» или «Смета») в порядке регистрации на бэкенде. */
+/** Инструменты раздела шапки («КЖ», «Смета», «Обследование») в порядке регистрации на бэкенде. */
 export function useTools(section: ToolSection) {
   return useQuery({ ...toolsQuery, select: (tools) => tools.filter((t) => t.section === section) });
 }
 
-/** Адрес страницы инструмента: инструменты «Сметы» живут под /estimate, чтобы в шапке горел их раздел. */
+/** Адрес страницы инструмента: инструменты «Сметы» и «Обследования» живут под адресом своего раздела
+ * (/estimate, /survey), чтобы в шапке горел их раздел; «КЖ» — под корнем. */
 export function toolPath(tool: Pick<ToolInfo, 'id' | 'section'>): string {
-  return tool.section === 'estimate' ? `/estimate/tools/${tool.id}` : `/tools/${tool.id}`;
+  return tool.section === 'kj' ? `/tools/${tool.id}` : `/${tool.section}/tools/${tool.id}`;
 }
 
 /** Один инструмент по id из общего списка; data = undefined, если такого нет. */

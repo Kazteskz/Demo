@@ -313,8 +313,8 @@ export interface components {
          * ToolInfo
          * @description Описание инструмента, по которому фронтенд строит его страницу.
          *
-         *     section — раздел приложения в шапке («kj» — КЖ, «estimate» — Смета); params — поля перед запуском;
-         *     accent — цвет выделения карточки на главной (None — обычная).
+         *     section — раздел в шапке («kj» — КЖ, «estimate» — Смета, «survey» — Обследование);
+         *     params — поля перед запуском; accent — цвет выделения карточки на главной (None — обычная).
          */
         ToolInfo: {
             /** Id */
@@ -328,7 +328,7 @@ export interface components {
              * @default kj
              * @enum {string}
              */
-            section: "kj" | "estimate";
+            section: "kj" | "estimate" | "survey";
             /** Inputs */
             inputs: components["schemas"]["ToolInput"][];
             /**

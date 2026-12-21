@@ -71,14 +71,14 @@ class ToolParam(BaseModel):
 class ToolInfo(BaseModel):
     """Описание инструмента, по которому фронтенд строит его страницу.
 
-    section — раздел приложения в шапке («kj» — КЖ, «estimate» — Смета); params — поля перед запуском;
-    accent — цвет выделения карточки на главной (None — обычная).
+    section — раздел в шапке («kj» — КЖ, «estimate» — Смета, «survey» — Обследование);
+    params — поля перед запуском; accent — цвет выделения карточки на главной (None — обычная).
     """
 
     id: str
     title: str
     description: str
-    section: Literal["kj", "estimate"] = "kj"
+    section: Literal["kj", "estimate", "survey"] = "kj"
     inputs: list[ToolInput]
     params: list[ToolParam] = []
     accent: Literal["teal"] | None = None
