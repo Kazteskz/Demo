@@ -8,6 +8,7 @@ from pathlib import Path
 
 import pdfplumber
 from pdfminer.pdfparser import PDFSyntaxError
+from pdfplumber.page import Page
 from pdfplumber.utils.exceptions import MalformedPDFException, PdfminerException
 
 from app.infra.pdf.reader import PdfReadError
@@ -55,39 +56,45 @@ def _dash(line: dict[str, object]) -> tuple[float, ...]:
     return ()
 
 
+def _page(index: int, page: Page) -> PdfLayoutPage:
+    """Раскладка одной страницы: горизонтальные слова с кеглем и отрезки линий."""
+    return PdfLayoutPage(
+        number=index,
+        width=float(page.width),
+        height=float(page.height),
+        words=[
+            PdfWord(
+                w["text"],
+                float(w["x0"]),
+                float(w["x1"]),
+                float(w["top"]),
+                float(w["bottom"]),
+                float(w["size"]),
+            )
+            for w in page.extract_words(extra_attrs=["size"])
+            if w.get("upright", True)
+        ],
+        lines=[
+            PdfLine(
+                float(line["x0"]), float(line["x1"]), float(line["top"]), float(line["bottom"]), _dash(line)
+            )
+            for line in page.lines
+        ],
+    )
+
+
 def read_pdf_layout(path: Path) -> list[PdfLayoutPage]:
-    """Все страницы PDF. Повёрнутый текст пропускается; скан без текстового слоя даёт страницы без слов."""
+    """Все страницы PDF. Повёрнутый текст пропускается; скан без текстового слоя даёт страницы без слов.
+
+    Страница закрывается сразу после разбора: pdfplumber иначе держит все её символы и объекты в памяти
+    до закрытия файла (на 244 страницах — сотни МБ), а нам нужны только слова и линии.
+    """
     try:
         with pdfplumber.open(path) as pdf:
-            return [
-                PdfLayoutPage(
-                    number=index,
-                    width=float(page.width),
-                    height=float(page.height),
-                    words=[
-                        PdfWord(
-                            w["text"],
-                            float(w["x0"]),
-                            float(w["x1"]),
-                            float(w["top"]),
-                            float(w["bottom"]),
-                            float(w["size"]),
-                        )
-                        for w in page.extract_words(extra_attrs=["size"])
-                        if w.get("upright", True)
-                    ],
-                    lines=[
-                        PdfLine(
-                            float(line["x0"]),
-                            float(line["x1"]),
-                            float(line["top"]),
-                            float(line["bottom"]),
-                            _dash(line),
-                        )
-                        for line in page.lines
-                    ],
-                )
-                for index, page in enumerate(pdf.pages, start=1)
-            ]
+            result: list[PdfLayoutPage] = []
+            for index, page in enumerate(pdf.pages, start=1):
+                result.append(_page(index, page))
+                page.close()
+            return result
     except (PdfminerException, MalformedPDFException, PDFSyntaxError, OSError, ValueError) as exc:
         raise PdfReadError(str(exc)) from exc
