@@ -26,3 +26,6 @@ frontend/openapi.json
 
 # ТЗ и реальные журналы заказчиков: только локально, в репозиторий не попадают
 docs/
+
+# Сборка для NAS (scripts/build_nas_image.sh)
+dist-nas/

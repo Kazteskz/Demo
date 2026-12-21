@@ -1,0 +1,14 @@
+# В образ попадают только backend/app, зависимости и исходники фронтенда.
+# docs/ и tests/fixtures — реальные файлы заказчиков: в образ их не берём.
+*
+!Dockerfile
+!backend/pyproject.toml
+!backend/uv.lock
+!backend/app/
+!frontend/
+frontend/node_modules/
+frontend/dist/
+frontend/openapi.json
+**/__pycache__/
+**/*.pyc
+**/.DS_Store
