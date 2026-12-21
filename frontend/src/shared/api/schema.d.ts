@@ -346,6 +346,7 @@ export interface components {
          *     key — имя поля формы; accept — допустимые расширения; sheet_select — пользователь выбирает лист,
          *     default_sheet — лист, выбранный сразу после загрузки (если он есть в файле);
          *     multiple — в поле можно загрузить несколько файлов (выбор листа для них не предусмотрен);
+         *     optional — файл можно не загружать: тогда ключа нет в files у check/run;
          *     template — имя шаблона для скачивания (файл в tools/<раздел>/templates/), None — шаблона нет.
          */
         ToolInput: {
@@ -377,6 +378,11 @@ export interface components {
              * @default false
              */
             multiple: boolean;
+            /**
+             * Optional
+             * @default false
+             */
+            optional: boolean;
             /** Template */
             template?: string | null;
         };

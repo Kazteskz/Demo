@@ -15,8 +15,9 @@ from app.domain.tools.survey.survey_split.split import form_values, read_book
 from app.infra.excel import write_form_book
 from app.infra.pdf import PdfReadError, read_pdf_layout
 from app.tools.base import Params, Prepared, PreparedTool, ToolFile, ToolInfo, ToolInput, ToolParam
-from app.tools.survey.common import load_rules, write_split
+from app.tools.survey.common import load_rules, with_en100, write_split
 
+EN100_TEMPLATE = "Справочник_EN100.xlsx"
 BOOK_ONLY = "Только книга"
 BOOK_AND_FILES = "Книга и 6 файлов"
 _NETWORK_KINDS = (Kind.RING, Kind.DIGSI, Kind.IEC103, Kind.SIMEAS)
@@ -116,7 +117,15 @@ class SurveyBookTool(PreparedTool[SurveyData]):
                 title="Проект SICAM SAS",
                 description="PDF старого проекта, выгруженный из EPLAN (не скан).",
                 accept=[".pdf"],
-            )
+            ),
+            ToolInput(
+                key="en100",
+                title="Справочник EN-100",
+                description="Необязательно: свой справочник совместимости EN-100 вместо встроенного "
+                "(скачайте шаблон и пополните; подойдёт и прошлая книга обследования).",
+                optional=True,
+                template=EN100_TEMPLATE,
+            ),
         ],
         params=[
             ToolParam(
@@ -138,8 +147,13 @@ class SurveyBookTool(PreparedTool[SurveyData]):
     )
 
     def prepare(self, files: dict[str, ToolFile]) -> Prepared[SurveyData]:
-        """Правила и разбор PDF; ошибка — если файл не PDF, скан или в нём нет ни одного листа сетей SAS."""
+        """Правила (со справочником EN-100 инженера, если загружен) и разбор PDF; ошибка — если файл не PDF,
+        скан или в нём нет ни одного листа сетей SAS."""
         rules, issues = load_rules()
+        if rules is None:
+            return Prepared(issues)
+        rules, directory_issues = with_en100(rules, files.get("en100"))
+        issues += directory_issues
         if rules is None:
             return Prepared(issues)
         path = files["pdf"].path

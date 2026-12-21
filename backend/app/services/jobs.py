@@ -129,15 +129,16 @@ def _validate(storage: JobStorage, tool: Tool, job: Job) -> Job:
 
 
 def _check_uploads(tool: Tool, uploads: dict[str, list[tuple[str, bytes]]]) -> None:
-    """Все входы загружены, в обычном входе один файл, имена в одном входе не повторяются, размер в лимите.
+    """Все обязательные входы загружены, в обычном входе один файл, имена в одном входе не повторяются,
+    размер в лимите.
 
     Нарушение — AppError, задание не создаётся.
     """
-    missing = [i.title for i in tool.info.inputs if not uploads.get(i.key)]
+    missing = [i.title for i in tool.info.inputs if not i.optional and not uploads.get(i.key)]
     if missing:
         raise AppError("Не загружены файлы: " + ", ".join(f"«{m}»" for m in missing))
     for input_def in tool.info.inputs:
-        files = uploads[input_def.key]
+        files = uploads.get(input_def.key, [])
         if not input_def.multiple and len(files) > 1:
             raise AppError(f"В поле «{input_def.title}» нужен один файл.")
         names = [safe_filename(name) for name, _ in files]
@@ -157,9 +158,9 @@ def _check_uploads(tool: Tool, uploads: dict[str, list[tuple[str, bytes]]]) -> N
 def create_job(tool_id: str, uploads: dict[str, list[tuple[str, bytes]]]) -> Job:
     """Сохраняет загруженные файлы (ключ входа → [(имя, содержимое)]) и сразу проверяет их.
 
-    Нет обязательного файла, лишний файл в обычном входе или файл слишком большой — AppError,
-    задание не создаётся. Файлы разных входов лежат в одной папке: одинаковые имена у разных входов
-    инструменты с несколькими входами не используют.
+    Нет обязательного файла, лишний файл в обычном входе или файл слишком большой — AppError, задание
+    не создаётся; необязательный вход без файла в задание не попадает. Файлы разных входов лежат в одной
+    папке: одинаковые имена у разных входов инструменты с несколькими входами не используют.
     """
     tool = get_tool(tool_id)
     _check_uploads(tool, uploads)
@@ -168,6 +169,8 @@ def create_job(tool_id: str, uploads: dict[str, list[tuple[str, bytes]]]) -> Job
     job_id = storage.create()
     inputs = {}
     for input_def in tool.info.inputs:
+        if not uploads.get(input_def.key):  # необязательный вход без файла
+            continue
         paths = [storage.save_input(job_id, name, content) for name, content in uploads[input_def.key]]
         item = _describe_input(paths[0], input_def)
         if input_def.multiple:

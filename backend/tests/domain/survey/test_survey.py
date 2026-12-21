@@ -4,11 +4,16 @@ from app.core.form_book import FormSheet, Formula
 from app.domain.tools.survey.survey_book import book
 from app.domain.tools.survey.survey_book.extract import extract
 from app.domain.tools.survey.survey_book.page import Kind, Segment, Word, build_page
+from app.domain.tools.survey.survey_book.rules import read_en100_directory
 from app.domain.tools.survey.survey_book.text import clean_code, code_key, normalize_text, normalize_word
 from app.domain.tools.survey.survey_split.split import read_book
-from app.tools.survey.common import load_rules
+from app.infra.excel import read_workbook
+from app.tools.survey.common import RULES_PATH, load_rules
 
 DASH_DOT = (6.4, 0.8, 0.25, 0.8)
+
+
+TEMPLATES = RULES_PATH.with_name("templates")
 
 
 def test_normalize_mixed_words() -> None:
@@ -127,3 +132,43 @@ def test_split_requires_sheets() -> None:
     survey, issues = read_book({"Лист1": [["a"]]})
     assert survey is None
     assert issues[0].code == "book.sheets"
+
+
+def test_en100_directory() -> None:
+    header = ["Ключ (Модель_HW)", "EN100-Modul", "Примечание"]
+    entries, issues = read_en100_directory(
+        {
+            "Справочник_EN100": [
+                header,
+                ["7UT613_EE", "да", "Дифзащита"],
+                ["7SA6__FF", "нет", ""],
+                ["", "", ""],
+                ["7UT613_EE", "да", ""],  # повтор — предупреждение
+                ["7SJ6-EE", "да", ""],  # не по формату — формулы не найдут
+            ]
+        }
+    )
+    assert entries is not None and [(e.key, e.value) for e in entries] == [
+        ("7UT613_EE", "да"),
+        ("7SA6__FF", "нет"),
+        ("7SJ6-EE", "да"),
+    ]
+    assert [(i.code, i.row) for i in issues] == [("en100.duplicate", 5), ("en100.key_format", 6)]
+
+    # Вкладка из книги обследования (столбец «Комментарий») и лист с другим именем
+    entries, issues = read_en100_directory(
+        {"Лист1": [["Ключ (Модель_HW)", "EN100-Modul", "Комментарий"], ["6MD664_EE", "да", "x"]]}
+    )
+    assert entries is not None and entries[0].comment == "x" and issues == []
+
+    entries, issues = read_en100_directory({"Лист1": [header, ["7UT613_EE", "да"], ["7UT613_EE", "нет"]]})
+    assert entries is None and [i.code for i in issues] == ["en100.conflict"]
+    assert read_en100_directory({"Лист1": [["A", "B"]]})[1][0].code == "en100.columns"
+    assert read_en100_directory({"Лист1": [header]})[1][0].code == "en100.empty"
+
+
+def test_en100_template_matches_builtin() -> None:
+    rules, _ = load_rules()
+    assert rules is not None
+    entries, issues = read_en100_directory(read_workbook(TEMPLATES / "Справочник_EN100.xlsx"))
+    assert entries == rules.en100 and issues == []

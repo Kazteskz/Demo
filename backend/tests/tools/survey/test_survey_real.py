@@ -1,12 +1,16 @@
 """«Книга обследования» и нарезка на PDF ПС Боран (критерии приёмки ТЗ); без docs/ тест пропускается."""
 
+import io
 import re
 from pathlib import Path
 
 import pytest
+from fastapi.testclient import TestClient
+from python_calamine import CalamineWorkbook
 
 from app.domain.tools.survey.survey_book.extract import Project, extract
-from app.infra.excel import read_csv, read_workbook
+from app.infra.excel import read_csv, read_workbook, write_table
+from app.main import create_app
 from app.tools.base import ToolFile
 from app.tools.kj.sks_scheme import _read_directory  # pyright: ignore[reportPrivateUsage]
 from app.tools.survey.survey_book import BOOK_AND_FILES, SurveyBookTool, read_pages
@@ -144,3 +148,22 @@ def test_book_with_files_and_en100_csv(tmp_path: Path) -> None:
     rows = read_csv(csv_path)
     assert len(rows) == 1 + 28 and "Ключ_4" not in rows[0]
     assert rows[1][rows[0].index("Присоединение")] == "=D02+U1"
+
+
+def test_own_en100_directory_through_api(tmp_path: Path) -> None:
+    client = TestClient(create_app())
+    pdf = ("Боран SAS.pdf", PDF.read_bytes())
+    job = client.post("/api/tools/survey-book/jobs", files={"pdf": pdf}).json()
+    assert job["status"] == "ready" and "en100" not in job["inputs"]  # справочник необязателен
+
+    directory = tmp_path / "Справочник_EN100.xlsx"
+    write_table(directory, "Справочник_EN100", ["Ключ (Модель_HW)", "EN100-Modul"], [["7UT613_EE", "нет"]])
+    files = {"pdf": pdf, "en100": (directory.name, directory.read_bytes())}
+    job = client.post("/api/tools/survey-book/jobs", files=files).json()
+    assert job["status"] == "ready"
+    done = client.post(f"/api/jobs/{job['id']}/run", json={"params": {"substation": "Боран"}}).json()
+    content = client.get(f"/api/jobs/{job['id']}/files/{done['outputs'][0]}").content
+    rows = (
+        CalamineWorkbook.from_filelike(io.BytesIO(content)).get_sheet_by_name("Справочник_EN100").to_python()
+    )
+    assert rows[1:] == [["7UT613_EE", "нет", ""]]  # свой справочник заменил встроенный

@@ -9,7 +9,13 @@ import { useJobFlow } from './useJobFlow';
 
 vi.mock('./api');
 
-const input = { description: '', accept: ['.xlsx'], sheet_select: true, multiple: false };
+const input = {
+  description: '',
+  accept: ['.xlsx'],
+  sheet_select: true,
+  multiple: false,
+  optional: false,
+};
 const tool: ToolInfo = {
   id: 'kj-compare',
   title: 'Проверка КЖ',
@@ -39,6 +45,16 @@ const estimateTool: ToolInfo = {
   params: [
     { ...param, key: 'site_overhead', title: 'ОПЗ', step: 0.1, unit: '%' },
     { ...param, key: 'vat', title: 'НДС', default: 16, unit: '%' },
+  ],
+};
+
+const bookTool: ToolInfo = {
+  ...tool,
+  id: 'survey-book',
+  section: 'survey',
+  inputs: [
+    { ...input, key: 'pdf', title: 'PDF', sheet_select: false },
+    { ...input, key: 'en100', title: 'Справочник', sheet_select: false, optional: true },
   ],
 };
 
@@ -82,6 +98,21 @@ describe('useJobFlow', () => {
     act(() => result.current.selectFiles('new', [file('new.xlsx')]));
     await waitFor(() => expect(result.current.step).toBe('check'));
     expect(api.createJob).toHaveBeenCalledTimes(1);
+  });
+
+  it('необязательный вход: проверка по кнопке и без него', async () => {
+    vi.mocked(api.createJob).mockResolvedValue(job('ready'));
+    const { result } = renderFlow(bookTool);
+    expect(result.current.manualCheck).toBe(true);
+    expect(result.current.canCheck).toBe(false);
+
+    act(() => result.current.selectFiles('pdf', [file('sas.pdf')]));
+    expect(api.createJob).not.toHaveBeenCalled(); // ждём, вдруг добавят справочник
+    expect(result.current.canCheck).toBe(true);
+
+    act(() => result.current.check());
+    await waitFor(() => expect(result.current.step).toBe('check'));
+    expect(vi.mocked(api.createJob).mock.calls[0]?.[1].en100).toBeUndefined();
   });
 
   it('ошибка прошлого действия пропадает после успешного следующего', async () => {

@@ -3,8 +3,15 @@
 """
 
 import re
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
+
+from app.core.issues import Issue, Severity
+
+DIRECTORY_SHEET = "Справочник_EN100"  # лист справочника в шаблоне и в книге обследования
+# Ключи, которые строят формулы книги: 4 или 5 символов MLFB + «__» + HW, 6 символов + «_» + HW (или ANY)
+_EN100_KEY_RE = re.compile(r"[0-9A-Z]{4,5}__\S+|[0-9A-Z]{6}_\S+")
+_HEADER_ROWS = 5
 
 
 class RulesError(ValueError):
@@ -133,3 +140,104 @@ def parse_rules(data: object) -> SurveyRules:
         limits=Limits(*(int(limits_raw[n]) for n in names)),
         iec103=iec103,
     )
+
+
+def _cell(value: object) -> str:
+    """Ячейка как текст без пробелов по краям; пусто — «»."""
+    return "" if value is None else str(value).strip()
+
+
+def read_en100_directory(
+    sheets: Mapping[str, Sequence[Sequence[object]]],
+) -> tuple[list[En100Key] | None, list[Issue]]:
+    """Справочник EN-100 из книги инженера: лист «Справочник_EN100» (или первый лист), столбцы «Ключ …»
+    и «EN100-Modul», необязательно «Примечание»/«Комментарий». Подходит и вкладка из книги обследования.
+
+    Ошибки (справочник не берётся): нет столбцов, нет ни одной записи, один ключ с разной совместимостью.
+    Предупреждения: ключ не по формату (формулы его не найдут), пустая совместимость, повтор ключа.
+    """
+
+    def issue(
+        severity: Severity, code: str, message: str, row: int | None = None, value: str | None = None
+    ) -> Issue:
+        return Issue(severity=severity, code=code, message=message, sheet=sheet, row=row, value=value)
+
+    sheet = DIRECTORY_SHEET if DIRECTORY_SHEET in sheets else next(iter(sheets), "")
+    rows = sheets.get(sheet, [])
+    header_at = next(
+        (
+            i
+            for i, row in enumerate(rows[:_HEADER_ROWS])
+            if any(_cell(v).startswith("Ключ") for v in row) and any("EN100" in _cell(v) for v in row)
+        ),
+        None,
+    )
+    if header_at is None:
+        return None, [
+            issue(
+                Severity.ERROR,
+                "en100.columns",
+                "В справочнике EN-100 нет столбцов «Ключ (Модель_HW)» и «EN100-Modul» в первых строках "
+                "листа: возьмите за основу шаблон.",
+            )
+        ]
+    header = [_cell(v) for v in rows[header_at]]
+    key_col = next(i for i, t in enumerate(header) if t.startswith("Ключ"))
+    value_col = next(i for i, t in enumerate(header) if "EN100" in t)
+    comment_col = next((i for i, t in enumerate(header) if t in ("Примечание", "Комментарий")), None)
+
+    def at(row: Sequence[object], col: int | None) -> str:
+        return _cell(row[col]) if col is not None and col < len(row) else ""
+
+    issues: list[Issue] = []
+    entries: dict[str, En100Key] = {}
+    for index in range(header_at + 1, len(rows)):
+        row, number = rows[index], index + 1
+        key = at(row, key_col).replace(" ", "")
+        if not key:
+            continue
+        value = at(row, value_col)
+        if not _EN100_KEY_RE.fullmatch(key):
+            issues.append(
+                issue(
+                    Severity.WARNING,
+                    "en100.key_format",
+                    "Ключ не по формату «4 или 5 символов MLFB + __ + HW» или «6 символов + _ + HW»: "
+                    "формулы книги его не найдут.",
+                    number,
+                    key,
+                )
+            )
+        if not value:
+            issues.append(
+                issue(
+                    Severity.WARNING,
+                    "en100.empty_value",
+                    "У ключа не указана совместимость EN100-Modul.",
+                    number,
+                    key,
+                )
+            )
+        known = entries.get(key)
+        if known is not None:
+            if known.value != value:
+                issues.append(
+                    issue(
+                        Severity.ERROR,
+                        "en100.conflict",
+                        "Один ключ указан в справочнике с разной совместимостью: оставьте одну строку.",
+                        number,
+                        f"{key}: «{known.value}» и «{value}»",
+                    )
+                )
+            else:
+                issues.append(
+                    issue(Severity.WARNING, "en100.duplicate", "Ключ повторяется в справочнике.", number, key)
+                )
+            continue
+        entries[key] = En100Key(key, value, at(row, comment_col))
+    if not entries:
+        issues.append(issue(Severity.ERROR, "en100.empty", "В справочнике EN-100 нет ни одной записи."))
+    if not entries or any(i.severity is Severity.ERROR for i in issues):
+        return None, issues
+    return list(entries.values()), issues

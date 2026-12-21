@@ -15,8 +15,9 @@ function mergeFiles(current: File[], added: File[]): File[] {
 
 /**
  * Хранит выбранные файлы, параметры запуска и последнее состояние задания с сервера; error — ошибка
- * последнего действия. Если у инструмента нет входа с несколькими файлами, проверка запускается сама,
- * как только выбраны все входы; иначе — кнопкой (manualCheck), чтобы успеть добавить все файлы.
+ * последнего действия. Если у инструмента нет входа с несколькими файлами и необязательного входа,
+ * проверка запускается сама, как только выбраны все входы; иначе — кнопкой (manualCheck), чтобы успеть
+ * добавить все файлы. Необязательный вход (optional) для проверки не нужен.
  * step: upload — ждём файлы или идёт проверка; check — отчёт проверки; result — файл готов.
  */
 export function useJobFlow(tool: ToolInfo) {
@@ -45,9 +46,9 @@ export function useJobFlow(tool: ToolInfo) {
   });
 
   const step: FlowStep = !job ? 'upload' : job.status === 'done' ? 'result' : 'check';
-  const manualCheck = tool.inputs.some((input) => input.multiple);
+  const manualCheck = tool.inputs.some((input) => input.multiple || input.optional);
   const allSelected = (all: Record<string, File[]>) =>
-    tool.inputs.every((input) => (all[input.key]?.length ?? 0) > 0);
+    tool.inputs.every((input) => input.optional || (all[input.key]?.length ?? 0) > 0);
 
   /** Забывает ошибки прошлых действий: на экране только ошибка последнего. */
   function clearErrors() {

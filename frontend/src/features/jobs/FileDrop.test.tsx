@@ -1,4 +1,4 @@
-/** Тесты поля загрузки: ссылка на шаблон есть только у входа с шаблоном. */
+/** Тесты поля загрузки: ссылка на шаблон только у входа с шаблоном, пометка необязательного входа. */
 import { render, screen } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import type { ToolInput } from '@/shared/api/types';
@@ -11,12 +11,13 @@ const input: ToolInput = {
   accept: ['.xlsx'],
   sheet_select: false,
   multiple: false,
+  optional: false,
 };
 
-function renderDrop(templateHref?: string) {
+function renderDrop(templateHref?: string, current: ToolInput = input) {
   render(
     <FileDrop
-      input={input}
+      input={current}
       files={[]}
       disabled={false}
       templateHref={templateHref}
@@ -36,5 +37,10 @@ describe('FileDrop', () => {
   it('без шаблона ссылки нет', () => {
     renderDrop();
     expect(screen.queryByText('Скачать шаблон')).not.toBeInTheDocument();
+  });
+
+  it('у необязательного входа — пометка в заголовке', () => {
+    renderDrop(undefined, { ...input, optional: true });
+    expect(screen.getByText('Справочник шкафов (необязательно)')).toBeInTheDocument();
   });
 });

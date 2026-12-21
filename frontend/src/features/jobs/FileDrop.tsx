@@ -16,11 +16,13 @@ interface Props {
 
 /**
  * Принимает файлы с расширением из input.accept; они не отправляются сами — их забирает onSelect
- * (одним списком на каждый выбор). У входа multiple под полем — выбранные файлы, каждый можно убрать.
+ * (одним списком на каждый выбор). У входа multiple или optional под полем — выбранные файлы, каждый
+ * можно убрать. У необязательного входа к названию добавляется «(необязательно)».
  * Под полем — «Скачать шаблон», если передан templateHref.
  */
 export function FileDrop({ input, files, disabled, templateHref, onSelect, onRemove }: Props) {
   const single = !input.multiple ? files[0] : undefined;
+  const title = input.optional ? `${input.title} (необязательно)` : input.title;
   const hint = input.multiple
     ? files.length
       ? `Выбрано файлов: ${files.length}. Перетащите ещё, чтобы добавить`
@@ -44,7 +46,7 @@ export function FileDrop({ input, files, disabled, templateHref, onSelect, onRem
       >
         <p className="ant-upload-drag-icon">{single ? <FileExcelOutlined /> : <InboxOutlined />}</p>
         <Typography.Text strong className="block">
-          {single ? single.name : input.title}
+          {single ? single.name : title}
         </Typography.Text>
         <Typography.Text type="secondary" className="block px-6 text-sm">
           {hint}
@@ -63,7 +65,7 @@ export function FileDrop({ input, files, disabled, templateHref, onSelect, onRem
           </Button>
         </div>
       )}
-      {input.multiple && files.length > 0 && (
+      {(input.multiple || input.optional) && files.length > 0 && (
         <div className="flex flex-wrap gap-2">
           {files.map((file) => (
             <Tag

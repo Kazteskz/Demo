@@ -1,12 +1,20 @@
 """Общее для инструментов «Обследования»: файл правил и запись файлов нарезки."""
 
 import json
+from dataclasses import replace
 from pathlib import Path
 
-from app.core.issues import Issue, Severity
-from app.domain.tools.survey.survey_book.rules import RulesError, SurveyRules, parse_rules
+from app.core.issues import Issue, Severity, has_errors, tag_file
+from app.domain.tools.survey.survey_book.rules import (
+    RulesError,
+    SurveyRules,
+    parse_rules,
+    read_en100_directory,
+)
 from app.domain.tools.survey.survey_split.split import SurveyBook, en100_csv, split_book
 from app.infra.excel import write_csv, write_form_book
+from app.tools.base import ToolFile
+from app.tools.kj.input import open_xlsx
 
 # Помещения, служебные коды, справочник EN-100 и лимиты сетей; инженер правит файл без программиста
 RULES_PATH = Path(__file__).with_name("survey_rules.json")
@@ -24,6 +32,24 @@ def load_rules(path: Path = RULES_PATH) -> tuple[SurveyRules | None, list[Issue]
         return None, error("rules.unreadable", f"Не удалось прочитать файл правил «{path.name}»: {exc}.")
     except RulesError as exc:
         return None, error("rules.format", str(exc))
+
+
+def with_en100(rules: SurveyRules, file: ToolFile | None) -> tuple[SurveyRules | None, list[Issue]]:
+    """Правила со справочником EN-100 инженера вместо встроенного; file None — встроенный как есть.
+
+    Справочник заменяет встроенный целиком (берите за основу шаблон). Ошибки в нём — None и проблемы
+    с пометкой «Справочник EN-100».
+    """
+    if file is None:
+        return rules, []
+    sheets, issues = open_xlsx(file.path)
+    if sheets is None:
+        return None, tag_file(issues, "Справочник EN-100")
+    entries, issues = read_en100_directory(sheets)
+    issues = tag_file(issues, "Справочник EN-100")
+    if entries is None or has_errors(issues):
+        return None, issues
+    return replace(rules, en100=entries), issues
 
 
 def write_split(survey: SurveyBook, rules: SurveyRules, out_dir: Path, with_csv: bool = False) -> list[Path]:
