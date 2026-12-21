@@ -7,11 +7,13 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from app.domain.tools.survey.survey_book.rules import SurveyRules
-from app.domain.tools.survey.survey_split.split import SurveyBook, read_book, split_book
-from app.infra.excel import write_form_book
-from app.tools.base import Params, Prepared, PreparedTool, ToolFile, ToolInfo, ToolInput
+from app.domain.tools.survey.survey_split.split import SurveyBook, read_book
+from app.tools.base import Params, Prepared, PreparedTool, ToolFile, ToolInfo, ToolInput, ToolParam
 from app.tools.kj.input import open_xlsx
-from app.tools.survey.survey_book import load_rules
+from app.tools.survey.common import load_rules, write_split
+
+XLSX_ONLY = "Только xlsx"
+XLSX_AND_CSV = "xlsx и csv"
 
 
 @dataclass(frozen=True)
@@ -40,6 +42,16 @@ class SurveySplitTool(PreparedTool[SplitData]):
                 "в Excel после заполнения (листы и заголовки не переименовывать).",
             )
         ],
+        params=[
+            ToolParam(
+                key="en100_format",
+                title="EN-100",
+                description="CSV — ещё и «ПС <Имя> EN-100.csv», как в прежних выгрузках.",
+                type="select",
+                options=[XLSX_ONLY, XLSX_AND_CSV],
+                default=XLSX_ONLY,
+            )
+        ],
     )
 
     def prepare(self, files: dict[str, ToolFile]) -> Prepared[SplitData]:
@@ -56,10 +68,5 @@ class SurveySplitTool(PreparedTool[SplitData]):
     def produce(
         self, data: SplitData, files: dict[str, ToolFile], out_dir: Path, params: Params
     ) -> list[Path]:
-        """Семь книг Excel."""
-        paths: list[Path] = []
-        for output in split_book(data.survey, data.rules.limits):
-            path = out_dir / output.name
-            write_form_book(path, output.sheets)
-            paths.append(path)
-        return paths
+        """Семь книг Excel; с выбором «xlsx и csv» — ещё EN-100 в CSV."""
+        return write_split(data.survey, data.rules, out_dir, params.get("en100_format") == XLSX_AND_CSV)

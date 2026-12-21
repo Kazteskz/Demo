@@ -33,6 +33,11 @@ _SERIES_GAP = 22.0  # серия прибора — под обозначени�
 _COLUMN = 30.0  # допуск по горизонтали между обозначением и серией, пт
 _CAPTION_GAP = 14.0  # строки подписи шкафа идут подряд, пт
 _FEEDER_GAP = 50.0  # подпись присоединения под датчиком 7KG6000, пт
+# Подпись шкафа на листах входов/выходов: «=D40+U1» / «Шкаф ТН-220кВ» / «п. 18Р» (п. — панель)
+_PANEL_MARK_RE = re.compile(r"[пn]\.\s*(?P<panel>\S*)")
+_PANEL_VALUE_RE = re.compile(r"№?\d+[PРП]?|[IVX]+")
+_PANEL_BLOCK = 30.0  # код шкафа — не выше строки «п. …» на столько, пт
+_PANEL_COLUMN = 15.0  # код и «п.» начинаются в одном столбце, пт
 
 
 @dataclass(frozen=True)
@@ -141,7 +146,7 @@ def _bottom_caption(page: Page, frame: Frame) -> tuple[str, str, str]:
             caption.insert(0, upper)
             top = upper[0].top
         text = normalize_text(" ".join(joined(c) for c in caption), full=True)
-        return normalize_text(panel, full=False), *_split_caption(text)
+        return _panel_name(normalize_text(panel, full=False)), *_split_caption(text)
     return "", "", ""
 
 
@@ -371,6 +376,61 @@ def _simeas(project: Project, pages: Sequence[Page]) -> list[Simeas]:
     return result
 
 
+def _panel_name(panel: str) -> str:
+    """Панель как в книгах заказчика: «18Р» → «18P» (латиница), «№2» → «п. №2»."""
+    if panel.startswith("№"):
+        return f"п. {panel}"
+    return panel.replace("Р", "P").replace("П", "P")
+
+
+def _panels(project: Project, pages: Sequence[Page]) -> None:
+    """Панели шкафов вне сетей — с подписей «код / наименование / п. N» (листы входов и выходов +W1, +W2).
+
+    Разные написания панели одного шкафа (2П и №2) — берётся частое; панель со схем сетей не перезаписывается.
+    Строки между кодом и «п.» — наименование в SAS.
+    """
+    found: dict[str, Counter[str]] = {}
+    names: dict[str, str] = {}
+    for page in pages:
+        for word in page.words:
+            mark = _PANEL_MARK_RE.fullmatch(word.text)
+            if mark is None:
+                continue
+            panel = mark.group("panel")
+            if not panel:
+                after = [w for w in page.words if abs(w.cy - word.cy) < 2 and 0 < w.x0 - word.x1 <= 8]
+                panel = min(after, key=lambda w: w.x0).text if after else ""
+            if not _PANEL_VALUE_RE.fullmatch(panel):
+                continue
+            codes = [
+                (w, code)
+                for w in page.words
+                if 0 < word.top - w.top <= _PANEL_BLOCK
+                and abs(w.x0 - word.x0) <= _PANEL_COLUMN
+                and (code := cabinet_code(w.text))
+            ]
+            if not codes:
+                continue
+            code_word, code = max(codes, key=lambda c: c[0].top)
+            info = _info(project, code)
+            info.pages.add(page.number)
+            found.setdefault(code_key(code), Counter())[_panel_name(panel)] += 1
+            between = [
+                w
+                for w in page.words
+                if code_word.bottom - 2 <= w.top < word.top - 2
+                and word.x0 - 2 <= w.x0 <= word.x0 + 120
+                and "/" not in w.text
+                and not cabinet_prefix(w.text)
+                and not _DEVICE_RE.fullmatch(w.text)
+            ]
+            names.setdefault(
+                code_key(code), normalize_text(" ".join(joined(ln) for ln in text_lines(between)), full=True)
+            )
+    for key, counter in found.items():
+        _fill(project.cabinets[key], panel=counter.most_common(1)[0][0], sas_name=names.get(key, ""))
+
+
 def _bom_check(project: Project, pages: Sequence[Page]) -> None:
     """Сверка датчиков 7KG6000 с ведомостью оборудования коммуникационных сетей; расхождения — в лог."""
     bom: dict[str, tuple[str, Page]] = {}
@@ -460,6 +520,7 @@ def extract(pages: Sequence[Page]) -> Project:
     project.digsi = _network(project, pages, Kind.DIGSI)
     project.iec103 = _iec103(project, pages)
     project.simeas = _simeas(project, pages)
+    _panels(project, pages)
     for page in pages:
         if page.kind in {Kind.PATCH, Kind.SIMEAS, Kind.IEC103, Kind.DIGSI}:
             for frame in page.frames:

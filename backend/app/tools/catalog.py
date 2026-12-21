@@ -11,6 +11,7 @@ from app.tools.kj.sks_cable import SksCableTool
 from app.tools.kj.sks_scheme import SksSchemeTool
 from app.tools.registry import all_tools, register
 from app.tools.survey.survey_book import SurveyBookTool
+from app.tools.survey.survey_merge import SurveyMergeTool
 from app.tools.survey.survey_split import SurveySplitTool
 
 
@@ -29,3 +30,4 @@ def register_all() -> None:
     register(CostBreakdownTool())
     register(SurveyBookTool())
     register(SurveySplitTool())
+    register(SurveyMergeTool())

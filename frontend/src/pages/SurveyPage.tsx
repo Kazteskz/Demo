@@ -1,4 +1,4 @@
-/** Раздел «Обследование»: подготовка к выезду на ПС и оформление результатов обследования. */
+/** Раздел «Обследование»: подготовка к выезду на ПС, оформление и сверка результатов обследования. */
 import { Typography } from 'antd';
 import { ToolsList } from '@/features/tools/ToolsList';
 
@@ -12,7 +12,7 @@ export function SurveyPage() {
         </Typography.Title>
         <Typography.Text type="secondary">
           Перед выездом — книга обследования из старого проекта SICAM SAS, после — нарезка на файлы
-          заказчика.
+          заказчика и сверка файлов, заполненных разными людьми.
         </Typography.Text>
       </div>
       <ToolsList section="survey" />

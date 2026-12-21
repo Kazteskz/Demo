@@ -530,3 +530,37 @@ def split_book(survey: SurveyBook, limits: Limits) -> list[OutputFile]:
         _regda_file(survey, f"{ps} REG-DA.xlsx"),
         _mapping_file(survey, f"{ps}. Соответствие шкафов.xlsx"),
     ]
+
+
+def form_values(sheets: Sequence[FormSheet | PlainSheet]) -> dict[str, list[list[object]]]:
+    """Листы книги так, как их прочитает read_book после сохранения в Excel: шапка и значения, у формул —
+    посчитанные значения. Нужен, чтобы нарезать книгу сразу после построения, без выезда."""
+    result: dict[str, list[list[object]]] = {}
+    for sheet in sheets:
+        if isinstance(sheet, PlainSheet):
+            height = max((c.row for c in sheet.cells), default=-1) + 1
+            width = max((c.col for c in sheet.cells), default=-1) + 1
+            grid: list[list[object]] = [[""] * width for _ in range(height)]
+            for cell in sheet.cells:
+                grid[cell.row][cell.col] = cell.text
+            result[sheet.name] = grid
+            continue
+        header: list[object] = [c.title for c in sheet.columns]
+        data: list[list[object]] = [
+            [v.value if isinstance(v, Formula) else v for v in row] for row in sheet.rows
+        ]
+        result[sheet.name] = [header, *data]
+    return result
+
+
+def en100_csv(survey: SurveyBook) -> tuple[str, list[list[object]]]:
+    """«ПС <Имя> EN-100.csv»: видимые столбцы полного листа EN-100 со значениями (без служебных ключей)."""
+    ps = f"ПС {survey.substation}" if survey.substation else "ПС"
+    sheet = _sheet(book.EN100, book.EN100_COLUMNS, survey.tables[book.EN100], keep_formulas=True)
+    visible = [i for i, column in enumerate(sheet.columns) if not column.hidden]
+    header: list[object] = [sheet.columns[i].title for i in visible]
+    data: list[list[object]] = [
+        [(v.value if isinstance(v, Formula) else v) for i, v in enumerate(row) if i in visible]
+        for row in sheet.rows
+    ]
+    return f"{ps} EN-100.csv", [header, *data]

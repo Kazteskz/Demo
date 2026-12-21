@@ -1,5 +1,6 @@
-"""Быстрое чтение значений книги Excel через python-calamine (без форматирования)."""
+"""Быстрое чтение значений книги Excel через python-calamine (без форматирования) и таблиц CSV."""
 
+import csv
 from collections.abc import Sequence
 from pathlib import Path
 
@@ -53,3 +54,23 @@ def sheet_names(path: Path) -> list[str]:
         return list(CalamineWorkbook.from_path(str(path)).sheet_names)
     except (CalamineError, OSError, ValueError) as exc:
         raise WorkbookReadError(str(exc)) from exc
+
+
+def read_csv(path: Path) -> Rows:
+    """Таблица CSV как строки текстовых значений. Кодировка — UTF-8 (с BOM или без) или Windows-1251,
+    разделитель — «;», «,» или табуляция (по первой строке). Не читается — WorkbookReadError."""
+    try:
+        raw = path.read_bytes()
+    except OSError as exc:
+        raise WorkbookReadError(str(exc)) from exc
+    for encoding in ("utf-8-sig", "cp1251"):
+        try:
+            text = raw.decode(encoding)
+            break
+        except UnicodeDecodeError:
+            continue
+    else:
+        raise WorkbookReadError("неизвестная кодировка")
+    first = text.split("\n", 1)[0]
+    delimiter = max(";,\t", key=first.count)
+    return [list(row) for row in csv.reader(text.splitlines(), delimiter=delimiter)]

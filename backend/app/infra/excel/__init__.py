@@ -1,4 +1,4 @@
-"""Единственное место работы с xlsx: чтение, правка готовых книг, новые отчёты."""
+"""Единственное место работы с xlsx (и таблицами CSV): чтение, правка готовых книг, новые отчёты."""
 
 from app.infra.excel.editor import edit_workbook, highlight_cells
 from app.infra.excel.form import write_form_book
@@ -9,11 +9,12 @@ from app.infra.excel.reader import (
     Rows,
     WorkbookReadError,
     merged_ranges,
+    read_csv,
     read_workbook,
     sheet_names,
 )
 from app.infra.excel.report import Formula, ReportCell, write_report
-from app.infra.excel.writer import TableSheet, write_table, write_tables
+from app.infra.excel.writer import TableSheet, write_csv, write_table, write_tables
 
 __all__ = [
     "CellRange",
@@ -26,8 +27,10 @@ __all__ = [
     "edit_workbook",
     "highlight_cells",
     "merged_ranges",
+    "read_csv",
     "read_workbook",
     "sheet_names",
+    "write_csv",
     "write_form_book",
     "write_grid",
     "write_grouped_table",

@@ -3,7 +3,6 @@
 Логика — domain/tools/survey/survey_book; здесь чтение PDF, правил и запись книги.
 """
 
-import json
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -11,13 +10,15 @@ from app.core.issues import Issue, Severity
 from app.domain.tools.survey.survey_book import book
 from app.domain.tools.survey.survey_book.extract import Project, extract
 from app.domain.tools.survey.survey_book.page import Kind, Page, Segment, Word, build_page
-from app.domain.tools.survey.survey_book.rules import RulesError, SurveyRules, parse_rules
+from app.domain.tools.survey.survey_book.rules import SurveyRules
+from app.domain.tools.survey.survey_split.split import form_values, read_book
 from app.infra.excel import write_form_book
 from app.infra.pdf import PdfReadError, read_pdf_layout
 from app.tools.base import Params, Prepared, PreparedTool, ToolFile, ToolInfo, ToolInput, ToolParam
+from app.tools.survey.common import load_rules, write_split
 
-# Помещения, служебные коды, справочник EN-100 и лимиты сетей; инженер правит файл без программиста
-RULES_PATH = Path(__file__).with_name("survey_rules.json")
+BOOK_ONLY = "Только книга"
+BOOK_AND_FILES = "Книга и 6 файлов"
 _NETWORK_KINDS = (Kind.RING, Kind.DIGSI, Kind.IEC103, Kind.SIMEAS)
 
 
@@ -32,16 +33,6 @@ class SurveyData:
 def _error(code: str, message: str) -> Issue:
     """Ошибка уровня файла."""
     return Issue(severity=Severity.ERROR, code=code, message=message)
-
-
-def load_rules(path: Path = RULES_PATH) -> tuple[SurveyRules | None, list[Issue]]:
-    """Правила из JSON; ошибка, если файл не читается или не по формату."""
-    try:
-        return parse_rules(json.loads(path.read_text(encoding="utf-8"))), []
-    except (OSError, json.JSONDecodeError) as exc:
-        return None, [_error("rules.unreadable", f"Не удалось прочитать файл правил «{path.name}»: {exc}.")]
-    except RulesError as exc:
-        return None, [_error("rules.format", str(exc))]
 
 
 def read_pages(path: Path) -> list[Page] | None:
@@ -133,7 +124,16 @@ class SurveyBookTool(PreparedTool[SurveyData]):
                 title="Название ПС",
                 description="Без «ПС»: «Боран». Подставляется из штампа PDF — проверьте написание.",
                 type="text",
-            )
+            ),
+            ToolParam(
+                key="output",
+                title="Что получить",
+                description="«Книга и 6 файлов» — сразу и нарезка незаполненной книги, если обследование "
+                "не нужно или файлы раздают разным людям на объекте.",
+                type="select",
+                options=[BOOK_ONLY, BOOK_AND_FILES],
+                default=BOOK_ONLY,
+            ),
         ],
     )
 
@@ -183,8 +183,15 @@ class SurveyBookTool(PreparedTool[SurveyData]):
     def produce(
         self, data: SurveyData, files: dict[str, ToolFile], out_dir: Path, params: Params
     ) -> list[Path]:
-        """Одна книга «ПС <Имя>. Обследование.xlsx»."""
+        """Книга «ПС <Имя>. Обследование.xlsx»; с выбором «Книга и 6 файлов» — ещё и её нарезка
+        (то же, что «Нарезка книги обследования» на незаполненной книге)."""
         substation = str(params.get("substation") or data.project.substation or "").strip() or "Без названия"
+        sheets = book.build_book(data.project, data.rules, substation)
         path = out_dir / book.output_name(substation)
-        write_form_book(path, book.build_book(data.project, data.rules, substation))
-        return [path]
+        write_form_book(path, sheets)
+        if params.get("output") != BOOK_AND_FILES:
+            return [path]
+        survey, _ = read_book(form_values(sheets))
+        if survey is None:  # книга только что построена по тем же листам и столбцам, что читает нарезка
+            raise ValueError("survey-book: построенная книга не читается нарезкой")
+        return [path, *write_split(survey, data.rules, out_dir)]

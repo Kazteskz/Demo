@@ -6,11 +6,12 @@ from pathlib import Path
 import pytest
 
 from app.domain.tools.survey.survey_book.extract import Project, extract
-from app.infra.excel import read_workbook
+from app.infra.excel import read_csv, read_workbook
 from app.tools.base import ToolFile
 from app.tools.kj.sks_scheme import _read_directory  # pyright: ignore[reportPrivateUsage]
-from app.tools.survey.survey_book import SurveyBookTool, read_pages
-from app.tools.survey.survey_split import SurveySplitTool
+from app.tools.survey.survey_book import BOOK_AND_FILES, SurveyBookTool, read_pages
+from app.tools.survey.survey_merge import SurveyMergeTool
+from app.tools.survey.survey_split import XLSX_AND_CSV, SurveySplitTool
 
 DOCS = Path(__file__).resolve().parents[4] / "docs" / "генерация файлов обследования"
 PDF = DOCS / "Старый проект Боран SAS.pdf"
@@ -66,6 +67,13 @@ def test_registry(project: Project) -> None:
     assert (e04.panel, e04.object, e04.line) == ("20P", "ВЛ-110кВ", "Куйбышевская")
 
 
+def test_panels_outside_networks(project: Project) -> None:
+    # С подписей «код / наименование / п. N» на листах входов и выходов; написание — как в книгах заказчика
+    panels = {code: project.cabinets[code].panel for code in ("=D40+U1", "=E40+U1", "=W00+N1", "=W00+N2")}
+    assert panels == {"=D40+U1": "18P", "=E40+U1": "19P", "=W00+N1": "п. №1", "=W00+N2": "п. №2"}
+    assert project.cabinets["=W00+N2"].sas_name == "Шкаф ЩПТ №2 СВ"
+
+
 def test_book_and_split(tmp_path: Path) -> None:
     files = {"pdf": ToolFile(PDF)}
     tool = SurveyBookTool()
@@ -104,3 +112,35 @@ def test_book_and_split(tmp_path: Path) -> None:
     assert directory is not None and dir_issues == []
     match = directory.find("=E04+U1")
     assert match is not None and match.entry.room == "ОПУ. РЩ"
+
+
+def test_merge_reference_files(tmp_path: Path) -> None:
+    # Эталоны Борана заполнялись раздельно: сверка находит настоящие расхождения между ними
+    paths = tuple(sorted(p for p in DOCS.iterdir() if p.suffix in (".xlsx", ".csv")))
+    tool = SurveyMergeTool()
+    files = {"files": ToolFile(paths[0], paths=paths)}
+    issues, _ = tool.check(files)
+    assert all(i.severity == "warning" for i in issues)
+    unknown = {(i.sheet, i.value) for i in issues if i.code == "merge.unknown_cabinet"}
+    assert unknown == {("SIMIAS T", "=K02+Q1")}  # датчик ГРП: шкафа нет ни в одном списке шкафов
+    lines = {i.value.split(":")[0] for i in issues if i.code == "merge.line_differs" and i.value}
+    assert {"=E04+U1", "=E05+U1", "=W00+N52"} <= lines and "=D00+W52" not in lines
+    [path] = tool.run(files, tmp_path, {})
+    assert path.name == "ПС Боран. Лог сверки.xlsx"
+    assert len(read_workbook(path)["Лог сверки"]) == len(issues) + 1
+
+
+def test_book_with_files_and_en100_csv(tmp_path: Path) -> None:
+    files = {"pdf": ToolFile(PDF)}
+    paths = SurveyBookTool().run(files, tmp_path, {"substation": "Боран", "output": BOOK_AND_FILES})
+    assert [p.name for p in paths][:2] == ["ПС Боран. Обследование.xlsx", "ПС Боран. Помещения и шкафы.xlsx"]
+    assert len(paths) == 8
+
+    out = tmp_path / "split"
+    out.mkdir()
+    split = SurveySplitTool().run({"book": ToolFile(paths[0])}, out, {"en100_format": XLSX_AND_CSV})
+    csv_path = out / "ПС Боран EN-100.csv"
+    assert csv_path in split
+    rows = read_csv(csv_path)
+    assert len(rows) == 1 + 28 and "Ключ_4" not in rows[0]
+    assert rows[1][rows[0].index("Присоединение")] == "=D02+U1"

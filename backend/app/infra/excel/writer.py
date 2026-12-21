@@ -1,5 +1,6 @@
-"""Запись новых отчётов-таблиц в xlsx через XlsxWriter. Правка готовых книг — отдельно, через openpyxl."""
+"""Запись новых отчётов: xlsx через XlsxWriter и CSV. Правка готовых книг — отдельно, через openpyxl."""
 
+import csv
 from collections.abc import Collection, Sequence
 from dataclasses import dataclass
 from pathlib import Path
@@ -78,3 +79,18 @@ def write_table(
     wrap — переносить длинный текст по словам внутри ячейки (высота строки подстраивается в Excel).
     """
     write_tables(path, [TableSheet(sheet, headers, rows, widths, bold_rows, highlight_rows, wrap)])
+
+
+def write_csv(path: Path, rows: Sequence[Sequence[object]]) -> None:
+    """Таблица CSV для Excel с русскими настройками: UTF-8 с BOM, разделитель «;», дробные — с запятой.
+    Целые числа без «.0», пусто (None) — пустая ячейка."""
+
+    def text(value: object) -> str:
+        if value is None:
+            return ""
+        if isinstance(value, float):
+            return str(int(value)) if value.is_integer() else str(value).replace(".", ",")
+        return str(value)
+
+    with path.open("w", encoding="utf-8-sig", newline="") as file:
+        csv.writer(file, delimiter=";").writerows([[text(v) for v in row] for row in rows])

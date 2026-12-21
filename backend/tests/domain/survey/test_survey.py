@@ -6,7 +6,7 @@ from app.domain.tools.survey.survey_book.extract import extract
 from app.domain.tools.survey.survey_book.page import Kind, Segment, Word, build_page
 from app.domain.tools.survey.survey_book.text import clean_code, code_key, normalize_text, normalize_word
 from app.domain.tools.survey.survey_split.split import read_book
-from app.tools.survey.survey_book import load_rules
+from app.tools.survey.common import load_rules
 
 DASH_DOT = (6.4, 0.8, 0.25, 0.8)
 
