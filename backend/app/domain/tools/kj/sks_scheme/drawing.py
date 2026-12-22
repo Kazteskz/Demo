@@ -15,22 +15,27 @@ type Attach = Literal[
 
 @dataclass(frozen=True)
 class Layer:
-    """Слой: имя, цвет AutoCAD (ACI), толщина линий в сотых мм."""
+    """Слой: имя, цвет AutoCAD (ACI), толщина линий в сотых мм, точный цвет RGB (None — только ACI)."""
 
     name: str
     color: int
     lineweight: int
+    rgb: tuple[int, int, int] | None = None
 
 
-# Слои по ТЗ, п. 6.5
-NODES = Layer("NODES", 5, 25)
+# Чёрный — и на тёмном фоне (решение пользователя): цвет 7 там становится белым. 250 — самый тёмный серый ACI,
+# для программ, которые не читают RGB
+_ACI_BLACK, _BLACK = 250, (0, 0, 0)
+
+# Слои по ТЗ, п. 6.5; оранжевым остаются только шкафы, которых нет в справочнике
+NODES = Layer("NODES", _ACI_BLACK, 25, _BLACK)
 NODES_UNKNOWN = Layer("NODES_UNKNOWN", 30, 30)
-CABLES_NEW = Layer("CABLES_NEW", 7, 20)
+CABLES_NEW = Layer("CABLES_NEW", _ACI_BLACK, 20, _BLACK)
 # Пунктир — отдельными штрихами (dashes), а не типом линии: EPLAN P8 2.4 тип линии из DXF не показывает
-CABLES_EXIST = Layer("CABLES_EXIST", 8, 20)
+CABLES_EXIST = Layer("CABLES_EXIST", _ACI_BLACK, 20, _BLACK)
 # Пучки не рисуются толстой линией: каждый кабель — своя тонкая линия на CABLES_NEW; слой остаётся по ТЗ
-CABLES_BUNDLE = Layer("CABLES_BUNDLE", 7, 40)
-LABELS = Layer("LABELS_CALLOUTS", 7, 18)
+CABLES_BUNDLE = Layer("CABLES_BUNDLE", _ACI_BLACK, 40, _BLACK)
+LABELS = Layer("LABELS_CALLOUTS", _ACI_BLACK, 18, _BLACK)
 LAYERS = (NODES, NODES_UNKNOWN, CABLES_NEW, CABLES_EXIST, CABLES_BUNDLE, LABELS)
 
 DASH, DASH_GAP = 3.0, 1.5  # штрих и промежуток пунктира, мм

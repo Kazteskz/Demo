@@ -23,7 +23,9 @@ def check_simple(path: Path) -> None:
     doc = readfile(path)
     model = doc.modelspace()
     assert {e.dxftype() for e in model} == {"LWPOLYLINE", "TEXT"}
-    assert all(1 <= e.dxf.color <= 255 for e in model)
+    for entity in model:  # всё чёрное, кроме шкафов без справочника
+        unknown = entity.dxf.layer == "NODES_UNKNOWN"
+        assert (entity.dxf.color, entity.rgb) == ((30, None) if unknown else (250, (0, 0, 0)))
     assert {layer.dxf.linetype for layer in doc.layers} == {"Continuous"}
 
 

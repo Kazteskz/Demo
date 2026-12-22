@@ -126,7 +126,7 @@ def write_scheme(path: Path, plan: drawing.Drawing) -> None:
     """Сохраняет чертёж схемы в DXF со всеми слоями ТЗ."""
     write_dxf(
         path,
-        [DxfLayer(layer.name, layer.color, layer.lineweight) for layer in drawing.LAYERS],
+        [DxfLayer(layer.name, layer.color, layer.lineweight, layer.rgb) for layer in drawing.LAYERS],
         [item for entity in plan.entities for item in _dxf_entities(entity)],
     )
 
