@@ -1,4 +1,4 @@
-"""Хранилище заданий на диске: data/jobs/<id>/{input/, output/, job.json}. БД для заданий не нужна."""
+"""Хранилище заданий на диске: data/jobs/<id>/{input/<вход>/, output/, job.json}. БД для заданий не нужна."""
 
 import json
 import re
@@ -28,17 +28,24 @@ class JobStorage:
         """Есть ли задание; некорректный id (попытка выйти из папки и т.п.) — False."""
         return bool(_JOB_ID_RE.match(job_id)) and (self.root / job_id / "job.json").is_file()
 
-    def input_dir(self, job_id: str) -> Path:
-        """Папка входных файлов задания."""
-        return self._job_dir(job_id) / "input"
+    def input_dir(self, job_id: str, key: str) -> Path:
+        """Папка файлов входа key (ToolInput.key): своя у каждого, чтобы одинаковые имена не затирались.
+
+        У заданий прежних версий папок входов нет — файлы лежат прямо в input/.
+        """
+        root = self._job_dir(job_id) / "input"
+        folder = root / key
+        return folder if folder.is_dir() else root
 
     def output_dir(self, job_id: str) -> Path:
         """Папка результатов задания."""
         return self._job_dir(job_id) / "output"
 
-    def save_input(self, job_id: str, filename: str, content: bytes) -> Path:
-        """Сохраняет загруженный файл под его исходным именем (без пути); возвращает путь."""
-        path = self.input_dir(job_id) / safe_filename(filename)
+    def save_input(self, job_id: str, key: str, filename: str, content: bytes) -> Path:
+        """Сохраняет файл входа key под его исходным именем (без пути); возвращает путь."""
+        folder = self._job_dir(job_id) / "input" / key
+        folder.mkdir(exist_ok=True)
+        path = folder / safe_filename(filename)
         path.write_bytes(content)
         return path
 

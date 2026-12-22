@@ -86,7 +86,8 @@ scripts/       # сборка, запуск, служба, бэкап
   ищутся по заголовкам (`domain/kj/table.locate_columns`), не по буквам.
 - Задание: `POST /api/tools/{id}/jobs` (multipart, поле формы = `ToolInput.key`) сохраняет файлы и сразу вызывает
   `validate` → статус `invalid` (есть ошибки, запуск запрещён) или `ready`; `POST /api/jobs/{id}/run` → `done`
-  и `outputs`; `GET /api/jobs/{id}/files/{name}` — скачивание. Состояние — `data/jobs/<id>/job.json`, без БД.
+  и `outputs`; `GET /api/jobs/{id}/files/{name}` — скачивание. Состояние — `data/jobs/<id>/job.json`, без БД;
+  входные файлы — `data/jobs/<id>/input/<ToolInput.key>/`: имена у разных входов могут совпадать.
   Ошибки (`error`) блокируют запуск, предупреждения (`warning`) — нет.
 - Разделы шапки: `ToolInfo.section` — `kj` (страницы `/`, `/tools/<id>`), `estimate` («Смета»: `/estimate`,
   `/estimate/tools/<id>`) или `survey` («Обследование»: `/survey`, `/survey/tools/<id>`).

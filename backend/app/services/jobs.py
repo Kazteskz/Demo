@@ -74,15 +74,15 @@ def _save(storage: JobStorage, job: Job) -> Job:
 
 def _tool_files(storage: JobStorage, job: Job) -> dict[str, ToolFile]:
     """Входные файлы задания для инструмента: путь и выбранный лист по ключам ToolInput.key."""
-    folder = storage.input_dir(job.id)
-    return {
-        key: ToolFile(
+    files: dict[str, ToolFile] = {}
+    for key, item in job.inputs.items():
+        folder = storage.input_dir(job.id, key)
+        files[key] = ToolFile(
             path=folder / item.filename,
             sheet=item.sheet,
             paths=tuple(folder / name for name in item.filenames or [item.filename]),
         )
-        for key, item in job.inputs.items()
-    }
+    return files
 
 
 def _describe_input(path: Path, input_def: ToolInput) -> JobInput:
@@ -159,8 +159,8 @@ def create_job(tool_id: str, uploads: dict[str, list[tuple[str, bytes]]]) -> Job
     """Сохраняет загруженные файлы (ключ входа → [(имя, содержимое)]) и сразу проверяет их.
 
     Нет обязательного файла, лишний файл в обычном входе или файл слишком большой — AppError, задание
-    не создаётся; необязательный вход без файла в задание не попадает. Файлы разных входов лежат в одной
-    папке: одинаковые имена у разных входов инструменты с несколькими входами не используют.
+    не создаётся; необязательный вход без файла в задание не попадает. У каждого входа
+    своя папка: файлы разных входов могут называться одинаково.
     """
     tool = get_tool(tool_id)
     _check_uploads(tool, uploads)
@@ -171,11 +171,12 @@ def create_job(tool_id: str, uploads: dict[str, list[tuple[str, bytes]]]) -> Job
     for input_def in tool.info.inputs:
         if not uploads.get(input_def.key):  # необязательный вход без файла
             continue
-        paths = [storage.save_input(job_id, name, content) for name, content in uploads[input_def.key]]
+        key = input_def.key
+        paths = [storage.save_input(job_id, key, name, content) for name, content in uploads[key]]
         item = _describe_input(paths[0], input_def)
         if input_def.multiple:
             item.filenames = [path.name for path in paths]
-        inputs[input_def.key] = item
+        inputs[key] = item
 
     job = Job(
         id=job_id,

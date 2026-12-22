@@ -34,6 +34,18 @@ def test_full_flow(tmp_path: Path) -> None:
     assert rows == [["№ кабеля", "Откуда", "Куда"], ["=D00-W1*", "=X00+W1", "=D03+U1"]]
 
 
+def test_job_with_files_in_common_folder_still_runs(tmp_path: Path, data_dir: Path) -> None:
+    client = TestClient(create_app())
+    path = write_kj(tmp_path / KJ_NAME, kj_rows(("=A1", "=D03+U1", "=X00+W1")))
+    job = upload(client, path).json()
+    # Задание прежней версии: файлы лежали прямо в input/, без папки входа
+    folder = data_dir / "jobs" / job["id"] / "input"
+    (folder / "kj" / KJ_NAME).rename(folder / KJ_NAME)
+    (folder / "kj").rmdir()
+
+    assert client.post(f"/api/jobs/{job['id']}/run").json()["status"] == "done"
+
+
 def test_errors_block_run(tmp_path: Path) -> None:
     client = TestClient(create_app())
     path = write_kj(tmp_path / KJ_NAME, kj_rows(("=A1", "=Е10+U1", "=X00+W1")))  # русская «Е»

@@ -49,6 +49,19 @@ def test_full_flow(tmp_path: Path) -> None:
     ]
 
 
+def test_same_file_names_are_not_mixed(tmp_path: Path) -> None:
+    client = TestClient(create_app())
+    old = write_kj(tmp_path / "old.xlsx", kj_rows(("=K1", "=D01+U1", "=X00+W1")))
+    new = write_kj(tmp_path / "new.xlsx", kj_rows(("=K2", "=D01+U1", "=X00+W1")))
+
+    job = upload(client, old, new, names=(NEW_NAME, NEW_NAME)).json()
+    done = client.post(f"/api/jobs/{job['id']}/run").json()
+
+    errors = client.get(f"/api/jobs/{job['id']}/files/{done['outputs'][1]}")
+    rows = CalamineWorkbook.from_filelike(io.BytesIO(errors.content)).get_sheet_by_index(0).to_python()
+    assert rows[1:] == [["3", "=K1", "Кабель удален"], ["3", "=K2", "Новый кабель"]]
+
+
 def test_errors_are_tagged_with_file(tmp_path: Path) -> None:
     client = TestClient(create_app())
     old = write_kj(tmp_path / "old.xlsx", kj_rows(("=K1", "=Е01+U1", "=X00+W1")))  # кириллическая «Е»
