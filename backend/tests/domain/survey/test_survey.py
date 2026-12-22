@@ -373,3 +373,18 @@ def test_book_lists_only_rooms_of_substation() -> None:
         "=H02+U1": "по коду — проверить",
         "=H40+S1": "по коду",
     }
+
+
+def test_clamp_cabinet_named_by_code() -> None:
+    """Шкаф зажимов ТН (до 4 секций) назван по коду; название из проекта важнее, без правила — «ВПИСАТЬ»."""
+    codes = ("=E40+SV1", "=E40+SV4", "=E40+SV5", "=D40+SV2")
+    words = [_w(code, 300, 300 + 60 * i) for i, code in enumerate(codes)]
+    words.append(_w("Шкаф", 300, 492))
+    project = extract([build_page(1, 1143, 802, words, _segments(1))])
+    names = {row.code: row.name for row in book.cabinet_rows(project, _rules())}
+    assert names == {
+        "=E40+SV1": "Шкаф зажимов ТН-110кВ 1СШ (DC2)",
+        "=E40+SV4": "Шкаф зажимов ТН-110кВ 4СШ (DC2)",
+        "=E40+SV5": book.NO_NAME,
+        "=D40+SV2": "Шкаф",
+    }

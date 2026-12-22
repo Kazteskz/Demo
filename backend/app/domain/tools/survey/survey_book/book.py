@@ -149,11 +149,14 @@ def _natural(code: str) -> tuple[object, ...]:
 
 
 def _sas_name(info: CabinetInfo, project: Project, rules: SurveyRules) -> str:
-    """Наименование в SAS: со схем сетей (кроме подписи-помещения), у безымянных — из перечней и подписей."""
+    """Наименование в SAS: со схем сетей (кроме подписи-помещения), у безымянных — из перечней и подписей,
+    затем по коду из файла правил."""
     if info.sas_name and not rules.caption_room(info.sas_name):
         return info.sas_name
-    found = None if info.object or info.line else project.names.get(code_key(info.code))
-    return found.text if found else ""
+    if info.object or info.line:
+        return ""
+    found = project.names.get(code_key(info.code))
+    return found.text if found else rules.cabinet_name(info.code)
 
 
 def cabinet_rows(project: Project, rules: SurveyRules) -> list[CabinetRow]:

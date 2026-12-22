@@ -45,6 +45,10 @@
     {"pattern": "КРУН?[- ]?10 ?кВ", "room": "КРУ-10кВ"},
     {"pattern": "ЗРУ[- ]?10 ?кВ", "room": "ЗРУ-10кВ"}
   ],
+  "cabinet_names": [
+    {"pattern": "^=D40\\+SV([1-4])$", "name": "Шкаф зажимов ТН-220кВ {1}СШ (DC2)"},
+    {"pattern": "^=E40\\+SV([1-4])$", "name": "Шкаф зажимов ТН-110кВ {1}СШ (DC2)"}
+  ],
   "unknown_room": "УТОЧНИТЬ",
   "exclude": [
     "^=[A-Z]00\\+(COM|SKS|EXT|BOX|INSIDE|OUTSIDE|CS)$",

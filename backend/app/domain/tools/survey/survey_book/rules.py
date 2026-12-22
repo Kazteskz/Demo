@@ -41,6 +41,14 @@ class RoomRule:
 
 
 @dataclass(frozen=True)
+class NameRule:
+    """Название шкафа по коду, если в проекте он не назван; «{1}» в названии — первая скобка шаблона."""
+
+    pattern: re.Pattern[str]
+    name: str
+
+
+@dataclass(frozen=True)
 class En100Key:
     """Строка справочника EN-100: ключ «7UT613_EE», совместимость «да»/«нет», комментарий."""
 
@@ -74,6 +82,7 @@ class SurveyRules:
     rooms: list[Room]
     room_rules: list[RoomRule]
     room_captions: list[RoomRule]
+    cabinet_names: list[NameRule]
     unknown_room: str
     exclude: list[re.Pattern[str]]
     en100: list[En100Key]
@@ -87,6 +96,13 @@ class SurveyRules:
     def caption_room(self, text: str) -> str | None:
         """Помещение по подписи из проекта («РЩ-110кВ», «ОПУ-3»); None — это не название помещения."""
         return next((rule.room for rule in self.room_captions if rule.pattern.fullmatch(text)), None)
+
+    def cabinet_name(self, code: str) -> str:
+        """Название шкафа по коду («=E40+SV1» → «Шкаф зажимов ТН-110кВ 1СШ (DC2)»); правила нет — «»."""
+        for rule in self.cabinet_names:
+            if match := rule.pattern.search(code):
+                return rule.name.replace("{1}", match.group(1) if match.re.groups else "")
+        return ""
 
     def excluded(self, code: str) -> bool:
         """Служебный код раздела, а не шкаф («=D00+COM», «=D00+SKS»)."""
@@ -164,6 +180,13 @@ def parse_rules(data: object) -> SurveyRules:
         rooms=rooms,
         room_rules=_room_rules(data, "room_rules"),
         room_captions=_room_rules(data, "room_captions"),
+        cabinet_names=[
+            NameRule(
+                _pattern(_text(r, "pattern", "cabinet_names"), "cabinet_names"),
+                _text(r, "name", "cabinet_names"),
+            )
+            for r in _list(data, "cabinet_names")
+        ],
         unknown_room=unknown if isinstance(unknown, str) else "УТОЧНИТЬ",
         exclude=[_pattern(p, "exclude") for p in exclude_raw],
         en100=en100,
