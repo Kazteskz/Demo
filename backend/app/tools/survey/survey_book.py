@@ -57,6 +57,15 @@ def read_pages(path: Path) -> list[Page] | None:
 def _issues(project: Project, rules: SurveyRules) -> list[Issue]:
     """Предупреждения для страницы задания: то, что стоит проверить в логе книги до выезда."""
     issues: list[Issue] = []
+    if project.broken_text:
+        issues.append(
+            Issue(
+                severity=Severity.WARNING,
+                code="survey.broken_text",
+                message="Русский текст в PDF не читается (испорчен шрифт): часть листов, подписей и приборов "
+                "в книгу не попадёт. Выгрузите PDF из EPLAN заново или сверьте книгу с проектом полностью.",
+            )
+        )
     missing = [
         name
         for kind, name in (
@@ -98,15 +107,14 @@ def _issues(project: Project, rules: SurveyRules) -> list[Issue]:
                 )
             )
     for event in project.log:
-        if event.kind in {"Расхождение с ведомостью", "Дубль кода", "Не распознан", "Нет номера"}:
-            issues.append(
-                Issue(
-                    severity=Severity.WARNING,
-                    code="survey.log",
-                    message=f"{event.kind}: {event.message}",
-                    value=event.value,
-                )
+        issues.append(
+            Issue(
+                severity=Severity.WARNING,
+                code="survey.log",
+                message=f"{event.kind}: {event.message}",
+                value=f"{event.value}, {event.page}" if event.page else event.value,
             )
+        )
     return issues
 
 
@@ -190,6 +198,16 @@ class SurveyBookTool(PreparedTool[SurveyData]):
                 ]
             )
         project = extract(pages)
+        if project.broken_text and not any(project.kinds[kind] for kind in _NETWORK_KINDS):
+            return Prepared(
+                [
+                    _error(
+                        "survey.broken_text",
+                        f"В «{path.name}» не читается текст (испорчен шрифт), листы сетей не узнать. "
+                        "Выгрузите PDF из EPLAN заново.",
+                    )
+                ]
+            )
         if not any(project.kinds[kind] for kind in _NETWORK_KINDS):
             return Prepared(
                 [

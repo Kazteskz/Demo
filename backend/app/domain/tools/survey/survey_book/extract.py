@@ -33,6 +33,11 @@ _PIN_RE = re.compile(r"\d{1,2}|SH|BN|GN|Tx|Rx|A|B|C|F|-X\d+|-R\d+|\d+/\d+.*|.*/\
 _SERIES_GAP = 22.0  # серия прибора — под обозначением, не дальше, пт
 _COLUMN = 30.0  # допуск по горизонтали между обозначением и серией, пт
 _CAPTION_GAP = 14.0  # строки подписи шкафа идут подряд, пт
+# Код шкафа, который не подходит под CABINET_RE: «=PA01+R1», «=PLC+TK04»
+_OTHER_CODE_RE = re.compile(r"\(?(=[A-Z][A-Z0-9]*\+[A-Z][A-Z0-9_]*)")
+# Знаки, которыми выходит русский текст, если в PDF нет таблицы символов шрифта
+_BROKEN_RE = re.compile(r"[\ue000-\uf8ff¦§¤¢¥©¨¬®¯]|\(cid:")
+_BROKEN_SHARE = 0.2  # доля таких слов в штампах, начиная с которой текст считается испорченным
 _SENSOR_ROW = 10.0  # датчики одного ряда, пт
 _LINE_NAME_RE = re.compile(r"\bЛ-\d+\b")  # номер линии: «Л-2507»
 _FEEDER_GAP = 50.0  # подпись присоединения под датчиком 7KG6000, пт
@@ -116,6 +121,7 @@ class Project:
     log: list[Event]
     kinds: Counter[Kind]
     rooms: RoomEvidence = field(default_factory=RoomEvidence)
+    broken_text: bool = False  # русский текст PDF не читается: листы по штампам не узнать
 
 
 def _split_caption(text: str) -> tuple[str, str]:
@@ -154,9 +160,11 @@ def _bottom_caption(page: Page, frame: Frame) -> tuple[str, str, str]:
     return "", "", ""
 
 
-def _devices(page: Page) -> list[tuple[Frame, Word, str]]:
-    """Терминалы листа: (рамка шкафа, обозначение -F…, серия под ним). Без серии — не терминал."""
+def _devices(page: Page) -> tuple[list[tuple[Frame, Word, str]], list[str]]:
+    """Терминалы листа: (рамка шкафа, обозначение -F…, серия под ним) и отдельно — стоящие вне рамок
+    («-F601 7SJ622»). Без серии — не терминал."""
     found: list[tuple[Frame, Word, str]] = []
+    outside: list[str] = []
     for word in page.words:
         if not DESIGNATION_RE.fullmatch(word.text):
             continue
@@ -168,9 +176,14 @@ def _devices(page: Page) -> list[tuple[Frame, Word, str]]:
             and abs(w.x0 - word.x0) <= _COLUMN
         ]
         frame = page.frame_of(word)
-        if series and frame:
-            found.append((frame, word, min(series, key=lambda w: w.top).text))
-    return found
+        if not series:
+            continue
+        name = min(series, key=lambda w: w.top).text
+        if frame:
+            found.append((frame, word, name))
+        else:
+            outside.append(f"{word.text} {name}")
+    return found, outside
 
 
 def _info(project: Project, code: str) -> CabinetInfo:
@@ -211,7 +224,18 @@ def _network(project: Project, pages: Sequence[Page], kind: Kind) -> list[Termin
                     "номер не определён, укажите его вручную.",
                 )
             )
-        devices = sorted(_devices(page), key=lambda d: (d[0].x0, d[1].top))
+        found, outside = _devices(page)
+        devices = sorted(found, key=lambda d: (d[0].x0, d[1].top))
+        project.log += [
+            Event(
+                page.label,
+                "Вне рамки",
+                value,
+                f"Терминал на листе «{name} №{network}» стоит вне рамки шкафа с кодом и в книгу не попал: "
+                "внесите его вручную.",
+            )
+            for value in outside
+        ]
         if not devices:
             project.log.append(
                 Event(
@@ -242,6 +266,7 @@ def _iec103(project: Project, pages: Sequence[Page]) -> list[Iec103Device]:
     """
     result: list[Iec103Device] = []
     seen: set[tuple[str, str]] = set()
+    lost: dict[tuple[str, str], Page] = {}  # (шкаф, тип) приборов без обозначения или вне рамки
     for page in pages:
         if page.kind not in {Kind.IEC103, Kind.SIMEAS}:
             continue
@@ -266,6 +291,7 @@ def _iec103(project: Project, pages: Sequence[Page]) -> list[Iec103Device]:
             ]
             frame = page.frame_of(word)
             if not above or frame is None or frame.code is None:
+                lost.setdefault((frame.code if frame and frame.code else "", kind), page)
                 continue
             device = max(above, key=lambda w: w.top).text
             if (code_key(frame.code), device) in seen:
@@ -283,6 +309,17 @@ def _iec103(project: Project, pages: Sequence[Page]) -> list[Iec103Device]:
             info = _info(project, frame.code)
             info.pages.add(page.number)
             result.append(Iec103Device(info.code, device, kind, word.text, obj, page.number))
+    known = {(code_key(d.cabinet), d.kind) for d in result}
+    project.log += [
+        Event(
+            page.label,
+            "Не распознан",
+            f"{code} {kind}".strip(),
+            "Прибор сети МЭК-103 без обозначения или вне рамки шкафа, в книгу не попал: внесите его вручную.",
+        )
+        for (code, kind), page in lost.items()
+        if (code_key(code), kind) not in known
+    ]
     return result
 
 
@@ -407,6 +444,17 @@ def _simeas(project: Project, pages: Sequence[Page]) -> list[Simeas]:
                 line, alone = _sensor_caption(page, frame, word)
                 match = None if alone else _feeder_by_line(project, line)
                 feeder = match.code if match else None
+                if line and not alone and not feeder:
+                    device = max(above, key=lambda w: w.top).text
+                    project.log.append(
+                        Event(
+                            page.label,
+                            "Нет присоединения",
+                            f"{location.code}{device}: {line}",
+                            "Шкаф защит линии датчика не найден по подписи: в «Присоединении» указан шкаф, "
+                            "где датчик стоит. Впишите код присоединения.",
+                        )
+                    )
                 if alone:  # один датчик в ячейке: его подпись — линия самой ячейки
                     _fill(location, line=line)
             result.append(
@@ -551,6 +599,32 @@ def _registry(project: Project, pages: Sequence[Page]) -> None:
             )
 
 
+def _other_codes(project: Project, pages: Sequence[Page]) -> None:
+    """Коды необычного вида («=PA01+R1»): в «Шкафы» они не попадают — в лог, чтобы инженер решил сам."""
+    found: dict[str, Page] = {}
+    for page in pages:
+        for word in page.words:
+            match = _OTHER_CODE_RE.match(clean_code(word.text))
+            if match and cabinet_prefix(word.text) is None:
+                found.setdefault(match.group(1), page)
+    project.log += [
+        Event(
+            page.label,
+            "Другой код",
+            code,
+            "Код не похож на обычный код шкафа (=D02+U1), в «Шкафы» он не внесён: если это шкаф, "
+            "добавьте его вручную.",
+        )
+        for code, page in found.items()
+    ]
+
+
+def _broken_text(pages: Sequence[Page]) -> bool:
+    """Русский текст штампов вышел знаками («Ko¦¦y§…»): в PDF нет таблицы символов шрифта."""
+    words = [w for page in pages for w in page.stamp_words]
+    return sum(bool(_BROKEN_RE.search(w.text)) for w in words) > _BROKEN_SHARE * max(len(words), 1)
+
+
 def extract(pages: Sequence[Page]) -> Project:
     """Разбор всего PDF: сначала схемы сетей (дают панели и подписи), затем реестр шкафов и сверки."""
     substations = Counter(p.stamp.substation for p in pages if p.stamp.substation)
@@ -563,6 +637,7 @@ def extract(pages: Sequence[Page]) -> Project:
         simeas=[],
         log=[],
         kinds=Counter(p.kind for p in pages),
+        broken_text=_broken_text(pages),
     )
     project.rings = _network(project, pages, Kind.RING)
     project.digsi = _network(project, pages, Kind.DIGSI)
@@ -582,4 +657,5 @@ def extract(pages: Sequence[Page]) -> Project:
                         project.rooms.captions.setdefault(key, (caption, page.number))
     _bom_check(project, pages)
     _registry(project, pages)
+    _other_codes(project, pages)
     return project

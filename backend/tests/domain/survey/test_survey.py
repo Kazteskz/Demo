@@ -100,6 +100,7 @@ def test_device_outside_frame_is_ignored() -> None:
     ]
     project = extract([build_page(1, 1143, 802, words, _segments(1))])
     assert [t.device for t in project.rings] == ["-F601"]
+    assert [(e.kind, e.value) for e in project.log] == [("Вне рамки", "-F699 7SA611")]  # и предупреждение
 
 
 def test_book_and_split_round_trip() -> None:
@@ -208,7 +209,24 @@ def test_simeas_sheet_by_series_name() -> None:
         ("=D00+W52", "-P1", "=D01+U1", "ВЛ-220кВ Л-2507"),
         ("=D00+W52", "-P2", "=D00+W52", "ВЛ-220кВ Л-2377"),
     ]
-    assert project.cabinets["=D00+W52"].line == "" and project.log == []
+    assert project.cabinets["=D00+W52"].line == ""
+    assert [(e.kind, e.value) for e in project.log] == [
+        ("Нет присоединения", "=D00+W52-P2: ВЛ-220кВ Л-2377"),
+    ]
+
+
+def test_losses_are_logged() -> None:
+    # Контроллер без обозначения, код необычного вида и нечитаемый шрифт не должны пропадать молча
+    words = [_w("60870-5-103", 600, 760), _w("=L00+W1", 105, 140), _w("miniRTU", 150, 300)]
+    words.append(_w("=PA01+R1", 500, 300))
+    project = extract([build_page(1, 1143, 802, words, _frame(100, 400, 134, 420))])
+    assert [(e.kind, e.value) for e in project.log] == [
+        ("Не распознан", "=L00+W1 miniRTU"),
+        ("Другой код", "=PA01+R1"),
+    ]
+    assert not project.broken_text
+    stamp = [_w("Ko¦¦y§", 600, 760), _w("\uf041\uf042", 680, 760)]
+    assert extract([build_page(1, 1143, 802, stamp, [])]).broken_text
 
 
 def _list_page(number: int, room: str, words: list[Word]) -> Page:
