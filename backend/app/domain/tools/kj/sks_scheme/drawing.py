@@ -1,6 +1,7 @@
 """Модель чертежа схемы без привязки к формату: слои, линии, тексты. Запись в DXF — infra/dxf.
 
-Единица чертежа — 1 мм, ось Y направлена вверх, всё в пространстве модели, без блоков (INSERT).
+Единица чертежа — 1 мм, ось Y направлена вверх, всё в пространстве модели.
+Блок — только у пунктирной линии.
 """
 
 import math
@@ -15,27 +16,25 @@ type Attach = Literal[
 
 @dataclass(frozen=True)
 class Layer:
-    """Слой: имя, цвет AutoCAD (ACI), толщина линий в сотых мм, точный цвет RGB (None — только ACI)."""
+    """Слой: имя, цвет AutoCAD (ACI), толщина линий в сотых мм."""
 
     name: str
     color: int
     lineweight: int
-    rgb: tuple[int, int, int] | None = None
 
 
-# Чёрный — и на тёмном фоне (решение пользователя): цвет 7 там становится белым. 250 — самый тёмный серый ACI,
-# для программ, которые не читают RGB
-_ACI_BLACK, _BLACK = 250, (0, 0, 0)
+_BLUE = 5  # всё синее: и кабели, и шкафы, и надписи (решение пользователя)
 
-# Слои по ТЗ, п. 6.5; оранжевым остаются только шкафы, которых нет в справочнике
-NODES = Layer("NODES", _ACI_BLACK, 25, _BLACK)
-NODES_UNKNOWN = Layer("NODES_UNKNOWN", 30, 30)
-CABLES_NEW = Layer("CABLES_NEW", _ACI_BLACK, 20, _BLACK)
-# Пунктир — отдельными штрихами (dashes), а не типом линии: EPLAN P8 2.4 тип линии из DXF не показывает
-CABLES_EXIST = Layer("CABLES_EXIST", _ACI_BLACK, 20, _BLACK)
+# Слои по ТЗ, п. 6.5
+NODES = Layer("NODES", _BLUE, 25)
+NODES_UNKNOWN = Layer("NODES_UNKNOWN", _BLUE, 30)
+CABLES_NEW = Layer("CABLES_NEW", _BLUE, 20)
+# Пунктир — отдельными штрихами (dashes), а не типом линии: EPLAN P8 2.4 тип линии из DXF не показывает.
+# Штрихи одного кабеля — в своём блоке, чтобы линия выделялась целиком
+CABLES_EXIST = Layer("CABLES_EXIST", _BLUE, 20)
 # Пучки не рисуются толстой линией: каждый кабель — своя тонкая линия на CABLES_NEW; слой остаётся по ТЗ
-CABLES_BUNDLE = Layer("CABLES_BUNDLE", _ACI_BLACK, 40, _BLACK)
-LABELS = Layer("LABELS_CALLOUTS", _ACI_BLACK, 18, _BLACK)
+CABLES_BUNDLE = Layer("CABLES_BUNDLE", _BLUE, 40)
+LABELS = Layer("LABELS_CALLOUTS", _BLUE, 18)
 LAYERS = (NODES, NODES_UNKNOWN, CABLES_NEW, CABLES_EXIST, CABLES_BUNDLE, LABELS)
 
 DASH, DASH_GAP = 3.0, 1.5  # штрих и промежуток пунктира, мм
@@ -43,11 +42,13 @@ DASH, DASH_GAP = 3.0, 1.5  # штрих и промежуток пунктира
 
 @dataclass(frozen=True)
 class Polyline:
-    """Ломаная (LWPOLYLINE) по точкам; closed — замкнутая (прямоугольник)."""
+    """Ломаная (LWPOLYLINE) по точкам; closed — замкнутая (прямоугольник);
+    cable — номер кабеля, если это его линия."""
 
     points: tuple[tuple[float, float], ...]
     layer: str
     closed: bool = False
+    cable: str = ""
 
 
 @dataclass(frozen=True)

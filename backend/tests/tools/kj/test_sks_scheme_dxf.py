@@ -1,10 +1,11 @@
-"""DXF схем СКС: надписи внутри рамок шкафов, без блоков, пунктир — отдельными штрихами (для EPLAN P8 2.4)."""
+"""DXF схем СКС: надписи внутри рамок шкафов, пунктир — штрихами, у линии свой блок (для EPLAN P8 2.4)."""
 
 import itertools
 import math
 from pathlib import Path
 
 from ezdxf import bbox
+from ezdxf.entities.insert import Insert
 from ezdxf.filemanagement import readfile
 
 from app.domain.tools.kj.sks_scheme.directory import parse_directory
@@ -19,13 +20,16 @@ LONG_CODE = "=СГП+RP50S_A74_WWWWWWWWWWWWWWWWWWWWWW"
 
 
 def check_simple(path: Path) -> None:
-    """Только ломаные и однострочные тексты в модели, у каждого — свой цвет, тип линии не нужен."""
+    """В модели — ломаные, однострочные тексты и блоки пунктирных линий; всё синее, тип линии не нужен."""
     doc = readfile(path)
     model = doc.modelspace()
-    assert {e.dxftype() for e in model} == {"LWPOLYLINE", "TEXT"}
-    for entity in model:  # всё чёрное, кроме шкафов без справочника
-        unknown = entity.dxf.layer == "NODES_UNKNOWN"
-        assert (entity.dxf.color, entity.rgb) == ((30, None) if unknown else (250, (0, 0, 0)))
+    assert {e.dxftype() for e in model} <= {"LWPOLYLINE", "TEXT", "INSERT"}
+    inserts = [e for e in model if isinstance(e, Insert)]
+    assert {e.dxf.layer for e in inserts} <= {CABLES_EXIST.name}
+    assert not model.query(f"LWPOLYLINE[layer=='{CABLES_EXIST.name}']")  # отдельных штрихов в модели нет
+    assert len({e.dxf.name for e in inserts}) == len(inserts)  # у каждой линии свой блок
+    dashes_ = [part for e in inserts for part in e.virtual_entities()]
+    assert all(e.dxf.color == 5 for e in [*model, *dashes_])
     assert {layer.dxf.linetype for layer in doc.layers} == {"Continuous"}
 
 
@@ -70,7 +74,13 @@ def test_long_names_fit(tmp_path: Path) -> None:
     check_text_inside(path)
     text = " ".join(e.dxf.text for e in readfile(path).modelspace().query("TEXT[layer=='NODES']"))
     assert LONG_NAME in text and rooms in text and LONG_CODE in text  # ничего не обрезано
-    assert readfile(path).modelspace().query("LWPOLYLINE[layer=='CABLES_EXIST']")
+    plan = [e for e in build(analysis.schemes[0], analysis.nodes).entities if e.layer == CABLES_EXIST.name]
+    inserts = [e for e in readfile(path).modelspace() if isinstance(e, Insert)]
+    assert sorted(e.dxf.name for e in inserts) == [f"CABLE__D00_W{i}" for i in range(4)]
+    for line, insert in zip(plan, inserts, strict=True):  # блок стоит на месте линии
+        assert isinstance(line, Polyline)
+        box, xs, ys = bbox.extents([insert]), *zip(*line.points, strict=True)
+        assert box.extmin.isclose((min(xs), min(ys))) and box.extmax.isclose((max(xs), max(ys)))
 
 
 def test_dashes_cover_line_with_corners_and_ends() -> None:

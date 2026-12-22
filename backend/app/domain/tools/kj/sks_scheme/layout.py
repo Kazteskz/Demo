@@ -787,7 +787,7 @@ class _Component:
         for route in self.routes:
             points = _simplify([(x + dx, y) for x, y in self._points(route)])
             layer = CABLES_EXIST if is_existing(route.cable) else CABLES_NEW
-            drawing.entities.append(Polyline(points, layer.name))
+            drawing.entities.append(Polyline(points, layer.name, cable=route.cable.number))
             label = self._label(route)
             drawing.entities.append(
                 Text(

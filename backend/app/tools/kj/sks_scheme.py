@@ -15,7 +15,7 @@ from app.domain.tools.kj.sks_scheme.groups import MountGroups, RulesError, parse
 from app.domain.tools.kj.sks_scheme.schemes import SchemeRules, parse_schemes
 from app.domain.tools.kj.sks_scheme.sheet import from_journal, read_sheet
 from app.domain.tools.kj.sks_scheme.text_fit import LINE_STEP
-from app.infra.dxf import DxfLayer, DxfPolyline, DxfText, write_dxf
+from app.infra.dxf import DxfGroup, DxfLayer, DxfPolyline, DxfText, write_dxf
 from app.infra.excel import TableSheet, write_grouped_table, write_tables
 from app.infra.pdf import PdfReadError, read_pdf_tables
 from app.tools.base import Params, Prepared, PreparedTool, ToolFile, ToolInfo, ToolInput
@@ -111,23 +111,24 @@ def _read_directory(path: Path) -> tuple[Directory | None, list[Issue]]:
     return directory, issues + dir_issues
 
 
-def _dxf_entities(entity: drawing.Entity) -> list[DxfPolyline | DxfText]:
-    """Примитив модели чертежа → примитивы записи DXF; линия существующего кабеля — штрихами."""
+def _dxf_entity(entity: drawing.Entity) -> DxfPolyline | DxfText | DxfGroup:
+    """Примитив модели чертежа → примитив записи DXF; линия существующего кабеля — блок из штрихов."""
     match entity:
         case drawing.Text(x, y, text, height, layer, attach, rotation):
-            return [DxfText(x, y, text, height, layer, attach, rotation, LINE_STEP)]
+            return DxfText(x, y, text, height, layer, attach, rotation, LINE_STEP)
         case drawing.Polyline(layer=drawing.CABLES_EXIST.name):
-            return [DxfPolyline(dash.points, dash.layer) for dash in drawing.dashes(entity)]
+            parts = tuple(DxfPolyline(dash.points, dash.layer) for dash in drawing.dashes(entity))
+            return DxfGroup(f"CABLE_{entity.cable}", parts)
         case drawing.Polyline():
-            return [DxfPolyline(entity.points, entity.layer, entity.closed)]
+            return DxfPolyline(entity.points, entity.layer, entity.closed)
 
 
 def write_scheme(path: Path, plan: drawing.Drawing) -> None:
     """Сохраняет чертёж схемы в DXF со всеми слоями ТЗ."""
     write_dxf(
         path,
-        [DxfLayer(layer.name, layer.color, layer.lineweight, layer.rgb) for layer in drawing.LAYERS],
-        [item for entity in plan.entities for item in _dxf_entities(entity)],
+        [DxfLayer(layer.name, layer.color, layer.lineweight) for layer in drawing.LAYERS],
+        [_dxf_entity(entity) for entity in plan.entities],
     )
 
 

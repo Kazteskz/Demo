@@ -1,4 +1,4 @@
-"""Запись чертежа в DXF R2010 через ezdxf: слои, ломаные, однострочные тексты.
+"""Запись чертежа в DXF R2010 через ezdxf: слои, ломаные, однострочные тексты, группы линий блоками.
 
 Только простые примитивы пространства модели, цвет — у каждого свой: старые САПР (EPLAN P8 2.4) теряют
 свойства «по слою», типы линий и переносы в MTEXT.
@@ -10,9 +10,10 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from ezdxf import units
-from ezdxf.colors import rgb2int
+from ezdxf.document import Drawing
 from ezdxf.enums import TextEntityAlignment
 from ezdxf.filemanagement import new as new_document
+from ezdxf.layouts.base import BaseLayout
 from ezdxf.layouts.layout import Modelspace
 
 # Текстовый стиль чертежа: Arial (есть в любой Windows с AutoCAD), кириллица читается
@@ -31,12 +32,11 @@ _ATTACH = {
 
 @dataclass(frozen=True)
 class DxfLayer:
-    """Слой: имя, цвет ACI, толщина (сотые мм), точный цвет RGB (None — только ACI)."""
+    """Слой: имя, цвет ACI, толщина (сотые мм)."""
 
     name: str
     color: int
     lineweight: int
-    rgb: tuple[int, int, int] | None = None
 
 
 @dataclass(frozen=True)
@@ -63,15 +63,38 @@ class DxfText:
     line_step: float = 1.6  # шаг строк в высотах букв
 
 
-type DxfEntity = DxfPolyline | DxfText
+@dataclass(frozen=True)
+class DxfGroup:
+    """Ломаные одного слоя, которые выделяются вместе: свой блок и одна его вставка."""
+
+    name: str
+    lines: tuple[DxfPolyline, ...]
 
 
-def _color(layer: DxfLayer) -> dict[str, int]:
-    """Цвет слоя для примитива: ACI и, если задан, RGB (программы, которые его читают, берут RGB)."""
-    return {"color": layer.color} | ({} if layer.rgb is None else {"true_color": rgb2int(layer.rgb)})
+type DxfEntity = DxfPolyline | DxfText | DxfGroup
 
 
-def _add_text(model: Modelspace, text: DxfText, color: dict[str, int]) -> None:
+def _add_line(layout: BaseLayout, line: DxfPolyline, color: int, dx: float = 0, dy: float = 0) -> None:
+    """Ломаная со сдвигом."""
+    points = [(x + dx, y + dy) for x, y in line.points]
+    layout.add_lwpolyline(points, close=line.closed, dxfattribs={"layer": line.layer, "color": color})
+
+
+def _add_group(doc: Drawing, group: DxfGroup, color: int) -> None:
+    """Блок с базовой точкой в начале первой ломаной и его вставка; имя — латиница и цифры, без повторов."""
+    base = "".join(ch if ch.isascii() and ch.isalnum() else "_" for ch in group.name)
+    name, index = base, 2
+    while name in doc.blocks:
+        name, index = f"{base}_{index}", index + 1
+    block = doc.blocks.new(name)
+    x, y = group.lines[0].points[0]
+    for line in group.lines:
+        _add_line(block, line, color, -x, -y)
+    attribs = {"layer": group.lines[0].layer, "color": color}
+    doc.modelspace().add_blockref(name, (x, y), dxfattribs=attribs)
+
+
+def _add_text(model: Modelspace, text: DxfText, color: int) -> None:
     """Строки текста друг под другом (с учётом поворота) от точки вставки."""
     lines = text.text.split("\n")
     first = {"top": 0.0, "middle": (len(lines) - 1) / 2, "bottom": len(lines) - 1.0}[
@@ -84,7 +107,7 @@ def _add_text(model: Modelspace, text: DxfText, color: dict[str, int]) -> None:
             line,
             height=text.height,
             rotation=text.rotation,
-            dxfattribs={"layer": text.layer, "style": STYLE, **color},
+            dxfattribs={"layer": text.layer, "color": color, "style": STYLE},
         ).set_placement(
             (text.x - math.sin(angle) * shift, text.y + math.cos(angle) * shift),
             align=_ATTACH[text.attach],
@@ -97,21 +120,15 @@ def write_dxf(path: Path, layers: Sequence[DxfLayer], entities: Sequence[DxfEnti
     doc.styles.add(STYLE, font=_FONT)
     doc.header["$LWDISPLAY"] = 1  # показывать толщины линий
     for layer in layers:
-        doc.layers.add(
-            layer.name,
-            color=layer.color,
-            true_color=None if layer.rgb is None else rgb2int(layer.rgb),
-            lineweight=layer.lineweight,
-        )
-    colors = {layer.name: _color(layer) for layer in layers}
+        doc.layers.add(layer.name, color=layer.color, lineweight=layer.lineweight)
+    colors = {layer.name: layer.color for layer in layers}
     model = doc.modelspace()
     for entity in entities:
-        color = colors[entity.layer]
         match entity:
             case DxfPolyline():
-                model.add_lwpolyline(
-                    entity.points, close=entity.closed, dxfattribs={"layer": entity.layer, **color}
-                )
+                _add_line(model, entity, colors[entity.layer])
             case DxfText():
-                _add_text(model, entity, color)
+                _add_text(model, entity, colors[entity.layer])
+            case DxfGroup():
+                _add_group(doc, entity, colors[entity.lines[0].layer])
     doc.saveas(path, encoding="utf-8")
