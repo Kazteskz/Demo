@@ -101,8 +101,9 @@ def _issues(project: Project, rules: SurveyRules) -> list[Issue]:
                 Issue(
                     severity=Severity.WARNING,
                     code="survey.room_check",
-                    message="Помещение шкафа взято по коду, в проекте оно не названо: проверьте его на листе "
-                    f"«{book.CABINETS}» (ОПУ или релейный щит).",
+                    message="Помещение поставлено предположительно: в проекте оно не указано. "
+                    "Проверьте, где стоит шкаф, в ОПУ или в релейном щите, и при необходимости исправьте "
+                    f"на листе «{book.CABINETS}».",
                     value=row.code,
                 )
             )
