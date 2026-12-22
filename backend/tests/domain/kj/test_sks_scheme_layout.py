@@ -147,7 +147,7 @@ def test_labels_one_per_cable_and_unknown_layer() -> None:
     texts = [e for e in drawing.entities if isinstance(e, Text) and e.layer == LABELS.name]
     numbers = sorted(t.text for t in texts if t.text != LEGEND)
     assert len(numbers) == 15 == len(set(numbers))
-    assert "=D00-W100*" in numbers and "=D00-W2*" in numbers
+    assert "(=D00-W100*)" in numbers and "(=D00-W2*)" in numbers
     assert all("\n" not in t.text for t in texts)
     assert LEGEND in {t.text for t in texts}
     assert not [e for e in drawing.entities if isinstance(e, Polyline) and e.layer == LABELS.name]

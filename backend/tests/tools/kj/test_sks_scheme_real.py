@@ -116,7 +116,7 @@ def test_real_pdf(tmp_path: Path) -> None:
     }
     texts = [e.dxf.text for e in doc.modelspace().query("TEXT") if isinstance(e, Text)]
     # Пучок W1–W2: каждый кабель — своя линия и своя подпись
-    assert {"=D00-WE1.5*", "=D00-WE1.6*", "=D00-WE2.4*", "=D00-WE2.5*"} <= set(texts)
+    assert {"(=D00-WE1.5*)", "(=D00-WE1.6*)", "(=D00-WE2.4*)", "(=D00-WE2.5*)"} <= set(texts)
     assert not doc.modelspace().query("LWPOLYLINE[layer=='CABLES_BUNDLE']")
     # Существующие — пунктиром: 16 на «Коммуникациях» и WOP1 между A_Patch и B_Patch на «Оптике»
     lines = [

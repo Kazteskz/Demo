@@ -169,6 +169,11 @@ class _Box:
         return self.x + self.w / 2
 
 
+def _label_text(cable: Cable) -> str:
+    """Подпись кабеля на схеме: номер в скобках, как в исходном КЖ (решение пользователя)."""
+    return f"({cable.number})"
+
+
 def _is_big(node: Node, hub: str) -> bool:
     """Крупный блок: центральный шкаф и оптические коробки."""
     return node.key == hub or "PATCH" in node.key
@@ -548,7 +553,7 @@ class _Component:
         """Длина самой длинной горизонтальной подписи среди трасс вида kind (у шкафов nodes, если заданы)."""
         return max(
             (
-                text_width(r.cable.number, TEXT_H)
+                text_width(_label_text(r.cable), TEXT_H)
                 for r in self.routes
                 if r.kind == kind and (nodes is None or {r.a.node, r.b.node} & nodes)
             ),
@@ -558,7 +563,9 @@ class _Component:
     def _place_x(self) -> None:
         """Положения по x: ветки без наложений, родитель над детьми, центр — над всем первым рядом."""
         linked = [
-            (r.a.node, r.b.node, text_width(r.cable.number, TEXT_H)) for r in self.routes if r.kind == "side"
+            (r.a.node, r.b.node, text_width(_label_text(r.cable), TEXT_H))
+            for r in self.routes
+            if r.kind == "side"
         ]
 
         def gaps(keys: list[str]) -> list[float]:
@@ -691,7 +698,7 @@ class _Component:
         chosen: list[int] = []
         for route in sorted(routes, key=lambda r: r.label.pos if r.label else 0.0):
             assert route.label is not None
-            x, length = route.label.pos, text_width(route.cable.number, TEXT_H) + 2 * LABEL_OFFSET
+            x, length = route.label.pos, text_width(_label_text(route.cable), TEXT_H) + 2 * LABEL_OFFSET
             for side in (1, -1):
                 lo, hi = (x, x + length) if side > 0 else (x - length, x)
                 if any(lo + EPS < line < hi - EPS for line in taken):
@@ -723,7 +730,7 @@ class _Component:
         for (channel, edge), routes in labelled.items():
             zones = zone_top if edge == "top" else zone_bottom
             flat = self._flatten(routes, [p.at for n in self.channels[channel] for p in n.pins])
-            zones[channel] = TEXT_H if flat else max(text_width(r.cable.number, TEXT_H) for r in routes)
+            zones[channel] = TEXT_H if flat else max(text_width(_label_text(r.cable), TEXT_H) for r in routes)
         layers = sorted(set(self.layer.values()))
         heights = {
             layer: max(
@@ -816,7 +823,7 @@ class _Component:
 
     def _label(self, route: _Route) -> Text:
         """Номер кабеля: у горизонтали — над ней посередине; иначе вертикально слева от линии у блока."""
-        number = route.cable.number
+        number = _label_text(route.cable)
         if route.kind == "side":
             left, right = self.box[route.a.node].right, self.box[route.b.node].x
             return Text(

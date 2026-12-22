@@ -61,7 +61,7 @@ def check_labels_between_lines(path: Path) -> None:
         if len(list(part.vertices())) == 2  # pyright: ignore[reportAttributeAccessIssue]
     ]
     for text in model.query("TEXT[layer=='LABELS_CALLOUTS']"):
-        if not text.dxf.text.startswith("="):  # примечание под схемой
+        if not text.dxf.text.startswith("("):  # примечание под схемой
             continue
         box, h = bbox.extents([text]), text.dxf.height
         along, across = (0.5 * h, 0.4 * h) if text.dxf.rotation else (0.4 * h, 0.5 * h)
