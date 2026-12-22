@@ -5,9 +5,12 @@
 """
 
 import math
-from dataclasses import dataclass, field
+from collections.abc import Iterable
+from dataclasses import dataclass, field, replace
 from itertools import pairwise
 from typing import Literal
+
+from app.domain.tools.kj.sks_scheme.text_fit import DESCENT, LINE_STEP, text_width
 
 type Attach = Literal[
     "top_left",
@@ -45,7 +48,7 @@ CABLES_BUNDLE = Layer("CABLES_BUNDLE", _BLUE, 40)
 LABELS = Layer("LABELS_CALLOUTS", _BLUE, 18)
 LAYERS = (NODES, NODES_UNKNOWN, CABLES_NEW, CABLES_EXIST, CABLES_BUNDLE, LABELS)
 
-DASH, DASH_GAP = 3.0, 1.5  # штрих и промежуток пунктира, мм
+DASH, DASH_GAP = 2.0, 1.0  # штрих и промежуток пунктира, мм
 
 
 @dataclass(frozen=True)
@@ -78,9 +81,40 @@ type Entity = Polyline | Text
 
 @dataclass
 class Drawing:
-    """Чертёж: примитивы пространства модели."""
+    """Чертёж: примитивы пространства модели и во сколько раз он уменьшен, чтобы поместиться на лист."""
 
     entities: list[Entity] = field(default_factory=list)
+    scale: float = 1.0
+
+
+def moved(entity: Entity, dx: float, dy: float, scale: float) -> Entity:
+    """Примитив со сдвигом, затем уменьшенный относительно точки (0, 0)."""
+    if isinstance(entity, Text):
+        return replace(
+            entity, x=(entity.x + dx) * scale, y=(entity.y + dy) * scale, height=entity.height * scale
+        )
+    return replace(entity, points=tuple(((x + dx) * scale, (y + dy) * scale) for x, y in entity.points))
+
+
+def _text_box(text: Text) -> list[tuple[float, float]]:
+    """Углы прямоугольника текста (ширина — с запасом на шрифт); поворот — только 0 и 90°."""
+    lines = text.text.split("\n")
+    w = max(text_width(line, text.height) for line in lines)
+    h = text.height * (1 + (len(lines) - 1) * LINE_STEP + 2 * DESCENT)
+    vertical, _, horizontal = text.attach.partition("_")
+    x1 = {"left": 0.0, "center": -w / 2, "right": -w}[horizontal]
+    y1 = {"bottom": 0.0, "middle": -h / 2, "top": -h}[vertical]
+    corners = [(x1, y1), (x1 + w, y1 + h)]
+    if text.rotation:
+        corners = [(-y, x) for x, y in corners]
+    return [(text.x + x, text.y + y) for x, y in corners]
+
+
+def bounds(entities: Iterable[Entity]) -> tuple[float, float, float, float]:
+    """Границы примитивов (x1, y1, x2, y2) вместе с текстами."""
+    points = [p for e in entities for p in (_text_box(e) if isinstance(e, Text) else e.points)]
+    xs, ys = [x for x, _ in points], [y for _, y in points]
+    return min(xs), min(ys), max(xs), max(ys)
 
 
 def dashes(line: Polyline) -> list[Polyline]:

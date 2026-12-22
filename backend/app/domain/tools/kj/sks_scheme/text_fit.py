@@ -73,7 +73,7 @@ RESERVE = (
 PAD_X = 1.5  # от текста до рамки сбоку, мм
 PAD_Y = 1.0  # от текста до рамки сверху и снизу, мм
 LINE_STEP = 1.6  # шаг строк в высотах букв
-_DESCENT = 0.3  # хвосты букв «у», «р», «щ» под строкой, в высотах букв
+DESCENT = 0.3  # хвосты букв «у», «р», «щ» под строкой, в высотах букв
 
 
 def text_width(text: str, height: float) -> float:
@@ -106,4 +106,4 @@ def lines_height(count: int, height: float) -> float:
     """Высота секции рамки под count строк, с полями; текст ставится по середине секции."""
     if not count:
         return 0.0
-    return height * (1 + (count - 1) * LINE_STEP + 2 * _DESCENT) + 2 * PAD_Y
+    return height * (1 + (count - 1) * LINE_STEP + 2 * DESCENT) + 2 * PAD_Y

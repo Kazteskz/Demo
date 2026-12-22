@@ -8,8 +8,9 @@ from app.domain.tools.kj.sks_scheme.drawing import (
     Drawing,
     Polyline,
     Text,
+    bounds,
 )
-from app.domain.tools.kj.sks_scheme.layout import LEGEND, PITCH, build
+from app.domain.tools.kj.sks_scheme.layout import FRAME_H, FRAME_W, LEGEND, PITCH, build
 from app.domain.tools.kj.sks_scheme.links import Cable, analyze
 from app.domain.tools.kj.sks_scheme.schemes import parse_schemes
 
@@ -107,10 +108,34 @@ def crossings(drawing: Drawing) -> int:
     )
 
 
+def check_frame(drawing: Drawing) -> None:
+    """Схема вместе с надписями — в прямоугольнике для листа А3."""
+    x1, y1, x2, y2 = bounds(drawing.entities)
+    assert min(x1, y1) >= -0.01 and x2 <= FRAME_W + 0.01 and y2 <= FRAME_H + 0.01
+
+
+def test_huge_scheme_fits_frame() -> None:
+    """Звезда на 60 шкафов, цепочка на 40 и 15 отдельных пар: помещаются, хотя и с мелким текстом."""
+    pairs = [("=X00+W1", f"=A{i}+U1") for i in range(60)]
+    pairs += [(f"=B{i}+U1", f"=B{i + 1}+U1") for i in range(40)]
+    pairs += [(f"=C{i}+U1", f"=C{i}+U2") for i in range(15)]
+    cables = [
+        Cable(f"=D00-W{i}*", "NYCY", "7x1,5", f"{a}-X1", f"{b}-X1", "") for i, (a, b) in enumerate(pairs)
+    ]
+    assert DIRECTORY is not None
+    analysis = analyze(cables, DIRECTORY, RULES)
+    drawing = build(analysis.schemes[0], analysis.nodes)
+    check_frame(drawing)
+    check_routes(drawing)
+    assert 0 < drawing.scale < 1
+    assert len(cable_lines(drawing)) == len(pairs)
+
+
 def test_routes() -> None:
     drawing = star_with_extras()
     assert len(cable_lines(drawing)) == 15  # каждый кабель — своя линия, W2 и W100 идут параллельно
     check_routes(drawing)
+    check_frame(drawing)
     assert crossings(drawing) == 0
 
 

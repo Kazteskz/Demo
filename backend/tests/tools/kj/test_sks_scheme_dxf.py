@@ -51,7 +51,7 @@ def check_text_inside(path: Path) -> None:
 
 
 def check_labels_between_lines(path: Path) -> None:
-    """Подпись кабеля не ближе 1,3 мм (от хвостов букв, от самих букв — 2) к любой линии; у концов — 1 мм."""
+    """Подпись кабеля не ближе половины высоты букв к любой линии; у концов подписи — 0,4."""
     model = readfile(path).modelspace()
     lines = [
         bbox.extents([part])
@@ -63,8 +63,8 @@ def check_labels_between_lines(path: Path) -> None:
     for text in model.query("TEXT[layer=='LABELS_CALLOUTS']"):
         if not text.dxf.text.startswith("="):  # примечание под схемой
             continue
-        box = bbox.extents([text])
-        along, across = (1.3, 1.0) if text.dxf.rotation else (1.0, 1.3)
+        box, h = bbox.extents([text]), text.dxf.height
+        along, across = (0.5 * h, 0.4 * h) if text.dxf.rotation else (0.4 * h, 0.5 * h)
         assert not any(
             box.extmin.x - along < b.extmax.x
             and b.extmin.x < box.extmax.x + along

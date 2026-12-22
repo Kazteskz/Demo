@@ -44,6 +44,7 @@ class SchemeData:
     journal: journal.Journal
     analysis: links.Analysis
     directory: Directory
+    drawings: list[tuple[str, drawing.Drawing]]  # имя файла без расширения и чертёж схемы
 
 
 def _error(code: str, message: str) -> Issue:
@@ -111,6 +112,21 @@ def _read_directory(path: Path) -> tuple[Directory | None, list[Issue]]:
     return directory, issues + dir_issues
 
 
+def _small_text(drawings: list[tuple[str, drawing.Drawing]]) -> list[Issue]:
+    """Предупреждения о схемах, которые пришлось уменьшить до мелкого текста."""
+    return [
+        Issue(
+            severity=Severity.WARNING,
+            code="sks.small_text",
+            value=f"{name}: {layout.TEXT_H * plan.scale:.1f} мм".replace(".", ","),
+            message=f"Схема помещается в {layout.FRAME_W:g} × {layout.FRAME_H:g} мм только с мелким текстом: "
+            "на листе А3 его трудно прочитать.",
+        )
+        for name, plan in drawings
+        if layout.TEXT_H * plan.scale < layout.MIN_TEXT
+    ]
+
+
 def _dxf_entity(entity: drawing.Entity) -> DxfPolyline | DxfText | DxfGroup:
     """Примитив модели чертежа → примитив записи DXF; линия существующего кабеля — блок из штрихов."""
     match entity:
@@ -175,9 +191,9 @@ class SksSchemeTool(PreparedTool[SchemeData]):
             return Prepared(issues)
         cables = [from_journal(c) for _, group in result.groups for c in group]
         analysis = links.analyze(cables, directory, rules.schemes)
-        return Prepared(
-            issues + journal.without_wop(links.issues(analysis)), SchemeData(result, analysis, directory)
-        )
+        drawings = [(s.file, layout.build(s, analysis.nodes)) for s in analysis.schemes]
+        issues += journal.without_wop(links.issues(analysis)) + _small_text(drawings)
+        return Prepared(issues, SchemeData(result, analysis, directory, drawings))
 
     def produce(
         self, data: SchemeData, files: dict[str, ToolFile], out_dir: Path, params: Params
@@ -202,9 +218,9 @@ class SksSchemeTool(PreparedTool[SchemeData]):
             widths=journal.OUTPUT_WIDTHS,
         )
         outputs.append(path)
-        for scheme in data.analysis.schemes:
-            path = out_dir / f"{scheme.file}.dxf"
-            write_scheme(path, layout.build(scheme, data.analysis.nodes))
+        for name, plan in data.drawings:
+            path = out_dir / f"{name}.dxf"
+            write_scheme(path, plan)
             outputs.append(path)
         report_path = out_dir / report.OUTPUT_NAME
         write_tables(
