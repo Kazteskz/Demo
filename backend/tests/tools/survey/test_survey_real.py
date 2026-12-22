@@ -18,7 +18,13 @@ from app.infra.excel import read_csv, read_workbook, write_table
 from app.main import create_app
 from app.tools.base import ToolFile
 from app.tools.kj.sks_scheme import _read_directory  # pyright: ignore[reportPrivateUsage]
-from app.tools.survey.survey_book import BOOK_AND_FILES, SurveyBookTool, read_pages
+from app.tools.survey.common import load_rules
+from app.tools.survey.survey_book import (
+    BOOK_AND_FILES,
+    SurveyBookTool,
+    _issues,  # pyright: ignore[reportPrivateUsage]
+    read_pages,
+)
 from app.tools.survey.survey_merge import SurveyMergeTool
 from app.tools.survey.survey_split import XLSX_AND_CSV, SurveySplitTool
 
@@ -66,6 +72,16 @@ def test_iec103_and_sensors(project: Project) -> None:
     w52 = {(s.device, s.feeder, s.line) for s in project.simeas if s.location == "=D00+W52"}
     assert w52 == {("-P1", "=D01A+U1", "Уголки"), ("-P2", "=D03+U1", "Янко")}
     assert any(e.value == "=D00+N52-P1" for e in project.log)  # ведомость против схемы
+
+
+def test_upper_case_code_is_not_a_warning(project: Project) -> None:
+    """Код с разным регистром приведён к верхнему: в логе книги запись есть, предупреждения нет."""
+    rules, _ = load_rules()
+    assert rules is not None
+    assert [e.value for e in project.log if e.resolved] == ["=D01A+U1, =D01a+U1"]
+    assert "=D01A+U1" in project.cabinets and "=D01a+U1" not in project.cabinets
+    issues = _issues(project, rules)
+    assert issues and not [i for i in issues if "=D01a+U1" in (i.value or "")]
 
 
 def test_sensor_rings(project: Project) -> None:

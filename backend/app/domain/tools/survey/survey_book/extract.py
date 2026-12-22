@@ -56,12 +56,16 @@ _PANEL_COLUMN = 15.0  # код и «п.» начинаются в одном с�
 
 @dataclass(frozen=True)
 class Event:
-    """Запись лога разбора: страница, тип события, код или текст, описание для инженера."""
+    """Запись лога разбора: страница, тип события, код или текст, описание для инженера.
+
+    resolved — программа исправила сама, инженеру делать нечего: только в лог книги, без предупреждения.
+    """
 
     page: str
     kind: str
     value: str
     message: str
+    resolved: bool = False
 
 
 @dataclass
@@ -679,6 +683,7 @@ def _registry(project: Project, pages: Sequence[Page]) -> None:
                     "Дубль кода",
                     variants,
                     f"Один шкаф записан по-разному ({variants}): в книге — «{best}».",
+                    resolved=True,
                 )
             )
 

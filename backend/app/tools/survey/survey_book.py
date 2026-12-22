@@ -117,6 +117,8 @@ def _issues(project: Project, rules: SurveyRules) -> list[Issue]:
                 )
             )
     for event in project.log:
+        if event.resolved:
+            continue
         issues.append(
             Issue(
                 severity=Severity.WARNING,
