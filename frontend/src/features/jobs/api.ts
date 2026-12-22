@@ -42,6 +42,11 @@ export function inlineUrl(jobId: string, filename: string): string {
   return `${downloadUrl(jobId, filename)}?inline=true#navpanes=0`;
 }
 
+/** Адрес чертежа DXF, переведённого сервером в картинку SVG. */
+export function drawingUrl(jobId: string, filename: string): string {
+  return `${downloadUrl(jobId, filename)}/drawing`;
+}
+
 /** Листы готового файла Excel или CSV для просмотра. */
 export async function getPreview(jobId: string, filename: string): Promise<WorkbookPreview> {
   return unwrap(

@@ -1,6 +1,6 @@
 """HTTP-адреса заданий: загрузка и проверка файлов, запуск, скачивание и просмотр результата."""
 
-from fastapi import APIRouter, Request
+from fastapi import APIRouter, Request, Response
 from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import FileResponse
 from pydantic import BaseModel
@@ -96,3 +96,13 @@ def download(job_id: str, filename: str, inline: bool = False) -> FileResponse:
 def preview(job_id: str, filename: str) -> WorkbookPreview:
     """Листы готового файла Excel или CSV для просмотра без скачивания."""
     return jobs_service.output_preview(job_id, filename)
+
+
+@router.get("/jobs/{job_id}/files/{filename}/drawing", response_class=Response)
+def drawing(job_id: str, filename: str) -> Response:
+    """Готовый чертёж DXF картинкой SVG; без кэша — пересчёт перезаписывает файл."""
+    return Response(
+        jobs_service.output_drawing(job_id, filename),
+        media_type="image/svg+xml",
+        headers={"Cache-Control": "no-store"},
+    )

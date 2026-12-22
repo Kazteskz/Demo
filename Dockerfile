@@ -13,9 +13,10 @@ RUN npm run build
 # --- Этап 2: рабочий образ ---
 FROM python:3.12-slim
 
-# tzdata — чтобы «сегодняшняя дата» в формах совпадала с местным временем (часовой пояс — переменная TZ)
+# tzdata — чтобы «сегодняшняя дата» в формах совпадала с местным временем (часовой пояс — переменная TZ);
+# fonts-liberation — замена Arial тех же размеров для просмотра схем DXF
 RUN apt-get update \
-    && apt-get install -y --no-install-recommends tzdata \
+    && apt-get install -y --no-install-recommends tzdata fonts-liberation \
     && rm -rf /var/lib/apt/lists/*
 
 COPY --from=ghcr.io/astral-sh/uv:latest /uv /usr/local/bin/uv

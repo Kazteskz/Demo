@@ -13,9 +13,13 @@ const show = (name: string) =>
   );
 
 describe('OutputFile', () => {
-  it('у чертежа DXF только скачивание', () => {
+  it('чертёж DXF показывается картинкой', () => {
     show('Схема.dxf');
-    expect(screen.queryByRole('button', { name: /Посмотреть/ })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: /Посмотреть/ }));
+    expect(screen.getByAltText('Схема.dxf')).toHaveAttribute(
+      'src',
+      expect.stringMatching(/\/drawing$/),
+    );
   });
 
   it('PDF открывается в окне без скачивания', () => {

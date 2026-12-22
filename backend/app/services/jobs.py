@@ -14,6 +14,7 @@ from app.core.config import get_settings
 from app.core.errors import AppError, NotFoundError
 from app.core.issues import Issue, has_errors
 from app.core.sheet_preview import WorkbookPreview
+from app.infra.dxf import DxfReadError, dxf_to_svg
 from app.infra.excel import WorkbookReadError, read_preview, sheet_names
 from app.infra.images import SignatureError, read_signature
 from app.infra.storage.jobs import JobStorage, safe_filename
@@ -317,9 +318,21 @@ def output_preview(job_id: str, filename: str) -> WorkbookPreview:
     """Листы готового файла Excel или CSV для просмотра; другой тип или не читается — AppError."""
     path = output_path(job_id, filename)
     if path.suffix.lower() not in _TABLE_SUFFIXES:
-        raise AppError("Просмотр есть только у таблиц Excel, CSV и файлов PDF. Скачайте файл.")
+        raise AppError("Файл нельзя показать таблицей. Скачайте его.")
     try:
         return read_preview(path)
     except WorkbookReadError:
         log.exception("Не открылся для просмотра файл задания %s", job_id)
         raise AppError("Не удалось показать файл. Скачайте его и откройте в Excel.") from None
+
+
+def output_drawing(job_id: str, filename: str) -> str:
+    """Готовый чертёж DXF как SVG для просмотра; не DXF или не читается — AppError."""
+    path = output_path(job_id, filename)
+    if path.suffix.lower() != ".dxf":
+        raise AppError("Файл нельзя показать чертежом. Скачайте его.")
+    try:
+        return dxf_to_svg(path)
+    except DxfReadError:
+        log.exception("Не открылся для просмотра чертёж задания %s", job_id)
+        raise AppError("Не удалось показать чертёж. Скачайте его и откройте в AutoCAD.") from None

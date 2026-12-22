@@ -1,8 +1,9 @@
-/** Окно просмотра готового файла почти на весь экран: PDF средствами браузера, Excel и CSV — таблицей. */
+/** Окно просмотра готового файла почти на весь экран: PDF средствами браузера, DXF — чертежом, Excel и CSV — таблицей. */
 import { DownloadOutlined } from '@ant-design/icons';
 import { Button, Modal } from 'antd';
-import { downloadUrl, inlineUrl } from '../api';
-import { isPdf } from './previewKind';
+import { downloadUrl, drawingUrl, inlineUrl } from '../api';
+import { DrawingView } from './DrawingView';
+import { isDrawing, isPdf } from './previewKind';
 import { WorkbookView } from './WorkbookView';
 
 interface Props {
@@ -40,6 +41,8 @@ export function PreviewModal({ jobId, filename, open, onClose }: Props) {
             src={inlineUrl(jobId, filename)}
             title={filename}
           />
+        ) : isDrawing(filename) ? (
+          <DrawingView src={drawingUrl(jobId, filename)} name={filename} />
         ) : (
           <WorkbookView jobId={jobId} filename={filename} />
         )}
