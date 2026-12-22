@@ -87,6 +87,16 @@ def _issues(project: Project, rules: SurveyRules) -> list[Issue]:
                     value=row.code,
                 )
             )
+        elif row.check_room:
+            issues.append(
+                Issue(
+                    severity=Severity.WARNING,
+                    code="survey.room_check",
+                    message="Помещение шкафа взято по коду, в проекте оно не названо: проверьте его на листе "
+                    f"«{book.CABINETS}» (ОПУ или релейный щит).",
+                    value=row.code,
+                )
+            )
     for event in project.log:
         if event.kind in {"Расхождение с ведомостью", "Дубль кода", "Не распознан", "Нет номера"}:
             issues.append(

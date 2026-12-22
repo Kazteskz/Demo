@@ -236,7 +236,7 @@ def _kind(title: str) -> tuple[Kind, int | None]:
         return Kind.RING, index
     if "DIGSI" in upper and "ШИНА" in upper:
         return Kind.DIGSI, index
-    if "7KG6000" in upper:
+    if "7KG6000" in upper or "SIMEAS" in upper:  # датчики подписаны маркой или серией «SIMEAS T»
         return Kind.SIMEAS, None
     if "60870-5-103" in upper:
         return Kind.IEC103, None

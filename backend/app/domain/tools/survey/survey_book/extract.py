@@ -17,11 +17,12 @@ from app.domain.tools.survey.survey_book.page import (
     joined,
     text_lines,
 )
+from app.domain.tools.survey.survey_book.rooms import RoomEvidence, read_lists, read_switchgear
 from app.domain.tools.survey.survey_book.text import clean_code, code_key, normalize_text
 
 DESIGNATION_RE = re.compile(r"-F\d+")
 SERIES_RE = re.compile(r"(?:7UT|7SA|7SJ|6MD|7SS|7UM|7SD|7VE|7VK|7SK|7RW)\d+[A-Z]?")
-SIMEAS_RE = re.compile(r"7KG6\d{3}\S*")
+SIMEAS_RE = re.compile(r"7KG(?:6\d{3}|9661)\S*")  # SIMEAS T и его замена SICAM T на тех же листах
 _P_RE = re.compile(r"-P\d+")
 _DEVICE_RE = re.compile(r"-[A-Z]\d+")
 _PANEL_RE = re.compile(r"\d+[PРП]|[IVX]+|п\.\s*№?\d+")
@@ -32,6 +33,8 @@ _PIN_RE = re.compile(r"\d{1,2}|SH|BN|GN|Tx|Rx|A|B|C|F|-X\d+|-R\d+|\d+/\d+.*|.*/\
 _SERIES_GAP = 22.0  # серия прибора — под обозначением, не дальше, пт
 _COLUMN = 30.0  # допуск по горизонтали между обозначением и серией, пт
 _CAPTION_GAP = 14.0  # строки подписи шкафа идут подряд, пт
+_SENSOR_ROW = 10.0  # датчики одного ряда, пт
+_LINE_NAME_RE = re.compile(r"\bЛ-\d+\b")  # номер линии: «Л-2507»
 _FEEDER_GAP = 50.0  # подпись присоединения под датчиком 7KG6000, пт
 # Подпись шкафа на листах входов/выходов: «=D40+U1» / «Шкаф ТН-220кВ» / «п. 18Р» (п. — панель)
 _PANEL_MARK_RE = re.compile(r"[пn]\.\s*(?P<panel>\S*)")
@@ -112,6 +115,7 @@ class Project:
     simeas: list[Simeas]
     log: list[Event]
     kinds: Counter[Kind]
+    rooms: RoomEvidence = field(default_factory=RoomEvidence)
 
 
 def _split_caption(text: str) -> tuple[str, str]:
@@ -232,11 +236,14 @@ def _network(project: Project, pages: Sequence[Page], kind: Kind) -> list[Termin
 
 
 def _iec103(project: Project, pages: Sequence[Page]) -> list[Iec103Device]:
-    """Приборы листов IEC 60870-5-103: REG-DA, ДЗШ 7SS522, контроллеры A8000 и miniRTU."""
+    """Приборы листов IEC 60870-5-103: REG-DA, ДЗШ 7SS522, контроллеры A8000 и miniRTU.
+
+    Контроллер бывает и на листе датчиков SIMEAS T: к нему они подключены.
+    """
     result: list[Iec103Device] = []
     seen: set[tuple[str, str]] = set()
     for page in pages:
-        if page.kind is not Kind.IEC103:
+        if page.kind not in {Kind.IEC103, Kind.SIMEAS}:
             continue
         for word in page.words:
             text = word.text.upper()
@@ -297,8 +304,49 @@ def _top_caption(page: Page, frame: Frame) -> str:
     return normalize_text(" ".join(joined(line) for line in text_lines(near)), full=True)
 
 
+def _sensor_caption(page: Page, frame: Frame, sensor: Word) -> tuple[str, bool]:
+    """Подпись линии под датчиком без кода присоединения и признак «датчик в рамке один».
+
+    Датчиков в шкафу учёта несколько: слово подписи относится к ближайшему по горизонтали датчику ряда.
+    """
+    row = [
+        w
+        for w in page.words
+        if SIMEAS_RE.fullmatch(w.text) and frame.contains(w) and abs(w.top - sensor.top) <= _SENSOR_ROW
+    ]
+    words = [
+        w
+        for w in page.words
+        if frame.contains(w, 4)
+        and w.top > sensor.bottom
+        and (len(row) > 1 or frame.bottom - w.bottom <= 30)
+        and min(row, key=lambda s: abs(s.cx - w.cx)) is sensor
+        and not cabinet_code(w.text)
+    ]
+    text = " ".join(joined(line) for line in text_lines(words))
+    return normalize_text(text, full=True), len(row) == 1
+
+
+def _feeder_by_line(project: Project, caption: str) -> CabinetInfo | None:
+    """Шкаф защит линии по её номеру или названию («Л-2507», «Тенгиз») в подписи; None — нет или не один."""
+    names = {name.upper() for name in _LINE_NAME_RE.findall(caption)}
+    names |= {name.strip().upper() for name in _QUOTED_RE.findall(caption)}
+    found = [
+        info
+        for info in project.cabinets.values()
+        if "+U" in info.code.upper()
+        and names
+        & {
+            *(n.upper() for n in _LINE_NAME_RE.findall(f"{info.object} {info.line}")),
+            info.line.strip('"«» ').upper(),
+        }
+    ]
+    return found[0] if len(found) == 1 else None
+
+
 def _simeas(project: Project, pages: Sequence[Page]) -> list[Simeas]:
-    """Датчики 7KG6000: шкаф установки — рамка, присоединение — код под датчиком (нет — шкаф установки)."""
+    """Датчики 7KG6000: шкаф установки — рамка, присоединение — код под датчиком или шкаф линии из подписи
+    (нет ни того ни другого — шкаф установки)."""
     result: list[Simeas] = []
     for page in pages:
         if page.kind is not Kind.SIMEAS:
@@ -312,12 +360,14 @@ def _simeas(project: Project, pages: Sequence[Page]) -> list[Simeas]:
                 if _P_RE.fullmatch(w.text) and 0 < word.top - w.top <= 20 and abs(w.cx - word.cx) <= _COLUMN
             ]
             frame = page.frame_of(word)
+            if not above and frame is None:
+                continue  # марка в примечании к листу, а не датчик
             if not above or frame is None or frame.code is None:
                 project.log.append(
                     Event(
                         page.label,
                         "Не распознан",
-                        word.text,
+                        f"{max(above, key=lambda w: w.top).text} {word.text}" if above else word.text,
                         "Датчик без обозначения -P… или вне рамки шкафа: внесите его вручную.",
                     )
                 )
@@ -337,7 +387,7 @@ def _simeas(project: Project, pages: Sequence[Page]) -> list[Simeas]:
             feeder = next((code for w in below if (code := cabinet_code(w.text))), None)
             port = next(
                 (
-                    w.text
+                    w.text.rstrip(",")
                     for w in page.words
                     if w.text.startswith("RS") and 0 < word.top - w.top <= 70 and abs(w.cx - word.cx) <= 30
                 ),
@@ -354,13 +404,11 @@ def _simeas(project: Project, pages: Sequence[Page]) -> list[Simeas]:
                 obj = normalize_text(_QUOTED_RE.sub("", rest[0]) if rest else "", full=True)
                 _fill(feeder_info, obj=obj.strip(), line=line)
             else:
-                bottom = [
-                    w
-                    for w in page.words
-                    if frame.contains(w, 4) and frame.bottom - w.bottom <= 30 and w.top > word.bottom
-                ]
-                line = normalize_text(" ".join(joined(ln) for ln in text_lines(bottom)), full=True)
-                _fill(location, line=line)
+                line, alone = _sensor_caption(page, frame, word)
+                match = None if alone else _feeder_by_line(project, line)
+                feeder = match.code if match else None
+                if alone:  # один датчик в ячейке: его подпись — линия самой ячейки
+                    _fill(location, line=line)
             result.append(
                 Simeas(
                     location.code,
@@ -454,8 +502,8 @@ def _bom_check(project: Project, pages: Sequence[Page]) -> None:
                     page.label,
                     "Расхождение с ведомостью",
                     ref,
-                    "Датчик 7KG6000 есть в ведомости оборудования, "
-                    "но не найден на схемах 7KG6000: проверьте шкаф установки на объекте.",
+                    "Датчик есть в ведомости оборудования, "
+                    "но не найден на схемах датчиков: проверьте шкаф установки на объекте.",
                 )
             )
     for key, sensor in schemes.items():
@@ -465,7 +513,7 @@ def _bom_check(project: Project, pages: Sequence[Page]) -> None:
                     f"стр. {sensor.page}",
                     "Расхождение с ведомостью",
                     f"{sensor.location}{sensor.device}",
-                    "Датчик 7KG6000 есть на схеме, но не найден в ведомости оборудования.",
+                    "Датчик есть на схеме, но не найден в ведомости оборудования.",
                 )
             )
 
@@ -521,11 +569,17 @@ def extract(pages: Sequence[Page]) -> Project:
     project.iec103 = _iec103(project, pages)
     project.simeas = _simeas(project, pages)
     _panels(project, pages)
+    project.rooms.lists = read_lists(pages)
+    project.rooms.switchgear = read_switchgear(pages)
     for page in pages:
         if page.kind in {Kind.PATCH, Kind.SIMEAS, Kind.IEC103, Kind.DIGSI}:
             for frame in page.frames:
                 if frame.code:
-                    _fill(_info(project, frame.code), sas_name=_top_caption(page, frame))
+                    caption = _top_caption(page, frame)
+                    _fill(_info(project, frame.code), sas_name=caption)
+                    if caption:
+                        key = code_key(frame.code)
+                        project.rooms.captions.setdefault(key, (caption, page.number))
     _bom_check(project, pages)
     _registry(project, pages)
     return project

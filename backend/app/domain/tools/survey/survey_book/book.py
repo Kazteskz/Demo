@@ -23,7 +23,8 @@ from app.core.form_book import (
 )
 from app.domain.tools.survey.survey_book.extract import Event, Project, Simeas
 from app.domain.tools.survey.survey_book.page import Kind
-from app.domain.tools.survey.survey_book.rules import SurveyRules
+from app.domain.tools.survey.survey_book.rooms import RoomFinder
+from app.domain.tools.survey.survey_book.rules import Room, SurveyRules
 from app.domain.tools.survey.survey_book.text import code_key
 
 NOTES = "Пояснения"
@@ -107,6 +108,8 @@ class CabinetRow:
     object: str
     line: str
     sas_name: str
+    room_source: str = ""
+    check_room: bool = False
 
     @property
     def full_name(self) -> str:
@@ -128,19 +131,24 @@ def _natural(code: str) -> tuple[object, ...]:
 
 
 def cabinet_rows(project: Project, rules: SurveyRules) -> list[CabinetRow]:
-    """Шкафы из PDF без служебных кодов, по коду; помещение — по правилам (нет — «УТОЧНИТЬ»)."""
-    rows = [
-        CabinetRow(
-            info.panel,
-            rules.room_of(info.code) or rules.unknown_room,
-            info.code,
-            info.object or (PATCH_OBJECT if "_PATCH" in info.code.upper() else ""),
-            info.line,
-            info.sas_name,
+    """Шкафы из PDF без служебных кодов, по коду; помещение — RoomFinder (не нашёл — «УТОЧНИТЬ»)."""
+    infos = [info for info in project.cabinets.values() if not rules.excluded(info.code)]
+    finder = RoomFinder(project.rooms, rules, [info.code for info in infos])
+    rows: list[CabinetRow] = []
+    for info in infos:
+        choice = finder.find(info.code)
+        rows.append(
+            CabinetRow(
+                info.panel,
+                choice.room,
+                info.code,
+                info.object or (PATCH_OBJECT if "_PATCH" in info.code.upper() else ""),
+                info.line,
+                "" if rules.caption_room(info.sas_name) else info.sas_name,  # подпись — само помещение
+                choice.source,
+                choice.check,
+            )
         )
-        for info in project.cabinets.values()
-        if not rules.excluded(info.code)
-    ]
     return sorted(rows, key=lambda row: _natural(row.code))
 
 
@@ -213,8 +221,8 @@ def _notes(substation: str) -> PlainSheet:
     return PlainSheet(NOTES, cells, (22, 100))
 
 
-def _rooms(rules: SurveyRules) -> FormSheet:
-    """Стандартные помещения — источник списка «Помещение»."""
+def _rooms(rooms: Sequence[Room]) -> FormSheet:
+    """Помещения этой ПС — источник списка «Помещение»."""
     columns = (
         FormColumn("№", 6, A),
         FormColumn("Помещение", 16, A),
@@ -222,13 +230,13 @@ def _rooms(rules: SurveyRules) -> FormSheet:
         FormColumn("Табличка (факт)", 20, M),
         FormColumn("Код ОУ", 14, A, text=True),
     )
-    rows = [[i, room.name, room.description, None, room.code] for i, room in enumerate(rules.rooms, start=1)]
+    rows = [[i, room.name, room.description, None, room.code] for i, room in enumerate(rooms, start=1)]
     return FormSheet(ROOMS, columns, rows)
 
 
-def _cabinets(cabinets: Sequence[CabinetRow], rules: SurveyRules) -> FormSheet:
-    """Главный справочник шкафов."""
-    rooms_last = _last(rules.rooms)
+def _cabinets(cabinets: Sequence[CabinetRow], rules: SurveyRules, rooms: Sequence[Room]) -> FormSheet:
+    """Главный справочник шкафов; последний столбец — откуда взято помещение (нарезке он не нужен)."""
+    rooms_last = _last(rooms)
     columns = list(CABINET_COLUMNS)
     columns[2] = FormColumn(
         "Помещение", 14, A, choices=f"='{ROOMS}'!$B${FIRST_ROW}:$B${rooms_last}", alert=(rules.unknown_room,)
@@ -250,9 +258,11 @@ def _cabinets(cabinets: Sequence[CabinetRow], rules: SurveyRules) -> FormSheet:
             None,
             None,
             None,
+            c.room_source,
         ]
         for i, c in enumerate(cabinets, start=1)
     ]
+    columns.append(FormColumn("Откуда помещение", 30, A))
     return FormSheet(CABINETS, columns, _numbered(rows))
 
 
@@ -483,6 +493,9 @@ def _simeas(project: Project, look: _Lookup) -> FormSheet:
 
     def row(i: int, s: Simeas) -> list[FormCell]:
         feeder = look.get(s.feeder)
+        line: FormCell = Formula(lookup("G", "F"), feeder.line if feeder else "")
+        if s.feeder == s.location and s.line and not (feeder and feeder.line):
+            line = s.line  # шкаф линии не найден: подпись датчика из PDF, а не линия шкафа учёта
         return [
             i,
             None,
@@ -491,7 +504,7 @@ def _simeas(project: Project, look: _Lookup) -> FormSheet:
             None,
             None,
             s.feeder,
-            Formula(lookup("G", "F"), feeder.line if feeder else ""),
+            line,
             s.device,
             s.model,
             PROTOCOL_103,
@@ -581,11 +594,13 @@ def _log(project: Project, cabinets: Sequence[CabinetRow], rules: SurveyRules) -
 def build_book(project: Project, rules: SurveyRules, substation: str) -> list[FormSheet | PlainSheet]:
     """Все листы книги в порядке ТЗ: пояснения, помещения, шкафы, сети, справочник EN-100, лог."""
     cabinets = cabinet_rows(project, rules)
+    used = {row.room for row in cabinets}
+    rooms = [room for room in rules.rooms if room.always or room.name in used]
     look = _Lookup(cabinets)
     return [
         _notes(substation),
-        _rooms(rules),
-        _cabinets(cabinets, rules),
+        _rooms(rooms),
+        _cabinets(cabinets, rules, rooms),
         _en100(project, look, rules),
         _digsi(project, look, rules),
         _iec103(project, look, rules),

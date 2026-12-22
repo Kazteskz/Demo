@@ -20,11 +20,24 @@ class RulesError(ValueError):
 
 @dataclass(frozen=True)
 class Room:
-    """Помещение: короткое имя («ОПУ. РЩ»), расшифровка, код ОУ («=D00+LER», может быть пустым)."""
+    """Помещение: короткое имя («ОПУ. РЩ»), расшифровка, код ОУ («=D00+LER», может быть пустым).
+
+    always — есть на любой ПС; остальные попадают в книгу, только если в них есть шкафы проекта.
+    """
 
     name: str
     description: str
     code: str
+    always: bool = False
+
+
+@dataclass(frozen=True)
+class RoomRule:
+    """Помещение по коду или подписи; check — код не определяет помещение однозначно, нужно проверить."""
+
+    pattern: re.Pattern[str]
+    room: str
+    check: bool = False
 
 
 @dataclass(frozen=True)
@@ -59,16 +72,21 @@ class SurveyRules:
     """Все правила книги обследования."""
 
     rooms: list[Room]
-    room_rules: list[tuple[re.Pattern[str], str]]
+    room_rules: list[RoomRule]
+    room_captions: list[RoomRule]
     unknown_room: str
     exclude: list[re.Pattern[str]]
     en100: list[En100Key]
     limits: Limits
     iec103: dict[str, Iec103Kind]
 
-    def room_of(self, code: str) -> str | None:
-        """Помещение по коду шкафа: первое подходящее правило; None — ни одно не подошло."""
-        return next((room for pattern, room in self.room_rules if pattern.search(code)), None)
+    def room_rule(self, code: str) -> RoomRule | None:
+        """Первое подходящее правило помещения по коду шкафа; None — ни одно не подошло."""
+        return next((rule for rule in self.room_rules if rule.pattern.search(code)), None)
+
+    def caption_room(self, text: str) -> str | None:
+        """Помещение по подписи из проекта («РЩ-110кВ», «ОПУ-3»); None — это не название помещения."""
+        return next((rule.room for rule in self.room_captions if rule.pattern.fullmatch(text)), None)
 
     def excluded(self, code: str) -> bool:
         """Служебный код раздела, а не шкаф («=D00+COM», «=D00+SKS»)."""
@@ -99,17 +117,28 @@ def _pattern(text: str, where: str) -> re.Pattern[str]:
         raise RulesError(f"Файл правил: неверное регулярное выражение «{text}» в {where}: {exc}.") from exc
 
 
+def _room_rules(data: Mapping[str, object], section: str) -> list[RoomRule]:
+    """Раздел «регулярное выражение → помещение»; «check» необязателен."""
+    return [
+        RoomRule(
+            _pattern(_text(r, "pattern", section), section), _text(r, "room", section), r.get("check") is True
+        )
+        for r in _list(data, section)
+    ]
+
+
 def parse_rules(data: object) -> SurveyRules:
     """Правила из разобранного JSON; RulesError, если чего-то не хватает."""
     if not isinstance(data, dict):
         raise RulesError("Файл правил должен быть JSON-объектом.")
     rooms = [
-        Room(_text(r, "name", "rooms"), _text(r, "description", "rooms"), _text(r, "code", "rooms"))
+        Room(
+            _text(r, "name", "rooms"),
+            _text(r, "description", "rooms"),
+            _text(r, "code", "rooms"),
+            r.get("always") is True,
+        )
         for r in _list(data, "rooms")
-    ]
-    room_rules = [
-        (_pattern(_text(r, "pattern", "room_rules"), "room_rules"), _text(r, "room", "room_rules"))
-        for r in _list(data, "room_rules")
     ]
     exclude_raw = data.get("exclude", [])
     if not isinstance(exclude_raw, list) or not all(isinstance(p, str) for p in exclude_raw):
@@ -133,7 +162,8 @@ def parse_rules(data: object) -> SurveyRules:
     unknown = data.get("unknown_room", "УТОЧНИТЬ")
     return SurveyRules(
         rooms=rooms,
-        room_rules=room_rules,
+        room_rules=_room_rules(data, "room_rules"),
+        room_captions=_room_rules(data, "room_captions"),
         unknown_room=unknown if isinstance(unknown, str) else "УТОЧНИТЬ",
         exclude=[_pattern(p, "exclude") for p in exclude_raw],
         en100=en100,

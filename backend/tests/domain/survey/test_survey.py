@@ -3,8 +3,9 @@
 from app.core.form_book import FormSheet, Formula
 from app.domain.tools.survey.survey_book import book
 from app.domain.tools.survey.survey_book.extract import extract
-from app.domain.tools.survey.survey_book.page import Kind, Segment, Word, build_page
-from app.domain.tools.survey.survey_book.rules import read_en100_directory
+from app.domain.tools.survey.survey_book.page import Kind, Page, Segment, Word, build_page
+from app.domain.tools.survey.survey_book.rooms import RoomEvidence, RoomFinder, read_lists
+from app.domain.tools.survey.survey_book.rules import SurveyRules, read_en100_directory
 from app.domain.tools.survey.survey_book.text import clean_code, code_key, normalize_text, normalize_word
 from app.domain.tools.survey.survey_split.split import read_book
 from app.infra.excel import read_workbook
@@ -172,3 +173,98 @@ def test_en100_template_matches_builtin() -> None:
     assert rules is not None
     entries, issues = read_en100_directory(read_workbook(TEMPLATES / "Справочник_EN100.xlsx"))
     assert entries == rules.en100 and issues == []
+
+
+def _rules() -> SurveyRules:
+    rules, issues = load_rules()
+    assert rules is not None and issues == []
+    return rules
+
+
+def test_every_rule_room_is_in_room_list() -> None:
+    rules = _rules()
+    names = {room.name for room in rules.rooms}
+    assert {rule.room for rule in (*rules.room_rules, *rules.room_captions)} <= names
+
+
+def _sensor_page() -> Page:
+    """Лист «SIMEAS T»: шкаф учёта с двумя датчиками (второй — новый 7KG9661) и подписями линий под ними."""
+    words = [_w("60870-5-103", 600, 760), _w("SIMEAS", 680, 760), _w("T", 730, 760)]
+    words.append(_w("=D00+W52", 105, 140, 12))
+    sensors = ((150, "-P1", "7KG6000-8EB", "Л-2507"), (250, "-P2", "7KG9661", "Л-2377"))
+    for x, device, model, line in sensors:
+        words += [_w(device, x, 300), _w(model, x, 312), _w("ВЛ-220кВ", x, 345), _w(line, x, 357)]
+    words.append(_w("7KG9661,", 900, 700))  # марка в примечании — не датчик
+    return build_page(2, 1143, 802, words, _frame(100, 400, 134, 420))
+
+
+def test_simeas_sheet_by_series_name() -> None:
+    ring = _ring_page(1, 1, [("=D01+U1", [("-F610", "7SA611")], "Л-2507")])
+    page = _sensor_page()
+    assert page.kind is Kind.SIMEAS  # не МЭК-103, хотя протокол в штампе есть
+    project = extract([build_page(1, 1143, 802, ring, _segments(1)), page])
+    # Линия первого датчика есть на кольце — присоединение найдено; у второго остаётся подпись
+    assert [(s.location, s.device, s.feeder, s.line) for s in project.simeas] == [
+        ("=D00+W52", "-P1", "=D01+U1", "ВЛ-220кВ Л-2507"),
+        ("=D00+W52", "-P2", "=D00+W52", "ВЛ-220кВ Л-2377"),
+    ]
+    assert project.cabinets["=D00+W52"].line == "" and project.log == []
+
+
+def _list_page(number: int, room: str, words: list[Word]) -> Page:
+    title = [_w("Перечень", 600, 760), _w("панелей", 660, 760), _w(room, 720, 760)]
+    return build_page(number, 1143, 802, [*title, *words], [])
+
+
+def test_rooms_from_panel_lists() -> None:
+    # Код в перечне бывает набран по кускам: «=E 0 1 +U1»; дальше в строке — наименование
+    pieces = [_w("=E", 100, 200), _w("0", 114, 200), _w("1", 122, 200), _w("+U1", 130, 200)]
+    listed = [*pieces, _w("ВЛ-110кВ", 260, 200), _w("=K02+U1", 100, 230)]
+    lists = read_lists([_list_page(5, "РЩ", listed), _list_page(6, "ОПУ", [])])
+    assert [(item.room, item.page, item.codes) for item in lists] == [
+        ("РЩ", 5, frozenset({"=E01+U1", "=K02+U1"})),
+        ("ОПУ", 6, frozenset()),
+    ]
+    finder = RoomFinder(RoomEvidence(lists=lists), _rules(), ["=E01+U1", "=D01+U1", "=K02+U1"])
+    assert finder.find("=E01+U1").room == "ОПУ. РЩ" and not finder.find("=E01+U1").check
+    assert finder.find("=K02+U1").room == "ОПУ. РЩ"  # секционный выключатель — не в КРУ
+    # Перечень ОПУ — картинка: чего нет в перечне РЩ, то в ОПУ, но проверить
+    other = finder.find("=D01+U1")
+    assert (other.room, other.check) == ("ОПУ", True)
+
+
+def test_rooms_by_code_and_captions() -> None:
+    evidence = RoomEvidence(captions={"=E05+U1": ("РЩ-110кВ", 14), "=D01+U1": ("ОПУ-3", 14)})
+    evidence.switchgear.update({("КРУ", "6"): 8, ("ЗРУ", "6"): 16})
+    codes = ["=E05+U1", "=D01+U1", "=L02+S1"]
+    finder = RoomFinder(evidence, _rules(), codes)
+    rooms = {code: finder.find(code).room for code in (*codes, "+C_Patch", "+D_Patch", "=K00+W1")}
+    assert rooms == {
+        "=E05+U1": "РЩ-110",
+        "=D01+U1": "ОПУ",
+        "=L02+S1": "ЗРУ-6кВ",
+        "+C_Patch": "РЩ-110",
+        "+D_Patch": "ЗРУ-6кВ",  # на ПС только 6 кВ, и проект называет его ЗРУ
+        "=K00+W1": "ЗРУ-6кВ",
+    }
+    outdoor = {
+        code: finder.find(code).room for code in ("=B40+S1A", "=D40+S0_VT1", "=E40+SV1", "=H40+SO_VT1")
+    }
+    assert list(outdoor.values()) == ["ОРУ-500", "ОРУ-220", "ОРУ-110", "ОРУ-35"]
+    assert finder.find("=W00+NIV").check
+    assert finder.find("=D00+KEG").room == "УТОЧНИТЬ"
+
+
+def test_book_lists_only_rooms_of_substation() -> None:
+    words = _ring_page(1, 1, [("=H02+U1", [("-F610", "7SJ645")], "BЛ-35кB")])
+    words.append(_w("=H40+S1", 500, 300))
+    project = extract([build_page(1, 1143, 802, words, _segments(1))])
+    sheets = {s.name: s for s in book.build_book(project, _rules(), "Тест")}
+    rooms, cabinets = sheets[book.ROOMS], sheets[book.CABINETS]
+    assert isinstance(rooms, FormSheet) and isinstance(cabinets, FormSheet)
+    names = [row[1] for row in rooms.rows]
+    assert "ОРУ-35" in names and not {"ОРУ-110", "ОРУ-220", "КРУ-10кВ"} & set(names)
+    assert {row[3]: row[-1] for row in cabinets.rows} == {
+        "=H02+U1": "по коду — проверить",
+        "=H40+S1": "по коду",
+    }
