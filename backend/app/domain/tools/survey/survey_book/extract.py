@@ -160,11 +160,12 @@ def _bottom_caption(page: Page, frame: Frame) -> tuple[str, str, str]:
     return "", "", ""
 
 
-def _devices(page: Page) -> tuple[list[tuple[Frame, Word, str]], list[str]]:
+def _devices(page: Page) -> tuple[list[tuple[Frame, Word, str]], list[str], list[str]]:
     """Терминалы листа: (рамка шкафа, обозначение -F…, серия под ним) и отдельно — стоящие вне рамок
-    («-F601 7SJ622»). Без серии — не терминал."""
+    («-F601 7SJ622») и обозначения, под которыми нет известной серии."""
     found: list[tuple[Frame, Word, str]] = []
     outside: list[str] = []
+    unknown: list[str] = []
     for word in page.words:
         if not DESIGNATION_RE.fullmatch(word.text):
             continue
@@ -177,13 +178,14 @@ def _devices(page: Page) -> tuple[list[tuple[Frame, Word, str]], list[str]]:
         ]
         frame = page.frame_of(word)
         if not series:
+            unknown.append(f"{frame.code} {word.text}" if frame else word.text)
             continue
         name = min(series, key=lambda w: w.top).text
         if frame:
             found.append((frame, word, name))
         else:
             outside.append(f"{word.text} {name}")
-    return found, outside
+    return found, outside, unknown
 
 
 def _info(project: Project, code: str) -> CabinetInfo:
@@ -224,7 +226,7 @@ def _network(project: Project, pages: Sequence[Page], kind: Kind) -> list[Termin
                     "номер не определён, укажите его вручную.",
                 )
             )
-        found, outside = _devices(page)
+        found, outside, unknown = _devices(page)
         devices = sorted(found, key=lambda d: (d[0].x0, d[1].top))
         project.log += [
             Event(
@@ -235,6 +237,16 @@ def _network(project: Project, pages: Sequence[Page], kind: Kind) -> list[Termin
                 "внесите его вручную.",
             )
             for value in outside
+        ]
+        project.log += [
+            Event(
+                page.label,
+                "Нет серии",
+                value,
+                "Под обозначением прибора нет известной серии SIPROTEC (7SJ…, 7UT…), в книгу он не попал: "
+                "проверьте его в PDF и внесите вручную.",
+            )
+            for value in unknown
         ]
         if not devices:
             project.log.append(
@@ -619,6 +631,23 @@ def _other_codes(project: Project, pages: Sequence[Page]) -> None:
     ]
 
 
+def _switchgear_names(project: Project) -> None:
+    """РУ одного напряжения названо в проекте и ЗРУ, и КРУ: в книге — частое название, выбор — в лог."""
+    names = project.rooms.switchgear
+    for voltage in ("6", "10"):
+        closed, modular = names["ЗРУ", voltage], names["КРУ", voltage]
+        if closed and modular:
+            project.log.append(
+                Event(
+                    "",
+                    "Разные названия РУ",
+                    f"ЗРУ-{voltage}кВ — {closed} раз, КРУ-{voltage}кВ — {modular} раз",
+                    "Одно РУ названо в проекте по-разному, в книге — частое название: проверьте помещение "
+                    "его шкафов.",
+                )
+            )
+
+
 def _broken_text(pages: Sequence[Page]) -> bool:
     """Русский текст штампов вышел знаками («Ko¦¦y§…»): в PDF нет таблицы символов шрифта."""
     words = [w for page in pages for w in page.stamp_words]
@@ -658,4 +687,5 @@ def extract(pages: Sequence[Page]) -> Project:
     _bom_check(project, pages)
     _registry(project, pages)
     _other_codes(project, pages)
+    _switchgear_names(project)
     return project

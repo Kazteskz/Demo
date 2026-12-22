@@ -215,6 +215,16 @@ def test_simeas_sheet_by_series_name() -> None:
     ]
 
 
+def test_unknown_series_and_switchgear_names_are_logged() -> None:
+    words = _ring_page(1, 1, [("=L02+S1", [("-F601", "7SJ635"), ("-F602", "XYZ")], "BЛ-6кB")])
+    words += [_w("ЗРУ-6кВ", 700, 200), _w("КРУ-6кВ", 700, 230), _w("ЗРУ-6кВ", 700, 260)]
+    project = extract([build_page(1, 1143, 802, words, _segments(1))])
+    assert [(e.kind, e.value) for e in project.log] == [
+        ("Нет серии", "=L02+S1 -F602"),
+        ("Разные названия РУ", "ЗРУ-6кВ — 2 раз, КРУ-6кВ — 1 раз"),
+    ]
+
+
 def test_losses_are_logged() -> None:
     # Контроллер без обозначения, код необычного вида и нечитаемый шрифт не должны пропадать молча
     words = [_w("60870-5-103", 600, 760), _w("=L00+W1", 105, 140), _w("miniRTU", 150, 300)]
