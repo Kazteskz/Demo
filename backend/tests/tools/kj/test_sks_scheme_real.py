@@ -16,7 +16,7 @@ from app.domain.tools.kj.sks_scheme.journal import OUTPUT_SHEET
 from app.tools.base import ToolFile
 from app.tools.kj.sks_scheme import SksSchemeTool, load_rules
 from tests.domain.kj.test_sks_scheme_layout import check_routes, crossings
-from tests.tools.kj.test_sks_scheme_dxf import check_simple, check_text_inside
+from tests.tools.kj.test_sks_scheme_dxf import check_labels_between_lines, check_simple, check_text_inside
 
 DOCS = Path(__file__).resolve().parents[4] / "docs" / "Создание кж и скс схем"
 PDF = DOCS / "1102796-2025-1-1-CC_КЖ.pdf"
@@ -125,6 +125,7 @@ def test_real_pdf(tmp_path: Path) -> None:
     for path in schemes:
         check_simple(path)
         check_text_inside(path)
+        check_labels_between_lines(path)
     assert out.name == "1102796-2025-1-1-CC_КЖ.xlsx"
     book = CalamineWorkbook.from_path(str(out))
     assert book.sheet_names == ["Вновь прокладываемый кабель"]

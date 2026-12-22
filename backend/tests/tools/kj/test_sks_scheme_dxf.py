@@ -50,6 +50,30 @@ def check_text_inside(path: Path) -> None:
             assert not any(box.has_intersection(other) for _, other in texts if other is not box), text
 
 
+def check_labels_between_lines(path: Path) -> None:
+    """Подпись кабеля не ближе 1,3 мм (от хвостов букв, от самих букв — 2) к любой линии; у концов — 1 мм."""
+    model = readfile(path).modelspace()
+    lines = [
+        bbox.extents([part])
+        for e in model
+        if e.dxftype() != "TEXT"
+        for part in (e.virtual_entities() if isinstance(e, Insert) else [e])
+        if len(list(part.vertices())) == 2  # pyright: ignore[reportAttributeAccessIssue]
+    ]
+    for text in model.query("TEXT[layer=='LABELS_CALLOUTS']"):
+        if not text.dxf.text.startswith("="):  # примечание под схемой
+            continue
+        box = bbox.extents([text])
+        along, across = (1.3, 1.0) if text.dxf.rotation else (1.0, 1.3)
+        assert not any(
+            box.extmin.x - along < b.extmax.x
+            and b.extmin.x < box.extmax.x + along
+            and box.extmin.y - across < b.extmax.y
+            and b.extmin.y < box.extmax.y + across
+            for b in lines
+        ), text.dxf.text
+
+
 def test_long_names_fit(tmp_path: Path) -> None:
     rooms = "Общеподстанционный пункт управления, релейный зал второго этажа"
     directory = parse_directory(
@@ -72,6 +96,7 @@ def test_long_names_fit(tmp_path: Path) -> None:
     write_scheme(path, build(analysis.schemes[0], analysis.nodes))
     check_simple(path)
     check_text_inside(path)
+    check_labels_between_lines(path)
     text = " ".join(e.dxf.text for e in readfile(path).modelspace().query("TEXT[layer=='NODES']"))
     assert LONG_NAME in text and rooms in text and LONG_CODE in text  # ничего не обрезано
     plan = [e for e in build(analysis.schemes[0], analysis.nodes).entities if e.layer == CABLES_EXIST.name]

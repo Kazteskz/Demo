@@ -10,7 +10,15 @@ from itertools import pairwise
 from typing import Literal
 
 type Attach = Literal[
-    "top_left", "top_center", "top_right", "middle_center", "bottom_left", "bottom_center", "bottom_right"
+    "top_left",
+    "top_center",
+    "top_right",
+    "middle_left",
+    "middle_center",
+    "middle_right",
+    "bottom_left",
+    "bottom_center",
+    "bottom_right",
 ]
 
 

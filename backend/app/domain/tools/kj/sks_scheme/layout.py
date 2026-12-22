@@ -40,13 +40,13 @@ LEGEND_EXIST = "Пунктир — существующий кабель"
 
 TEXT_H = 2.5  # высота подписей кабелей и текста обычного блока, мм
 BIG_TEXT_H = 3.5
-PITCH = 5.0  # шаг параллельных линий и дорожек коридора
+PITCH = 6.5  # шаг параллельных линий и дорожек коридора: подпись посередине, до линий по 2 мм
 BLOCK_W, BLOCK_H = 50.0, 30.0
 BIG_W, BIG_H = 70.0, 40.0
 EDGE = 0.24  # высота верхней и нижней секций блока в долях обычной высоты блока
 MARGIN = 5.0  # от угла блока до первой линии
 LABEL_OFFSET = 2.0  # от блока до подписи
-LABEL_GAP = 0.8  # от линии до подписи
+LABEL_SHIFT = PITCH / 2  # от линии до середины подписи: ровно между параллельными линиями
 GAP = 20.0  # наименьший промежуток между блоками в ряду
 STACK_GAP = 10.0  # между блоками в столбце сбоку от центрального шкафа
 CORRIDOR_GAP = 15.0  # от схемы до первого обходного коридора
@@ -752,14 +752,13 @@ class _Component:
             left, right = self.box[route.a.node].right, self.box[route.b.node].x
             return Text(
                 (left + right) / 2,
-                route.a.pos + LABEL_GAP,
+                route.a.pos + LABEL_SHIFT,
                 number,
                 TEXT_H,
                 LABELS.name,
-                attach="bottom_center",
             )
         end = route.label or route.b
-        x = end.pos - LABEL_GAP
+        x = end.pos - LABEL_SHIFT
         if end.side == "top":  # подпись над блоком, читается снизу вверх от блока
             return Text(
                 x,
@@ -767,7 +766,7 @@ class _Component:
                 number,
                 TEXT_H,
                 LABELS.name,
-                attach="bottom_left",
+                attach="middle_left",
                 rotation=90,
             )
         y = self._pin_y(end)
@@ -776,7 +775,7 @@ class _Component:
             self.box[k].h for k in self.rows[self.layer[end.node]]
         )
         y = min(y, layer_bottom) - LABEL_OFFSET
-        return Text(x, y, number, TEXT_H, LABELS.name, attach="bottom_right", rotation=90)
+        return Text(x, y, number, TEXT_H, LABELS.name, attach="middle_right", rotation=90)
 
     def draw(self, dx: float, drawing: Drawing) -> None:
         """Шкафы, линии и подписи со сдвигом dx по x."""

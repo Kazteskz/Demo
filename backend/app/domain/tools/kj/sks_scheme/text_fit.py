@@ -67,7 +67,9 @@ _WIDTHS = {
 _WIDTH = {char: width for width, chars in _WIDTHS.items() for char in chars}
 _UNKNOWN = max(_WIDTHS)  # знака нет в таблице — самый широкий: лучше запас, чем выход за рамку
 
-RESERVE = 1.08  # запас на другой шрифт вместо Arial
+RESERVE = (
+    1.25  # запас на другой шрифт: EPLAN P8 2.4 вместо Arial ставит свой, шире на 14–21 % (снимок экрана)
+)
 PAD_X = 1.5  # от текста до рамки сбоку, мм
 PAD_Y = 1.0  # от текста до рамки сверху и снизу, мм
 LINE_STEP = 1.6  # шаг строк в высотах букв
@@ -75,13 +77,13 @@ _DESCENT = 0.3  # хвосты букв «у», «р», «щ» под строк
 
 
 def text_width(text: str, height: float) -> float:
-    """Ширина строки шрифтом Arial, мм."""
-    return sum(_WIDTH.get(char, _UNKNOWN) for char in text) * height
+    """Ширина строки, мм: Arial с запасом RESERVE."""
+    return sum(_WIDTH.get(char, _UNKNOWN) for char in text) * height * RESERVE
 
 
 def _need(text: str, height: float) -> float:
-    """Ширина секции рамки под строку: с запасом и полями."""
-    return text_width(text, height) * RESERVE + 2 * PAD_X
+    """Ширина секции рамки под строку, с полями."""
+    return text_width(text, height) + 2 * PAD_X
 
 
 def min_width(text: str, height: float) -> float:
