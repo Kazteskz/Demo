@@ -58,6 +58,16 @@ def test_other_columns_and_numbers_compared_as_values() -> None:
     assert run(*sheets(OLD_ROWS, new)).highlights == {(3, 7)}
 
 
+def test_brackets_around_number_are_ignored() -> None:
+    new = copy(OLD_ROWS)
+    for row in new[2:]:
+        row[1] = f"({row[1]})"
+    new[4][1] = "(=K9)"
+    result = run(*sheets(OLD_ROWS, new))
+    assert result.highlights == {(4, 1)}
+    assert [(c.number, c.error) for c in result.changes] == [("=K3", logic.REMOVED), ("(=K9)", logic.ADDED)]
+
+
 def test_new_and_removed_cables() -> None:
     new = kj_rows(("=K1", "Шкаф 1\n=D01+U1-F1", "=X00+W1-B1"), ("=K9", "=D09+U1", "=X00+W1"))
     result = run(*sheets(OLD_ROWS, new))

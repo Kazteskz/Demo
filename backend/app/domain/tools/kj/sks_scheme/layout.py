@@ -25,6 +25,7 @@ from dataclasses import dataclass, field
 from itertools import pairwise
 from typing import Literal
 
+from app.domain.kj.text import add_brackets
 from app.domain.tools.kj.sks_scheme.drawing import (
     CABLES_EXIST,
     CABLES_NEW,
@@ -171,7 +172,7 @@ class _Box:
 
 def _label_text(cable: Cable) -> str:
     """Подпись кабеля на схеме: номер в скобках, как в исходном КЖ (решение пользователя)."""
-    return f"({cable.number})"
+    return add_brackets(cable.number)
 
 
 def _is_big(node: Node, hub: str) -> bool:

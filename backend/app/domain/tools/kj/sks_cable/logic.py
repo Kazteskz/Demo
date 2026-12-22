@@ -11,7 +11,7 @@ from app.core.issues import Issue
 from app.domain.kj.checks import check_duplicates, check_endpoints
 from app.domain.kj.endpoint import parse_endpoint
 from app.domain.kj.table import Rows, TableLayout, cable_rows, cell, locate_columns
-from app.domain.kj.text import clean
+from app.domain.kj.text import clean, strip_brackets
 
 # Лист по умолчанию; пользователь может выбрать другой
 DEFAULT_SHEET = "Вновь прокладываемый кабель"
@@ -33,10 +33,7 @@ class SksCable:
 
 def cable_number(value: object) -> str:
     """Номер кабеля без внешних скобок: «(=D00-W1R01*)» → «=D00-W1R01*»."""
-    text = clean(value)
-    if text.startswith("(") and text.endswith(")"):
-        text = text[1:-1].strip()
-    return text
+    return strip_brackets(clean(value))
 
 
 def order_cabinets(a: str, b: str) -> tuple[str, str]:

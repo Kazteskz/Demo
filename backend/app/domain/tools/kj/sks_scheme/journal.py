@@ -11,7 +11,7 @@ from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 
 from app.core.issues import Issue, Severity
-from app.domain.kj.text import INVISIBLE_RE
+from app.domain.kj.text import INVISIBLE_RE, add_brackets, strip_brackets
 from app.domain.tools.kj.sks_scheme.groups import OTHER_GROUP, GroupMatch, MountGroups
 from app.domain.tools.kj.sks_scheme.links import natural_key, same_cabinet
 
@@ -110,10 +110,7 @@ def clean_text(value: str) -> str:
 
 def cable_number(value: str) -> str:
     """Номер кабеля без внешних скобок и пробелов: «(=D00-W1R01*)» → «=D00-W1R01*»."""
-    text = clean_text(value)
-    if text.startswith("(") and text.endswith(")"):
-        text = text[1:-1].strip()
-    return text.replace(" ", "")
+    return strip_brackets(clean_text(value)).replace(" ", "")
 
 
 def parse_length(value: str) -> float | str | None:
@@ -331,10 +328,13 @@ def build(pages: Sequence[PageTables], rules: MountGroups) -> tuple[Journal | No
 
 
 def output_rows(cable: JournalCable, describe: Callable[[str], str] = str) -> tuple[str | float | None, ...]:
-    """Строка Excel без «Монт. единицы» (она пишется объединённой ячейкой на группу); describe — текст
-    ячеек «Откуда»/«Куда» по адресу (название шкафа над адресом)."""
+    """Строка Excel без «Монт. единицы» (она пишется объединённой ячейкой на группу).
+
+    Номер кабеля — в скобках, как в исходном КЖ; describe — текст ячеек «Откуда»/«Куда» по адресу
+    (название шкафа над адресом).
+    """
     return (
-        cable.number,
+        add_brackets(cable.number),
         cable.brand,
         cable.cores,
         cable.used,

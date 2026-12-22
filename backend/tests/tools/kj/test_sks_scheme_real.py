@@ -133,7 +133,8 @@ def test_real_pdf(tmp_path: Path) -> None:
     assert book.sheet_names == ["Вновь прокладываемый кабель"]
     rows = book.get_sheet_by_index(0).to_python()
     data = [[v if isinstance(v, float) else str(v) for v in r] for r in rows[2:]]
-    numbers = [str(r[1]) for r in data]
+    assert all(str(r[1]).startswith("(") and str(r[1]).endswith(")") for r in data)  # как в PDF
+    numbers = [str(r[1])[1:-1] for r in data]
 
     # В Excel — все кабели входного файла: и внутри шкафа, и существующие
     assert len(numbers) == 141 == len(set(numbers))
@@ -165,7 +166,7 @@ def test_real_pdf(tmp_path: Path) -> None:
     modbus = next(cables for name, cables in data_groups if name.startswith("MODBUS"))
     assert "=HRS-03*" in [c.number for c in modbus]
 
-    by_number = {r[1]: r for r in data}
+    by_number = dict(zip(numbers, data, strict=True))
     # Кабель, перенесённый со стр. 2 на стр. 3: берётся первая строка
     # «Откуда»/«Куда»: сверху «Помещение: Название» из справочника, снизу адрес — в одной ячейке
     assert by_number["=D00-W289*"][5:8] == [

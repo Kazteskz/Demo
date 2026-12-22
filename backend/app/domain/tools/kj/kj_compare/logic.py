@@ -4,6 +4,7 @@
 - сравнивается выбранный лист старого КЖ с выбранным листом нового, кабели сопоставляются по номеру;
 - у найденного кабеля выделяется каждая изменившаяся ячейка, «Откуда»/«Куда» сравниваются только по номерам
   шкафов и приборов (наименование шкафа не участвует);
+- скобки вокруг номера кабеля не учитываются: «(=D00-W1*)» и «=D00-W1*» — один кабель;
 - у нового кабеля выделяется только номер; удалённые и новые кабели попадают в файл ошибок.
 """
 
@@ -14,7 +15,7 @@ from app.core.issues import Issue, Severity, tag_file
 from app.domain.kj.checks import check_duplicates, check_endpoints
 from app.domain.kj.endpoint import parse_endpoint
 from app.domain.kj.table import Rows, TableLayout, cable_rows, cell, header_width, locate_columns
-from app.domain.kj.text import normalize
+from app.domain.kj.text import normalize, strip_brackets
 
 DEFAULT_SHEET = "Вновь прокладываемый кабель"
 OLD_LABEL = "Старый КЖ"
@@ -74,6 +75,11 @@ def _endpoint_key(value: object) -> str:
     return endpoint.designation if endpoint else normalize(value)
 
 
+def _number_key(value: object) -> str:
+    """Номер кабеля для сравнения: без внешних скобок."""
+    return strip_brackets(normalize(value))
+
+
 def _header(rows: Rows, layout: TableLayout, width: int) -> list[list[str]]:
     """Шапка таблицы в нормализованном виде — чтобы убедиться, что столбцы в двух КЖ совпадают."""
     return [[normalize(cell(row, i)).lower() for i in range(width)] for row in rows[: layout.data_start]]
@@ -87,7 +93,7 @@ def _check_cables(rows: Rows, layout: TableLayout, sheet: str, label: str) -> li
         layout,
         sheet,
         "Повторы сравниваются по порядку: первый с первым, второй со вторым.",
-        key=normalize,
+        key=_number_key,
     )
     return tag_file(issues, label)
 
@@ -144,8 +150,13 @@ def _cable_index(rows: Rows, layout: TableLayout) -> dict[str, list[int]]:
     """Номер кабеля → индексы строк с ним по порядку."""
     index: dict[str, list[int]] = {}
     for i, row in cable_rows(rows, layout):
-        index.setdefault(normalize(cell(row, layout.columns["number"])), []).append(i)
+        index.setdefault(_number_key(cell(row, layout.columns["number"])), []).append(i)
     return index
+
+
+def _shown_number(rows: Rows, layout: TableLayout, row: int) -> str:
+    """Номер кабеля для файла ошибок — как в своём КЖ."""
+    return normalize(cell(rows[row], layout.columns["number"]))
 
 
 def compare(sheet: SheetPlan, old: KjSheet, new: KjSheet) -> Comparison:
@@ -157,6 +168,7 @@ def compare(sheet: SheetPlan, old: KjSheet, new: KjSheet) -> Comparison:
     old_index = _cable_index(old.rows, sheet.old)
     new_index = _cable_index(new.rows, sheet.new)
     endpoint_cols = {sheet.new.columns["from"], sheet.new.columns["to"]}
+    keys = {sheet.new.columns["number"]: _number_key} | dict.fromkeys(endpoint_cols, _endpoint_key)
     marks: set[tuple[int, int]] = set()
     removed: list[CableChange] = []
     added: list[CableChange] = []
@@ -165,17 +177,17 @@ def compare(sheet: SheetPlan, old: KjSheet, new: KjSheet) -> Comparison:
         old_rows = old_index.get(number, [])
         for k, new_row in enumerate(new_rows):
             if k >= len(old_rows):
-                added.append(CableChange(new_row + 1, number, ADDED))
+                added.append(CableChange(new_row + 1, _shown_number(new.rows, sheet.new, new_row), ADDED))
                 marks.add(new_grid.position(new_row, sheet.new.columns["number"]))
                 continue
             for col in range(sheet.width):
-                key = _endpoint_key if col in endpoint_cols else normalize
+                key = keys.get(col, normalize)
                 if key(new_grid.value(new_row, col)) != key(old_grid.value(old_rows[k], col)):
                     marks.add(new_grid.position(new_row, col))
 
     for number, old_rows in old_index.items():
         for old_row in old_rows[len(new_index.get(number, [])) :]:
-            removed.append(CableChange(old_row + 1, number, REMOVED))
+            removed.append(CableChange(old_row + 1, _shown_number(old.rows, sheet.old, old_row), REMOVED))
 
     def by_row(change: CableChange) -> int:
         """Порядок строк в своём файле."""

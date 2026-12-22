@@ -22,3 +22,13 @@ def clean(value: object) -> str:
 def normalize(value: object) -> str:
     """Значение для сравнения: как clean, но любые пробелы и переносы схлопнуты в один пробел."""
     return _SPACES_RE.sub(" ", clean(value))
+
+
+def strip_brackets(text: str) -> str:
+    """Номер кабеля без внешних скобок: «(=D00-W1R01*)» → «=D00-W1R01*»."""
+    return text[1:-1].strip() if text.startswith("(") and text.endswith(")") else text
+
+
+def add_brackets(number: str) -> str:
+    """Номер кабеля в скобках, как в КЖ: «=D00-W1R01*» → «(=D00-W1R01*)»; пустой — пустой."""
+    return f"({strip_brackets(number)})" if number else ""
