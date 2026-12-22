@@ -46,7 +46,9 @@ CABLES_EXIST = Layer("CABLES_EXIST", _BLUE, 20)
 # Пучки не рисуются толстой линией: каждый кабель — своя тонкая линия на CABLES_NEW; слой остаётся по ТЗ
 CABLES_BUNDLE = Layer("CABLES_BUNDLE", _BLUE, 40)
 LABELS = Layer("LABELS_CALLOUTS", _BLUE, 18)
-LAYERS = (NODES, NODES_UNKNOWN, CABLES_NEW, CABLES_EXIST, CABLES_BUNDLE, LABELS)
+# Метки углов места под схему: размер чертежа всегда равен этому месту, поля не теряются при вставке в EPLAN
+FRAME = Layer("FRAME", _BLUE, 18)
+LAYERS = (NODES, NODES_UNKNOWN, CABLES_NEW, CABLES_EXIST, CABLES_BUNDLE, LABELS, FRAME)
 
 DASH, DASH_GAP = 2.0, 1.0  # штрих и промежуток пунктира, мм
 

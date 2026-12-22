@@ -3,6 +3,7 @@
 from app.domain.tools.kj.sks_scheme.directory import parse_directory
 from app.domain.tools.kj.sks_scheme.drawing import (
     CABLES_NEW,
+    FRAME,
     LABELS,
     NODES_UNKNOWN,
     Drawing,
@@ -110,7 +111,8 @@ def crossings(drawing: Drawing) -> int:
 
 def check_frame(drawing: Drawing) -> None:
     """Схема вместе с надписями — по середине прямоугольника для листа А3, с отступом от краёв."""
-    x1, y1, x2, y2 = bounds(drawing.entities)
+    assert bounds(drawing.entities) == (0, 0, FRAME_W, FRAME_H)  # метки углов
+    x1, y1, x2, y2 = bounds(e for e in drawing.entities if e.layer != FRAME.name)
     assert min(x1, y1) >= FRAME_MARGIN - 0.01
     assert abs(x1 + x2 - FRAME_W) < 0.01 and abs(y1 + y2 - FRAME_H) < 0.01
 

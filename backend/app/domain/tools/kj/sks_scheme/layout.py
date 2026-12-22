@@ -28,6 +28,7 @@ from typing import Literal
 from app.domain.tools.kj.sks_scheme.drawing import (
     CABLES_EXIST,
     CABLES_NEW,
+    FRAME,
     LABELS,
     NODES,
     NODES_UNKNOWN,
@@ -59,6 +60,7 @@ COMPONENT_GAP = 12.0  # между несвязанными группами ш�
 MAX_SIDE = 3  # шкафов в столбце сбоку
 FRAME_W, FRAME_H = 395.0, 272.0  # место под схему на листе А3 в EPLAN (решение пользователя), мм
 FRAME_MARGIN = 10.0  # отступ схемы от краёв этого места, не меньше, мм
+CORNER = 1.0  # длина метки угла, мм
 MIN_TEXT = 1.8  # мельче на бумаге читать трудно — предупреждение, мм
 EPS = 0.01
 
@@ -908,7 +910,7 @@ def _variants(keys: list[str], bundles: list[Bundle], nodes: dict[str, Node]) ->
 
 def build(scheme: Scheme, nodes: dict[str, Node]) -> Drawing:
     """Чертёж схемы в мм, по середине прямоугольника FRAME_W × FRAME_H от точки (0, 0),
-    не ближе FRAME_MARGIN к его краям.
+    не ближе FRAME_MARGIN к его краям; углы прямоугольника отмечены.
 
     Из вариантов раскладки групп шкафов выбираются те, при которых схему приходится уменьшать меньше всего;
     масштаб — в Drawing.scale (1 — без уменьшения).
@@ -934,7 +936,16 @@ def build(scheme: Scheme, nodes: dict[str, Node]) -> Drawing:
         entities += [moved(e, dx, dy, scale) for e in variant.entities]
     x1, y1, x2, y2 = bounds(entities)
     dx, dy = (FRAME_W - x1 - x2) / 2, (FRAME_H - y1 - y2) / 2
-    return Drawing([moved(e, dx, dy, 1.0) for e in entities], scale)
+    return Drawing([*(moved(e, dx, dy, 1.0) for e in entities), *_corners()], scale)
+
+
+def _corners() -> list[Entity]:
+    """Метки четырёх углов места под схему: короткие штрихи поверх боковых линий рамки листа."""
+    return [
+        Polyline(((x, y), (x, y + step)), FRAME.name)
+        for x in (0.0, FRAME_W)
+        for y, step in ((0.0, CORNER), (FRAME_H, -CORNER))
+    ]
 
 
 def _simplify(points: list[tuple[float, float]]) -> tuple[tuple[float, float], ...]:
