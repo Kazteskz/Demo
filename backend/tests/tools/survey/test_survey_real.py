@@ -9,8 +9,8 @@ from fastapi.testclient import TestClient
 from openpyxl import load_workbook
 from python_calamine import CalamineWorkbook
 
-from app.core.form_book import column_letter
-from app.domain.tools.survey.survey_book.book import CABINETS, SENSOR_CHECK, SIMEAS, build_book
+from app.core.form_book import FormSheet, Formula, column_letter
+from app.domain.tools.survey.survey_book.book import CABINETS, IEC103, SENSOR_CHECK, SIMEAS, build_book
 from app.domain.tools.survey.survey_book.extract import (
     CHECK_BOM_ONLY,
     CHECK_SCHEME_ONLY,
@@ -105,6 +105,29 @@ def test_doubtful_sensors_are_red_rows(project: Project, tmp_path: Path) -> None
     tab = sheet.sheet_properties.tabColor
     assert tab is not None and tab.rgb == "FFC00000"
     assert workbook[CABINETS].sheet_properties.tabColor is None
+
+
+def test_sensor_segment_follows_ring(project: Project) -> None:
+    """Лист «103»: сегмент датчика — формула от кольца на «SIMIAS T», у остальных приборов пусто."""
+    rules, _ = load_rules()
+    assert rules is not None
+    sheet = next(s for s in build_book(project, rules, "Боран") if s.name == IEC103)
+    assert isinstance(sheet, FormSheet)
+    segments = {(row[1], row[5]): row[9] for row in sheet.rows}
+    for sensor in project.simeas:
+        cell = segments[sensor.location, sensor.device]
+        assert isinstance(cell, Formula) and cell.value == sensor.ring
+    first = segments["=K01+Q1", "-P1"]
+    assert isinstance(first, Formula)
+    found = "SUMPRODUCT(('SIMIAS T'!$C$2:$C$30=$B4)*('SIMIAS T'!$I$2:$I$30=$F4),'SIMIAS T'!$N$2:$N$30)"
+    assert first.expr == f'=IF({found}=0,"",{found})'
+    assert [key for key, cell in segments.items() if cell is None] == [
+        ("=D01+U1", "-F604"),
+        ("=E08+U1", "-F650"),
+        ("=D00+W12", "-A100"),
+    ]
+    counts = [row[2] for row in sheet.summaries[0].rows]
+    assert [c.value for c in counts if isinstance(c, Formula)] == [3, 14, 0, 0, 0, 28]
 
 
 def test_sensor_rings(project: Project) -> None:

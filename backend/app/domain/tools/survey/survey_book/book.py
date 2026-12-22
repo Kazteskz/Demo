@@ -6,6 +6,7 @@
 """
 
 import re
+from collections import Counter
 from collections.abc import Sequence
 from dataclasses import dataclass
 
@@ -246,7 +247,12 @@ def _notes(substation: str) -> PlainSheet:
         PlainCell(12, 0, DIGSI),
         PlainCell(12, 1, "Приборы шин DIGSI в порядке подключения; лимит 30 на сегмент, 230 на сеть"),
         PlainCell(13, 0, IEC103),
-        PlainCell(13, 1, "Сеть МЭК 60870-5-103: 103F — оптика, 103C — медь, 103T — датчики 7KG6000"),
+        PlainCell(
+            13,
+            1,
+            "Сеть МЭК 60870-5-103 и лимит 25 абонентов на сегмент. Сегмент датчиков 7KG6000 — их кольцо "
+            "с листа «SIMIAS T», остальным приборам номер сегмента ставит инженер",
+        ),
         PlainCell(14, 0, LOG),
         PlainCell(14, 1, "Что программа не смогла разобрать однозначно: проверьте эти места в PDF"),
         PlainCell(16, 0, "Под каждой таблицей — 10 пустых строк для новых шкафов и приборов."),
@@ -450,18 +456,41 @@ IEC103_COLUMNS = (
 IEC103_SEGMENTS = 5
 
 
+def _sensor_segment(sensor: Simeas, project: Project) -> FormCell:
+    """Сегмент датчика — его кольцо с листа «SIMIAS T» (меняется вместе с ним); кольца нет — пусто.
+
+    Датчик ищется по расположению и номеру устройства; у двух с одинаковым номером — просто номер кольца.
+    """
+    same = [s for s in project.simeas if (s.location, s.device) == (sensor.location, sensor.device)]
+    if len(same) > 1:
+        return sensor.ring
+    last = _last([*project.simeas, *project.bom_only])
+    place, device, ring = (
+        f"'{SIMEAS}'!${column}${FIRST_ROW}:${column}${last}"
+        for column in ("C", "I", column_letter(len(SIMEAS_COLUMNS)))
+    )
+    found = f"SUMPRODUCT(({place}=$B{{r}})*({device}=$F{{r}}),{ring})"
+    return Formula(f'=IF({found}=0,"",{found})', "" if sensor.ring is None else sensor.ring)
+
+
 def _iec103(project: Project, look: _Lookup, rules: SurveyRules) -> FormSheet:
-    """Сеть МЭК-103: сначала оптика (ДЗШ, REG-DA), затем датчики 7KG6000, затем контроллеры."""
-    entries: list[tuple[str, str, str, str]] = []  # код, устройство, тип прибора, вид для правил
+    """Сеть МЭК-103: сначала оптика (ДЗШ, REG-DA), затем датчики 7KG6000, затем контроллеры.
+
+    Сегмент датчиков подставлен по кольцу, остальным приборам его ставит инженер.
+    """
+    # код, устройство, тип прибора, вид для правил, сегмент
+    entries: list[tuple[str, str, str, str, FormCell]] = []
     optical = [
         d for d in project.iec103 if rules.iec103.get(d.kind, None) and rules.iec103[d.kind].network == "103F"
     ]
     other = [d for d in project.iec103 if d not in optical]
-    entries += [(d.cabinet, d.device, d.model, d.kind) for d in optical]
-    entries += [(s.location, s.device, s.model, "7KG6000") for s in project.simeas]
-    entries += [(d.cabinet, d.device, d.model, d.kind) for d in other]
+    entries += [(d.cabinet, d.device, d.model, d.kind, None) for d in optical]
+    entries += [
+        (s.location, s.device, s.model, "7KG6000", _sensor_segment(s, project)) for s in project.simeas
+    ]
+    entries += [(d.cabinet, d.device, d.model, d.kind, None) for d in other]
     rows: list[list[FormCell]] = []
-    for i, (code, device, model, kind) in enumerate(entries, start=1):
+    for i, (code, device, model, kind, segment) in enumerate(entries, start=1):
         spec = rules.iec103.get(kind)
         rows.append(
             [
@@ -474,10 +503,14 @@ def _iec103(project: Project, look: _Lookup, rules: SurveyRules) -> FormSheet:
                 model,
                 spec.network if spec else None,
                 None,
-                None,
+                segment,
                 spec.subscribers if spec else None,
             ]
         )
+    filled: Counter[object] = Counter()  # абоненты сегментов, уже известных по кольцам датчиков
+    for r in rows:
+        if isinstance(r[9], Formula | int) and isinstance(r[10], int):
+            filled[r[9].value if isinstance(r[9], Formula) else r[9]] += r[10]
     last = _last(rows)
     segments, counts = f"$J${FIRST_ROW}:$J${last}", f"$K${FIRST_ROW}:$K${last}"
     summary = Summary(
@@ -487,7 +520,7 @@ def _iec103(project: Project, look: _Lookup, rules: SurveyRules) -> FormSheet:
                 [
                     n,
                     "Сегмент МЭК-103",
-                    Formula(f"=SUMIF({segments},{n},{counts})", 0),
+                    Formula(f"=SUMIF({segments},{n},{counts})", filled[n]),
                     rules.limits.iec103_segment,
                 ]
                 for n in range(1, IEC103_SEGMENTS + 1)
