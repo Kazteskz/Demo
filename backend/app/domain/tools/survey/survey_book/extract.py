@@ -7,6 +7,7 @@ from collections import Counter
 from collections.abc import Sequence
 from dataclasses import dataclass, field, replace
 
+from app.domain.tools.survey.survey_book.names import CabinetName, read_names
 from app.domain.tools.survey.survey_book.page import (
     Frame,
     Kind,
@@ -38,6 +39,7 @@ _OTHER_CODE_RE = re.compile(r"\(?(=[A-Z][A-Z0-9]*\+[A-Z][A-Z0-9_]*)")
 # Знаки, которыми выходит русский текст, если в PDF нет таблицы символов шрифта
 _BROKEN_RE = re.compile(r"[\ue000-\uf8ff¦§¤¢¥©¨¬®¯]|\(cid:")
 _BROKEN_SHARE = 0.2  # доля таких слов в штампах, начиная с которой текст считается испорченным
+_SWITCHGEAR_NAME_RE = re.compile(r"\b(ЗРУ|КРУ)Н?\b")
 _CHECK_NOTE = "В таблице датчиков он с пометкой «проверить»: уточните на объекте, есть он или нет."
 CHECK_BOM_ONLY = "проверить, есть ли датчик: в ведомости есть, на схемах нет"
 CHECK_SCHEME_ONLY = "проверить, есть ли датчик: на схемах есть, в ведомости нет"
@@ -126,6 +128,7 @@ class Project:
     kinds: Counter[Kind]
     rooms: RoomEvidence = field(default_factory=RoomEvidence)
     bom_only: list[Simeas] = field(default_factory=list)  # датчики, которые есть только в ведомости
+    names: dict[str, CabinetName] = field(default_factory=dict)  # из перечней и подписей, по ключу кода
     broken_text: bool = False  # русский текст PDF не читается: листы по штампам не узнать
 
 
@@ -685,6 +688,7 @@ def extract(pages: Sequence[Page]) -> Project:
     project.simeas = _simeas(project, pages)
     _panels(project, pages)
     project.rooms.lists = read_lists(pages)
+    project.names = read_names(pages)
     project.rooms.switchgear = read_switchgear(pages)
     for page in pages:
         if page.kind in {Kind.PATCH, Kind.SIMEAS, Kind.IEC103, Kind.DIGSI}:
@@ -695,6 +699,11 @@ def extract(pages: Sequence[Page]) -> Project:
                     if caption:
                         key = code_key(frame.code)
                         project.rooms.captions.setdefault(key, (caption, page.number))
+    for key, name in project.names.items():  # «Яч. №104 КРУН» — шкаф с кодом =K104+U1 стоит в РУ, а не в щите
+        match = _SWITCHGEAR_NAME_RE.search(name.text)
+        voltage = {"K": "10", "L": "6"}.get(key[1:2])
+        if match and voltage and "+U" in key:
+            project.rooms.captions.setdefault(key, (f"{match.group(1)}-{voltage}кВ", name.page))
     _bom_check(project, pages)
     _other_codes(project, pages)
     _switchgear_names(project)

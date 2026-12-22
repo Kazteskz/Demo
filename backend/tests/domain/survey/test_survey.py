@@ -3,6 +3,7 @@
 from app.core.form_book import FormSheet, Formula
 from app.domain.tools.survey.survey_book import book
 from app.domain.tools.survey.survey_book.extract import extract
+from app.domain.tools.survey.survey_book.names import read_names
 from app.domain.tools.survey.survey_book.page import Kind, Page, Segment, Word, build_page
 from app.domain.tools.survey.survey_book.rooms import RoomEvidence, RoomFinder, read_lists
 from app.domain.tools.survey.survey_book.rules import SurveyRules, read_en100_directory
@@ -125,7 +126,7 @@ def test_book_and_split_round_trip() -> None:
     assert survey is not None and split_issues == []
     assert survey.substation == "Тест"
     [cabinet] = [r for r in survey.tables[book.CABINETS] if r["Присоединение"] == "=D02+U1"]
-    assert cabinet["Полное наименование в PAS"] == "ОПУ. РЩ: СВ-220"
+    assert cabinet["Полное наименование в PAS"] == "ОПУ. РЩ: СВ-220 =D02+U1"
     [terminal] = survey.tables[book.EN100]
     assert terminal["Панель"] == "30P" and terminal["Кольцо"] == 1
 
@@ -223,6 +224,22 @@ def test_unknown_series_and_switchgear_names_are_logged() -> None:
         ("Нет серии", "=L02+S1 -F602"),
         ("Разные названия РУ", "ЗРУ-6кВ — 2 раз, КРУ-6кВ — 1 раз"),
     ]
+
+
+def test_cabinet_names_from_captions_and_lists() -> None:
+    under = [_w("=D00+OR", 100, 100), _w("Koмнaтa", 100, 113), _w("дeжypнoгo", 140, 113)]
+    assert read_names([build_page(1, 1143, 802, under, [])])["=D00+OR"].text == "Комната дежурного"
+    # План: название над кодом; один такой шкаф на листе — случайный текст, а не план
+    plan = [
+        w for i in range(3) for w in (_w("ЩСН", 100 + i * 200, 90), _w(f"=D00+N5{i}", 100 + i * 200, 105))
+    ]
+    assert read_names([build_page(1, 1143, 802, plan[:2], [])]) == {}
+    assert read_names([build_page(1, 1143, 802, plan, [])])["=D00+N51"].text == "ЩСН"
+    # Перечень панелей: столбец «Наименование», код набран по кускам, следующий столбец не попадает
+    listed = [_w("ПЕРЕЧЕНЬ", 600, 760), _w("ПАНЕЛЕЙ", 680, 760), _w("ОПУ", 740, 760)]
+    listed += [_w("Наименование", 400, 50), _w("Кол.", 700, 50), _w("=E", 200, 100), _w("01+U1", 215, 100)]
+    listed += [_w("Л-119", 400, 100), _w("1", 705, 100)]
+    assert read_names([build_page(1, 1143, 802, listed, [])])["=E01+U1"].text == "Л-119"
 
 
 def test_losses_are_logged() -> None:

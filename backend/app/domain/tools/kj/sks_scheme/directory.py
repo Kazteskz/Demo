@@ -99,9 +99,14 @@ class Directory:
         return None
 
 
+_TRAILING_CODE_RE = re.compile(r"\s+=\S*\+\S+$")  # «+A_Patch» остаётся: так в справочнике заказчика
+
+
 def _split_full_name(full: str) -> tuple[str, str]:
     """Помещение и название из полного наименования: «КРУ: Шкаф СВ-10» → («КРУ», «Шкаф СВ-10»); без «:» —
-    помещение пустое."""
+    помещение пустое. Код шкафа в конце («… СВ-10 =K08+Q1», так в книге обследования) отбрасывается: в КЖ и
+    на схеме он выводится отдельно."""
+    full = _TRAILING_CODE_RE.sub("", full)
     room, colon, name = full.partition(":")
     return (room.strip(), name.strip()) if colon else ("", full)
 

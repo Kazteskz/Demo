@@ -119,7 +119,19 @@ def test_book_and_split(tmp_path: Path) -> None:
     # Датчики с расхождением: строки есть в книге, а пока их не проверили — предупреждение при нарезке
     assert {(i.code, i.value) for i in split_issues} == {
         ("book.sensor_check", f"{code}-P1") for code in ("=D00+N52", "=D00+N54", "=W00+N52", "=W00+N54")
-    }
+    } | {("book.no_name", "=E40+SV1"), ("book.no_name", "=E40+SV2")}
+    full = {row[3]: row[9] for row in cabinets[1:]}
+    short = {row[3]: row[10] for row in cabinets[1:]}
+    assert full["=E04+U1"] == 'ОПУ. РЩ: ВЛ-110кВ "Куйбышевская" =E04+U1'
+    assert short["=E04+U1"] == "ОПУ. РЩ: Куйбышевская =E04+U1"
+    assert full["=K01+Q1"] == "КРУ-10кВ: ХПП =K01+Q1"  # объекта нет — без пустого места и кавычек
+    # Названия с подписей на схемах и плана расположения вместо шифра
+    assert full["=D00+LER"] == "ОПУ. СДТУ: ЛАЗ =D00+LER"
+    assert full["=D00+OR"] == "ОПУ. ГЩУ: Комната дежурного =D00+OR"
+    assert full["=D40+S0_VT1"] == "ОРУ-220: Шкаф зажимов ТН-220кВ 1СШ =D40+S0_VT1"
+    assert full["=D40+S2"] == "ОРУ-220: Разъединитель QS2 Шкаф привода =D40+S2"
+    assert full["=K104+U1"] == "КРУ-10кВ: Яч. №104 КРУН ТСН-1 =K104+U1"
+    assert full["=E40+SV1"] == "ОРУ-110: ВПИСАТЬ НАЗВАНИЕ =E40+SV1"  # в проекте не назван
     outdoor = {row[3]: row[2] for row in cabinets[1:] if "+SV" in str(row[3])}
     assert outdoor == {"=E40+SV1": "ОРУ-110", "=E40+SV2": "ОРУ-110"}
     names = {p.name for p in split.run(split_files, out, {})}
@@ -136,6 +148,7 @@ def test_book_and_split(tmp_path: Path) -> None:
     assert directory is not None and dir_issues == []
     match = directory.find("=E04+U1")
     assert match is not None and match.entry.room == "ОПУ. РЩ"
+    assert match.entry.name == 'ВЛ-110кВ "Куйбышевская"'  # код в КЖ и на схемах отдельно, второй раз не нужен
 
 
 def test_merge_reference_files(tmp_path: Path) -> None:

@@ -24,6 +24,7 @@ from app.core.form_book import (
 from app.domain.tools.survey.survey_book.extract import (
     CHECK_BOM_ONLY,
     CHECK_SCHEME_ONLY,
+    CabinetInfo,
     Event,
     Project,
     Simeas,
@@ -73,6 +74,10 @@ def lookup_object(key: str) -> str:
     return f'=IFERROR(IF({obj}<>"",{obj},{sas}),"")'
 
 
+NO_NAME = "ВПИСАТЬ НАЗВАНИЕ"  # в проекте шкаф не назван: инженер вписывает название в «Объект»
+_OBJECT_NAME = f'IF($E{{r}}="",IF($H{{r}}="","{NO_NAME}",$H{{r}}),$E{{r}})'
+_PAS_CODE = 'IF($L{r}="",""," "&$L{r})'
+
 # Шкафы: столбцы A…O; D — ключ для формул других листов
 CABINET_COLUMNS = (
     FormColumn("№", 6, A),
@@ -88,14 +93,16 @@ CABINET_COLUMNS = (
         "Полное наименование в PAS",
         36,
         F,
-        '=IF($D{r}="","",$C{r}&": "&IF($F{r}="",IF($E{r}="",IF($H{r}="",$D{r},$H{r}),$E{r}),'
-        '$E{r}&" """&$F{r}&""""))',
+        f'=IF($D{{r}}="","",$C{{r}}&": "&IF($F{{r}}="",{_OBJECT_NAME},'
+        f'IF($E{{r}}="",$F{{r}},$E{{r}}&" """&$F{{r}}&""""))&{_PAS_CODE})',
+        alert_text=NO_NAME,
     ),
     FormColumn(
         "Краткое наименование в PAS",
         28,
         F,
-        '=IF($D{r}="","",$C{r}&": "&IF($F{r}="",IF($E{r}="",IF($H{r}="",$D{r},$H{r}),$E{r}),$F{r}))',
+        f'=IF($D{{r}}="","",$C{{r}}&": "&IF($F{{r}}="",{_OBJECT_NAME},$F{{r}})&{_PAS_CODE})',
+        alert_text=NO_NAME,
     ),
     FormColumn("Обозначение в PAS", 16, F, '=IF($D{r}="","",$D{r})', text=True),
     FormColumn("Размер, мм Д×Ш×В", 16, M),
@@ -119,21 +126,33 @@ class CabinetRow:
 
     @property
     def full_name(self) -> str:
-        """Как формула «Полное наименование в PAS»."""
-        if not self.line:
-            return f"{self.room}: {self.object or self.sas_name or self.code}"
-        return f'{self.room}: {self.object} "{self.line}"'
+        """Как формула «Полное наименование в PAS»: помещение, название и код."""
+        name = f'{self.object} "{self.line}"' if self.object and self.line else self.name
+        return f"{self.room}: {name} {self.code}"
 
     @property
     def short_name(self) -> str:
         """Как формула «Краткое наименование в PAS»."""
-        return f"{self.room}: {self.line or self.object or self.sas_name or self.code}"
+        return f"{self.room}: {self.name} {self.code}"
+
+    @property
+    def name(self) -> str:
+        """Краткое название: линия, объект или наименование в SAS; нет ничего — «ВПИСАТЬ НАЗВАНИЕ»."""
+        return self.line or self.object or self.sas_name or NO_NAME
 
 
 def _natural(code: str) -> tuple[object, ...]:
     """Ключ сортировки кодов: коробки «+…» первыми, числа внутри кода — по величине (=K2 < =K10)."""
     parts = re.split(r"(\d+)", code.upper())
     return (not code.startswith("+"), *(int(p) if p.isdigit() else p for p in parts))
+
+
+def _sas_name(info: CabinetInfo, project: Project, rules: SurveyRules) -> str:
+    """Наименование в SAS: со схем сетей (кроме подписи-помещения), у безымянных — из перечней и подписей."""
+    if info.sas_name and not rules.caption_room(info.sas_name):
+        return info.sas_name
+    found = None if info.object or info.line else project.names.get(code_key(info.code))
+    return found.text if found else ""
 
 
 def cabinet_rows(project: Project, rules: SurveyRules) -> list[CabinetRow]:
@@ -150,7 +169,7 @@ def cabinet_rows(project: Project, rules: SurveyRules) -> list[CabinetRow]:
                 info.code,
                 info.object or (PATCH_OBJECT if "_PATCH" in info.code.upper() else ""),
                 info.line,
-                "" if rules.caption_room(info.sas_name) else info.sas_name,  # подпись — само помещение
+                _sas_name(info, project, rules),
                 choice.source,
                 choice.check,
             )

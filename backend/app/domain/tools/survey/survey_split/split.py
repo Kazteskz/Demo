@@ -148,7 +148,23 @@ def read_book(sheets: Mapping[str, Rows]) -> tuple[SurveyBook | None, list[Issue
             )
         )
     result = SurveyBook(substation, tables)
-    return result, issues + _cross_check(result) + _unchecked_sensors(result)
+    return result, issues + _cross_check(result) + _unnamed(result) + _unchecked_sensors(result)
+
+
+def _unnamed(survey: SurveyBook) -> list[Issue]:
+    """Шкафы, которым так и не вписали название."""
+    return [
+        Issue(
+            severity=Severity.WARNING,
+            code="book.no_name",
+            sheet=book.CABINETS,
+            column="Объект",
+            message=f"У шкафа нет названия, в файлах будет «{book.NO_NAME}»: впишите его в столбец «Объект».",
+            value=str(record["Присоединение"]),
+        )
+        for record in survey.tables[book.CABINETS]
+        if book.NO_NAME in str(record["Полное наименование в PAS"] or "")
+    ]
 
 
 def _unchecked_sensors(survey: SurveyBook) -> list[Issue]:
@@ -223,6 +239,7 @@ def _sheet(
             c.choices if isinstance(c.choices, Sequence) and not isinstance(c.choices, str) else None,
             c.alert,
             c.hidden,
+            c.alert_text,
         )
         for c in columns
     ]

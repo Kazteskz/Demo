@@ -54,8 +54,8 @@ class RoomChoice:
     check: bool = False
 
 
-def _line_codes(line: Sequence[Word]) -> Iterable[str]:
-    """Коды шкафов строки перечня; код, разбитый на куски («=E 0 1 +U1»), собирается."""
+def line_codes(line: Sequence[Word]) -> Iterable[tuple[str, Word, Word]]:
+    """Коды шкафов строки перечня с первым и последним словом; код из кусков («=E 0 1 +U1») собирается."""
     for index, word in enumerate(line):
         if not word.text.startswith("="):
             continue
@@ -69,7 +69,12 @@ def _line_codes(line: Sequence[Word]) -> Iterable[str]:
             text, last = longer, part
         match = CABINET_RE.match(text)
         if match:
-            yield code_key(match.group(0))
+            yield code_key(match.group(0)), word, last
+
+
+def is_panel_list(page: Page) -> bool:
+    """Лист «Перечень панелей …» (узнаётся по названию в штампе)."""
+    return page.kind is Kind.OTHER and "ПЕРЕЧЕНЬ ПАНЕЛЕЙ" in page.stamp.title.upper()
 
 
 def read_lists(pages: Sequence[Page]) -> list[PanelList]:
@@ -78,7 +83,7 @@ def read_lists(pages: Sequence[Page]) -> list[PanelList]:
     for page in pages:
         match = _LIST_RE.search(page.stamp.title.upper())
         if match and page.kind is Kind.OTHER:
-            codes = {code for line in text_lines(page.words) for code in _line_codes(line)}
+            codes = {code for line in text_lines(page.words) for code, _, _ in line_codes(line)}
             result.append(PanelList(match.group(1), page.number, frozenset(codes)))
     return result
 

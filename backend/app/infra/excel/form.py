@@ -130,6 +130,9 @@ def _form_sheet(workbook: Workbook, form: FormSheet, formats: _Formats) -> None:
                 col,
                 {"type": "cell", "criteria": "==", "value": f'"{value}"', "format": formats.alert},
             )
+        if column.alert_text:
+            rule = {"type": "text", "criteria": "containing", "value": column.alert_text}
+            sheet.conditional_format(top, col, last, col, rule | {"format": formats.alert})
     sheet.freeze_panes(1, 0)
     sheet.autofilter(0, 0, last, len(form.columns) - 1)
     row = form.summary_row - 1

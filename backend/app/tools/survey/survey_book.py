@@ -106,6 +106,16 @@ def _issues(project: Project, rules: SurveyRules) -> list[Issue]:
                     value=row.code,
                 )
             )
+        if row.name == book.NO_NAME:
+            issues.append(
+                Issue(
+                    severity=Severity.WARNING,
+                    code="survey.no_name",
+                    message=f"Название шкафа в проекте не найдено: в книге «{book.NO_NAME}», впишите его "
+                    f"на листе «{book.CABINETS}» в столбец «Объект».",
+                    value=row.code,
+                )
+            )
     for event in project.log:
         issues.append(
             Issue(
