@@ -1,4 +1,4 @@
-"""Общее для инструментов «Обследования»: файл правил и запись файлов нарезки."""
+"""Общее для инструментов «Обследования»: файлы правил и справочника EN-100, запись файлов нарезки."""
 
 import json
 from dataclasses import replace
@@ -16,20 +16,26 @@ from app.infra.excel import write_csv, write_form_book
 from app.tools.base import ToolFile
 from app.tools.kj.input import open_xlsx
 
-# Помещения, служебные коды, справочник EN-100 и лимиты сетей; инженер правит файл без программиста
+# Помещения, служебные коды и лимиты сетей; инженер правит файл без программиста
 RULES_PATH = Path(__file__).with_name("survey_rules.json")
+# Константы: совместимость терминалов SIPROTEC с модулем EN-100 (модель + HW), одинаковы для всех ПС
+EN100_PATH = Path(__file__).with_name("en100_directory.json")
 
 
-def load_rules(path: Path = RULES_PATH) -> tuple[SurveyRules | None, list[Issue]]:
-    """Правила из JSON; ошибка, если файл не читается или не по формату."""
+def load_rules() -> tuple[SurveyRules | None, list[Issue]]:
+    """Правила и справочник EN-100 из файлов проекта; ошибка, если файл не читается или не по формату."""
 
     def error(code: str, message: str) -> list[Issue]:
         return [Issue(severity=Severity.ERROR, code=code, message=message)]
 
+    data: dict[str, object] = {}
+    for path in (RULES_PATH, EN100_PATH):
+        try:
+            data |= json.loads(path.read_text(encoding="utf-8"))
+        except (OSError, TypeError, ValueError) as exc:
+            return None, error("rules.unreadable", f"Не удалось прочитать файл правил «{path.name}»: {exc}.")
     try:
-        return parse_rules(json.loads(path.read_text(encoding="utf-8"))), []
-    except (OSError, json.JSONDecodeError) as exc:
-        return None, error("rules.unreadable", f"Не удалось прочитать файл правил «{path.name}»: {exc}.")
+        return parse_rules(data), []
     except RulesError as exc:
         return None, error("rules.format", str(exc))
 

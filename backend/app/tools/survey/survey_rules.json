@@ -51,22 +51,6 @@
     "^=[A-Z]\\d{2}\\+VT\\d+$",
     "^=[A-Z]\\d{2}\\+S0$"
   ],
-  "en100": [
-    {"key": "7SA6__EE", "value": "да", "comment": "Серия 7SA6xx (HW EE)"},
-    {"key": "7SA6__FF", "value": "да", "comment": "Серия 7SA6xx (HW FF)"},
-    {"key": "7SJ62__EE", "value": "да", "comment": "7SJ62x (HW EE)"},
-    {"key": "7SJ63__EE", "value": "да", "comment": "7SJ63x (HW EE)"},
-    {"key": "7SJ64__DD", "value": "да", "comment": "7SJ64x (HW DD)"},
-    {"key": "7SJ64__EE", "value": "да", "comment": "7SJ64x (HW EE)"},
-    {"key": "7UT61__EE", "value": "да", "comment": "Серия 7UT61x (HW EE)"},
-    {"key": "7UT613_EE", "value": "да", "comment": "Дифзащита 7UT613 (HW EE)"},
-    {"key": "7UT613_FF", "value": "да", "comment": "Дифзащита 7UT613 (HW FF)"},
-    {"key": "6MD664_FF", "value": "да", "comment": "Контроллер 6MD664 (HW FF)"},
-    {"key": "6MD664_EE", "value": "да", "comment": "Контроллер 6MD664 (HW EE)"},
-    {"key": "7UM62__EE", "value": "да", "comment": "Защита генератора (типовая)"},
-    {"key": "7SD61__EE", "value": "да", "comment": "Дифзащита линии (типовая)"},
-    {"key": "7SS522_ANY", "value": "нет", "comment": "ДЗШ 7SS522 — протокол МЭК-103!"}
-  ],
   "limits": {
     "en100_ring": 30,
     "iec103_segment": 25,

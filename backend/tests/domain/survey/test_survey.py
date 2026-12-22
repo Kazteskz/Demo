@@ -177,6 +177,18 @@ def test_en100_template_matches_builtin() -> None:
     assert entries == rules.en100 and issues == []
 
 
+def test_builtin_en100_follows_reference_table() -> None:
+    """Встроенный справочник — «Опорная таблица» заказчика (Боран EN-100, Ред. 4): важны и модель, и HW."""
+    rules, _ = load_rules()
+    assert rules is not None
+    directory = {entry.key: entry.value for entry in rules.en100}
+    assert len(directory) == 198 and set(directory.values()) == {"да", "нет"}
+    assert (directory["7UT613_EE"], directory["7UT613_CC"]) == ("да", "нет")
+    assert (directory["6MD664_FF"], directory["6MD665_FF"]) == ("да", "нет")
+    assert directory["7SS522_FF"] == directory["7SS522_ANY"] == "нет"
+    assert directory["7VE6__EE"] == "да"  # в таблице «7VE6X»: формула книги такой ключ не нашла бы
+
+
 def _rules() -> SurveyRules:
     rules, issues = load_rules()
     assert rules is not None and issues == []
