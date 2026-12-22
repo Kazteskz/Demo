@@ -5,7 +5,7 @@
 import re
 from collections import Counter
 from collections.abc import Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 
 from app.domain.tools.survey.survey_book.page import (
     Frame,
@@ -38,6 +38,9 @@ _OTHER_CODE_RE = re.compile(r"\(?(=[A-Z][A-Z0-9]*\+[A-Z][A-Z0-9_]*)")
 # Знаки, которыми выходит русский текст, если в PDF нет таблицы символов шрифта
 _BROKEN_RE = re.compile(r"[\ue000-\uf8ff¦§¤¢¥©¨¬®¯]|\(cid:")
 _BROKEN_SHARE = 0.2  # доля таких слов в штампах, начиная с которой текст считается испорченным
+_CHECK_NOTE = "В таблице датчиков он с пометкой «проверить»: уточните на объекте, есть он или нет."
+CHECK_BOM_ONLY = "проверить, есть ли датчик: в ведомости есть, на схемах нет"
+CHECK_SCHEME_ONLY = "проверить, есть ли датчик: на схемах есть, в ведомости нет"
 _SENSOR_ROW = 10.0  # датчики одного ряда, пт
 _LINE_NAME_RE = re.compile(r"\bЛ-\d+\b")  # номер линии: «Л-2507»
 _FEEDER_GAP = 50.0  # подпись присоединения под датчиком 7KG6000, пт
@@ -106,6 +109,7 @@ class Simeas:
     port: str
     sheet: str
     page: int
+    check: str = ""  # что проверить на объекте: датчик есть не во всех листах проекта
 
 
 @dataclass
@@ -121,6 +125,7 @@ class Project:
     log: list[Event]
     kinds: Counter[Kind]
     rooms: RoomEvidence = field(default_factory=RoomEvidence)
+    bom_only: list[Simeas] = field(default_factory=list)  # датчики, которые есть только в ведомости
     broken_text: bool = False  # русский текст PDF не читается: листы по штампам не узнать
 
 
@@ -540,8 +545,11 @@ def _panels(project: Project, pages: Sequence[Page]) -> None:
 
 
 def _bom_check(project: Project, pages: Sequence[Page]) -> None:
-    """Сверка датчиков 7KG6000 с ведомостью оборудования коммуникационных сетей; расхождения — в лог."""
-    bom: dict[str, tuple[str, Page]] = {}
+    """Сверка датчиков 7KG6000 с ведомостью оборудования коммуникационных сетей.
+
+    Датчик, который есть только с одной стороны, попадает в книгу с пометкой «проверить» и в лог.
+    """
+    bom: dict[str, tuple[str, str, Page]] = {}
     for page in pages:
         if page.kind is not Kind.BOM:
             continue
@@ -551,21 +559,29 @@ def _bom_check(project: Project, pages: Sequence[Page]) -> None:
             row = [w for w in page.words if abs(w.cy - word.cy) < 4 and w.x0 > word.x1]
             ref = next((clean_code(w.text) for w in row if cabinet_prefix(w.text) and "-P" in w.text), None)
             if ref:
-                bom[code_key(ref)] = (ref, page)
+                bom[code_key(ref)] = (ref, word.text, page)
     if not bom:
         return
     schemes = {code_key(f"{s.location}{s.device}"): s for s in project.simeas}
-    for key, (ref, page) in bom.items():
+    for key, (ref, model, page) in bom.items():
         if key not in schemes:
+            code = cabinet_prefix(ref) or ref
+            location, device = _info(project, code).code, ref[len(code) :]
+            project.bom_only.append(
+                Simeas(location, device, model, "", "", "", page.stamp.ref, page.number, CHECK_BOM_ONLY)
+            )
             project.log.append(
                 Event(
                     page.label,
                     "Расхождение с ведомостью",
                     ref,
-                    "Датчик есть в ведомости оборудования, "
-                    "но не найден на схемах датчиков: проверьте шкаф установки на объекте.",
+                    f"Датчик есть в ведомости оборудования, но не найден на схемах. {_CHECK_NOTE}",
                 )
             )
+    project.simeas = [
+        s if code_key(f"{s.location}{s.device}") in bom else replace(s, check=CHECK_SCHEME_ONLY)
+        for s in project.simeas
+    ]
     for key, sensor in schemes.items():
         if key not in bom:
             project.log.append(
@@ -573,13 +589,14 @@ def _bom_check(project: Project, pages: Sequence[Page]) -> None:
                     f"стр. {sensor.page}",
                     "Расхождение с ведомостью",
                     f"{sensor.location}{sensor.device}",
-                    "Датчик есть на схеме, но не найден в ведомости оборудования.",
+                    f"Датчик есть на схеме, но не найден в ведомости оборудования. {_CHECK_NOTE}",
                 )
             )
 
 
 def _registry(project: Project, pages: Sequence[Page]) -> None:
-    """Все коды шкафов со всех листов; регистровые дубли («=D01a+U1» / «=D01A+U1») сводятся к частому виду."""
+    """Все коды шкафов со всех листов; регистровые дубли («=D01a+U1» / «=D01A+U1») — один шкаф с кодом в
+    верхнем регистре (решение инженера). Идёт до разбора сетей: дальше шкаф везде под этим кодом."""
     spellings: dict[str, Counter[str]] = {}
     first_page: dict[str, int] = {}
     for page in pages:
@@ -587,18 +604,11 @@ def _registry(project: Project, pages: Sequence[Page]) -> None:
             code = cabinet_prefix(word.text)
             if code is None:
                 continue
-            key = code.upper()
-            spellings.setdefault(key, Counter())[code] += 1
-            first_page.setdefault(key, page.number)
-            info = project.cabinets.get(key)
-            if info is not None:
-                info.pages.add(page.number)
+            spellings.setdefault(code_key(code), Counter())[code] += 1
+            first_page.setdefault(code_key(code), page.number)
     for key, counter in spellings.items():
-        best = counter.most_common(1)[0][0]
-        if key in project.cabinets:
-            best = project.cabinets[key].code
-        else:
-            project.cabinets[key] = CabinetInfo(best, pages={first_page[key]})
+        best = key if len(counter) > 1 else next(iter(counter))
+        project.cabinets[key] = CabinetInfo(best, pages={first_page[key]})
         if len(counter) > 1:
             variants = ", ".join(sorted(counter))
             project.log.append(
@@ -655,7 +665,7 @@ def _broken_text(pages: Sequence[Page]) -> bool:
 
 
 def extract(pages: Sequence[Page]) -> Project:
-    """Разбор всего PDF: сначала схемы сетей (дают панели и подписи), затем реестр шкафов и сверки."""
+    """Разбор всего PDF: реестр шкафов, затем схемы сетей (дают панели и подписи) и сверки."""
     substations = Counter(p.stamp.substation for p in pages if p.stamp.substation)
     project = Project(
         substation=substations.most_common(1)[0][0] if substations else None,
@@ -668,6 +678,7 @@ def extract(pages: Sequence[Page]) -> Project:
         kinds=Counter(p.kind for p in pages),
         broken_text=_broken_text(pages),
     )
+    _registry(project, pages)
     project.rings = _network(project, pages, Kind.RING)
     project.digsi = _network(project, pages, Kind.DIGSI)
     project.iec103 = _iec103(project, pages)
@@ -685,7 +696,6 @@ def extract(pages: Sequence[Page]) -> Project:
                         key = code_key(frame.code)
                         project.rooms.captions.setdefault(key, (caption, page.number))
     _bom_check(project, pages)
-    _registry(project, pages)
     _other_codes(project, pages)
     _switchgear_names(project)
     return project

@@ -21,7 +21,13 @@ from app.core.form_book import (
     PlainSheet,
     Summary,
 )
-from app.domain.tools.survey.survey_book.extract import Event, Project, Simeas
+from app.domain.tools.survey.survey_book.extract import (
+    CHECK_BOM_ONLY,
+    CHECK_SCHEME_ONLY,
+    Event,
+    Project,
+    Simeas,
+)
 from app.domain.tools.survey.survey_book.page import Kind
 from app.domain.tools.survey.survey_book.rooms import RoomFinder
 from app.domain.tools.survey.survey_book.rules import Room, SurveyRules
@@ -488,8 +494,14 @@ SIMEAS_COLUMNS = (
 )
 
 
+# Последний столбец датчиков; в книгах, построенных раньше, его нет — нарезка его не требует
+SENSOR_CHECK = FormColumn(
+    "Проверить", 34, M, choices=("есть", "нет"), alert=(CHECK_BOM_ONLY, CHECK_SCHEME_ONLY)
+)
+
+
 def _simeas(project: Project, look: _Lookup) -> FormSheet:
-    """Датчики 7KG6000: где стоят и что измеряют."""
+    """Датчики 7KG6000: где стоят и что измеряют; в конце — те, что есть только в ведомости оборудования."""
 
     def row(i: int, s: Simeas) -> list[FormCell]:
         feeder = look.get(s.feeder)
@@ -510,10 +522,14 @@ def _simeas(project: Project, look: _Lookup) -> FormSheet:
             PROTOCOL_103,
             s.port,
             s.sheet,
+            s.check or None,
         ]
 
+    sensors = [*project.simeas, *project.bom_only]
     return FormSheet(
-        SIMEAS, SIMEAS_COLUMNS, _numbered([row(i, s) for i, s in enumerate(project.simeas, start=1)])
+        SIMEAS,
+        (*SIMEAS_COLUMNS, SENSOR_CHECK),
+        _numbered([row(i, s) for i, s in enumerate(sensors, start=1)]),
     )
 
 

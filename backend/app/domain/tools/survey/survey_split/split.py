@@ -54,6 +54,8 @@ _REQUIRED: dict[str, Sequence[FormColumn]] = {
     book.SIMEAS: book.SIMEAS_COLUMNS,
     book.REGDA: book.REGDA_COLUMNS,
 }
+# Столбцы, которых может не быть (книга построена до их появления)
+_OPTIONAL: dict[str, tuple[str, ...]] = {book.SIMEAS: (book.SENSOR_CHECK.title,)}
 _ROOM_TITLES = ("№", "Помещение", "Расшифровка", "Табличка (факт)", "Код ОУ")
 _DIRECTORY_TITLES = ("Ключ (Модель_HW)", "EN100-Modul", "Комментарий")
 
@@ -90,6 +92,7 @@ def _records(rows: Rows, sheet: str, titles: Sequence[str]) -> tuple[list[Record
                 "заголовки или постройте книгу заново.",
             )
         ]
+    titles = [*titles, *(t for t in _OPTIONAL.get(sheet, ()) if normalize_header(t) in header)]
     records: list[Record] = []
     for row in rows[1:]:
         if _is_summary(row):
@@ -145,7 +148,24 @@ def read_book(sheets: Mapping[str, Rows]) -> tuple[SurveyBook | None, list[Issue
             )
         )
     result = SurveyBook(substation, tables)
-    return result, issues + _cross_check(result)
+    return result, issues + _cross_check(result) + _unchecked_sensors(result)
+
+
+def _unchecked_sensors(survey: SurveyBook) -> list[Issue]:
+    """Датчики, у которых пометка «проверить» так и осталась: на объекте не решили, есть они или нет."""
+    return [
+        Issue(
+            severity=Severity.WARNING,
+            code="book.sensor_check",
+            sheet=book.SIMEAS,
+            column=book.SENSOR_CHECK.title,
+            message="Датчик не проверен на объекте: выберите «есть» или «нет» в столбце "
+            f"«{book.SENSOR_CHECK.title}».",
+            value=f"{record['Расположение'] or ''}{record['Номер устр. SAS'] or ''}",
+        )
+        for record in survey.tables[book.SIMEAS]
+        if record.get(book.SENSOR_CHECK.title) in book.SENSOR_CHECK.alert
+    ]
 
 
 def _cross_check(survey: SurveyBook) -> list[Issue]:
@@ -472,9 +492,11 @@ def _simeas_file(survey: SurveyBook, name: str) -> OutputFile:
         ],
         (4, 12, 12, 12, 12, 12, 12, 12),
     )
-    return OutputFile(
-        name, [notes, _sheet(book.SIMEAS, book.SIMEAS_COLUMNS, survey.tables[book.SIMEAS]), title]
-    )
+    records = survey.tables[book.SIMEAS]
+    columns = list(book.SIMEAS_COLUMNS)
+    if any(record.get(book.SENSOR_CHECK.title) for record in records):
+        columns.append(book.SENSOR_CHECK)  # иначе сомнительный датчик не отличить от остальных
+    return OutputFile(name, [notes, _sheet(book.SIMEAS, columns, records), title])
 
 
 def _regda_file(survey: SurveyBook, name: str) -> OutputFile:

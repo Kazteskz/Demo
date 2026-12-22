@@ -8,7 +8,12 @@ import pytest
 from fastapi.testclient import TestClient
 from python_calamine import CalamineWorkbook
 
-from app.domain.tools.survey.survey_book.extract import Project, extract
+from app.domain.tools.survey.survey_book.extract import (
+    CHECK_BOM_ONLY,
+    CHECK_SCHEME_ONLY,
+    Project,
+    extract,
+)
 from app.infra.excel import read_csv, read_workbook, write_table
 from app.main import create_app
 from app.tools.base import ToolFile
@@ -59,14 +64,24 @@ def test_iec103_and_sensors(project: Project) -> None:
     # В PDF 17 датчиков: 14 на +COM/15 и 3 в ячейках КРУН на +COM/14 (их же 17 в ведомости)
     assert len(project.simeas) == 17
     w52 = {(s.device, s.feeder, s.line) for s in project.simeas if s.location == "=D00+W52"}
-    assert w52 == {("-P1", "=D01a+U1", "Уголки"), ("-P2", "=D03+U1", "Янко")}
+    assert w52 == {("-P1", "=D01A+U1", "Уголки"), ("-P2", "=D03+U1", "Янко")}
     assert any(e.value == "=D00+N52-P1" for e in project.log)  # ведомость против схемы
+
+
+def test_doubtful_sensors_are_marked(project: Project) -> None:
+    marked = {f"{s.location}{s.device}" for s in project.simeas if s.check == CHECK_SCHEME_ONLY}
+    assert marked == {"=W00+N52-P1", "=W00+N54-P1"}
+    assert {(f"{s.location}{s.device}", s.check) for s in project.bom_only} == {
+        ("=D00+N52-P1", CHECK_BOM_ONLY),
+        ("=D00+N54-P1", CHECK_BOM_ONLY),
+    }
 
 
 def test_registry(project: Project) -> None:
     codes = {info.code for info in project.cabinets.values()}
     assert {"=D00+W12", "+A_Patch", "=W00+N54", "=K01+Q1"} <= codes
-    assert "=D01a+U1" in codes and "=D01A+U1" not in codes  # регистровые дубли слиты
+    assert "=D01A+U1" in codes and "=D01a+U1" not in codes  # регистровые дубли слиты в верхний регистр
+    assert {t.cabinet for t in (*project.rings, *project.digsi)} <= codes
     e04 = project.cabinets["=E04+U1"]
     assert (e04.panel, e04.object, e04.line) == ("20P", "ВЛ-110кВ", "Куйбышевская")
 
@@ -101,7 +116,12 @@ def test_book_and_split(tmp_path: Path) -> None:
     split = SurveySplitTool()
     split_files = {"book": ToolFile(path)}
     split_issues, _ = split.check(split_files)
-    assert split_issues == []
+    # Датчики с расхождением: строки есть в книге, а пока их не проверили — предупреждение при нарезке
+    assert {(i.code, i.value) for i in split_issues} == {
+        ("book.sensor_check", f"{code}-P1") for code in ("=D00+N52", "=D00+N54", "=W00+N52", "=W00+N54")
+    }
+    outdoor = {row[3]: row[2] for row in cabinets[1:] if "+SV" in str(row[3])}
+    assert outdoor == {"=E40+SV1": "ОРУ-110", "=E40+SV2": "ОРУ-110"}
     names = {p.name for p in split.run(split_files, out, {})}
     assert names == {
         "ПС Боран. Помещения и шкафы.xlsx",
