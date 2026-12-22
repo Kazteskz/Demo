@@ -6,10 +6,10 @@ from app.tools.kj.gks import GksTool
 from app.tools.kj.kj_cabinets import KjCabinetsTool
 from app.tools.kj.kj_compare import KjCompareTool
 from app.tools.kj.ks_materials import KsMaterialsTool
-from app.tools.kj.signals import SignalsTool
 from app.tools.kj.sks_cable import SksCableTool
 from app.tools.kj.sks_scheme import SksSchemeTool
 from app.tools.registry import all_tools, register
+from app.tools.signals.signals import SignalsTool
 from app.tools.survey.survey_book import SurveyBookTool
 from app.tools.survey.survey_merge import SurveyMergeTool
 from app.tools.survey.survey_split import SurveySplitTool
@@ -26,8 +26,8 @@ def register_all() -> None:
     register(KjCabinetsTool())
     register(GksTool())
     register(KsMaterialsTool())
-    register(SignalsTool())
     register(CostBreakdownTool())
     register(SurveyBookTool())
     register(SurveySplitTool())
     register(SurveyMergeTool())
+    register(SignalsTool())

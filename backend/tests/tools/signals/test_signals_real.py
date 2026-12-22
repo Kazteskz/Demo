@@ -9,7 +9,7 @@ from pathlib import Path
 
 import pytest
 
-from app.domain.tools.kj.signals import logic
+from app.domain.tools.signals.signals import logic
 from app.infra.excel import read_workbook
 
 DOCS = Path(__file__).resolve().parents[4] / "docs"

@@ -2,7 +2,7 @@
 
 import pytest
 
-from app.domain.tools.kj.signals import logic
+from app.domain.tools.signals.signals import logic
 
 
 @pytest.mark.parametrize(

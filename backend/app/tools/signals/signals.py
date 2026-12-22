@@ -1,10 +1,10 @@
-"""Инструмент «Перевод сигналов»: связка логики domain/tools/kj/signals с чтением книги и записью таблицы."""
+"""Инструмент «Перевод сигналов»: связка domain/tools/signals/signals с чтением книги и записью таблицы."""
 
 from dataclasses import dataclass
 from pathlib import Path
 
 from app.core.issues import Issue, Severity
-from app.domain.tools.kj.signals import logic
+from app.domain.tools.signals.signals import logic
 from app.infra.excel import write_table
 from app.tools.base import Params, Prepared, PreparedTool, ToolFile, ToolInfo, ToolInput
 from app.tools.kj.input import open_xlsx
@@ -23,6 +23,7 @@ class SignalsTool(PreparedTool[_Data]):
 
     info = ToolInfo(
         id="signals",
+        section="signals",
         title="Перевод сигналов",
         description="Иерархические английские и русские наименования сигналов ЩПТ: «\\» между уровнями, "
         "перевод групп, панелей, устройств и типов сигналов. Служебные строки переносятся как есть.",

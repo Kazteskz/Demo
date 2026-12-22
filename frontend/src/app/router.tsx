@@ -1,10 +1,11 @@
 /**
  * Маршруты: раздел «КЖ» (/, /tools/:id), «Смета» (/estimate, /estimate/tools/:id),
- * «Обследование» (/survey, /survey/tools/:id), 404.
+ * «Обследование» (/survey, /survey/tools/:id), «Сигналы» (/signals, /signals/tools/:id), 404.
  */
 import { createBrowserRouter } from 'react-router';
 import { EstimatePage } from '@/pages/EstimatePage';
 import { NotFoundPage } from '@/pages/NotFoundPage';
+import { SignalsPage } from '@/pages/SignalsPage';
 import { SurveyPage } from '@/pages/SurveyPage';
 import { ToolPage } from '@/pages/ToolPage';
 import { ToolsPage } from '@/pages/ToolsPage';
@@ -20,6 +21,8 @@ export const router = createBrowserRouter([
       { path: 'estimate/tools/:toolId', element: <ToolPage /> },
       { path: 'survey', element: <SurveyPage /> },
       { path: 'survey/tools/:toolId', element: <ToolPage /> },
+      { path: 'signals', element: <SignalsPage /> },
+      { path: 'signals/tools/:toolId', element: <ToolPage /> },
       { path: '*', element: <NotFoundPage /> },
     ],
   },

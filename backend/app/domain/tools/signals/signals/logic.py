@@ -15,7 +15,7 @@ from dataclasses import dataclass
 from app.core.issues import Issue, Severity
 from app.domain.kj.table import Rows, cell
 from app.domain.kj.text import clean
-from app.domain.tools.kj.signals import vocabulary as voc
+from app.domain.tools.signals.signals import vocabulary as voc
 
 OUTPUT_HEADERS = ("Signal", "Eng", "Ru")
 OUTPUT_TITLE = "Перевод сигналов"
