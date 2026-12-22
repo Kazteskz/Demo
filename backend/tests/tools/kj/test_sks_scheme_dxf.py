@@ -1,0 +1,82 @@
+"""DXF схем СКС: надписи внутри рамок шкафов, без блоков, пунктир — отдельными штрихами (для EPLAN P8 2.4)."""
+
+import itertools
+import math
+from pathlib import Path
+
+from ezdxf import bbox
+from ezdxf.filemanagement import readfile
+
+from app.domain.tools.kj.sks_scheme.directory import parse_directory
+from app.domain.tools.kj.sks_scheme.drawing import CABLES_EXIST, DASH_GAP, Polyline, dashes
+from app.domain.tools.kj.sks_scheme.layout import build
+from app.domain.tools.kj.sks_scheme.links import Cable, analyze
+from app.domain.tools.kj.sks_scheme.schemes import parse_schemes
+from app.tools.kj.sks_scheme import write_scheme
+
+LONG_NAME = "Шкаф защиты и управления выключателем и автоматики управления трансформатором Т-1 220кВ"
+LONG_CODE = "=СГП+RP50S_A74_WWWWWWWWWWWWWWWWWWWWWW"
+
+
+def check_simple(path: Path) -> None:
+    """Только ломаные и однострочные тексты в модели, у каждого — свой цвет, тип линии не нужен."""
+    doc = readfile(path)
+    model = doc.modelspace()
+    assert {e.dxftype() for e in model} == {"LWPOLYLINE", "TEXT"}
+    assert all(1 <= e.dxf.color <= 255 for e in model)
+    assert {layer.dxf.linetype for layer in doc.layers} == {"Continuous"}
+
+
+def check_text_inside(path: Path) -> None:
+    """Каждая надпись на слоях шкафов — внутри своей секции рамки, не касается линий и соседних строк."""
+    model = readfile(path).modelspace()
+    for layer in ("NODES", "NODES_UNKNOWN"):
+        lines = [bbox.extents([e]) for e in model.query(f"LWPOLYLINE[layer=='{layer}']")]
+        frames = [b for b in lines if b.size.y > 1]
+        texts = [(e.dxf.text, bbox.extents([e])) for e in model.query(f"TEXT[layer=='{layer}']")]
+        assert len(texts) >= len(frames)
+        for text, box in texts:
+            [frame] = [f for f in frames if f.inside(box.center)]
+            assert frame.extmin.x + 1 < box.extmin.x and box.extmax.x < frame.extmax.x - 1, text
+            assert frame.extmin.y < box.extmin.y and box.extmax.y < frame.extmax.y, text
+            for line in (b for b in lines if b.size.y < 1 and b.extmin.x < box.center.x < b.extmax.x):
+                assert not box.extmin.y <= line.extmin.y <= box.extmax.y, text
+            assert not any(box.has_intersection(other) for _, other in texts if other is not box), text
+
+
+def test_long_names_fit(tmp_path: Path) -> None:
+    rooms = "Общеподстанционный пункт управления, релейный зал второго этажа"
+    directory = parse_directory(
+        {
+            "Шкафы": [
+                ["Присоединение", "Полное наименование в проекте PAS"],
+                ["=X00+W1", "ОПУ: Шкаф СМиУ"],
+                ["=D01+U1", f"{rooms}: {LONG_NAME}"],
+                ["=D02+U1", "ОПУ: Электротрансформаторноподстанционнооборудование"],
+                [LONG_CODE, f"ОПУ: {LONG_NAME} {LONG_NAME}"],
+            ]
+        }
+    )[0]
+    assert directory is not None
+    codes = ["=D01+U1", "=D02+U1", LONG_CODE, "=D09+U1"]
+    cables = [Cable(f"=D00-W{i}", "NYCY", "7x1,5", "=X00+W1-X1", c, "") for i, c in enumerate(codes)]
+    rules = parse_schemes({"schemes": [{"name": "Медь", "file": "Схема_Медь", "brand": ["NYCY"]}]})
+    analysis = analyze(cables, directory, rules)
+    path = tmp_path / "Схема.dxf"
+    write_scheme(path, build(analysis.schemes[0], analysis.nodes))
+    check_simple(path)
+    check_text_inside(path)
+    text = " ".join(e.dxf.text for e in readfile(path).modelspace().query("TEXT[layer=='NODES']"))
+    assert LONG_NAME in text and rooms in text and LONG_CODE in text  # ничего не обрезано
+    assert readfile(path).modelspace().query("LWPOLYLINE[layer=='CABLES_EXIST']")
+
+
+def test_dashes_cover_line_with_corners_and_ends() -> None:
+    line = Polyline(((0, 0), (0, -20), (31, -20), (31, -21)), CABLES_EXIST.name)
+    points = [d.points for d in dashes(line)]
+    assert points[0][0] == (0, 0) and points[-1][1] == (31, -21)
+    for corner in line.points[1:-1]:
+        assert sum(math.dist(corner, p) < 1e-9 for pair in points for p in pair) == 2
+    gaps = [math.dist(a[1], b[0]) for a, b in itertools.pairwise(points)]
+    assert all(math.isclose(g, DASH_GAP) or g < 1e-9 for g in gaps)
+    assert sum(gaps) > 10

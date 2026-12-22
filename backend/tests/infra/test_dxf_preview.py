@@ -13,8 +13,7 @@ def drawing(tmp_path: Path) -> Path:
     path = tmp_path / "Схема.dxf"
     write_dxf(
         path,
-        [DxfLayer("CABLES", 7, 20, "Continuous")],
-        {},
+        [DxfLayer("CABLES", 7, 20)],
         [
             DxfPolyline(((0, 0), (100, 0)), "CABLES"),
             DxfText(0, 10, "Шкаф", 3, "CABLES", "bottom_left"),

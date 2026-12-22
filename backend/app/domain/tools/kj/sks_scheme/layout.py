@@ -22,19 +22,18 @@ from dataclasses import dataclass, field
 from typing import Literal
 
 from app.domain.tools.kj.sks_scheme.drawing import (
-    BLOCK_LAYER,
     CABLES_EXIST,
     CABLES_NEW,
     LABELS,
     NODES,
     NODES_UNKNOWN,
-    BlockRef,
     Drawing,
     Entity,
     Polyline,
     Text,
 )
 from app.domain.tools.kj.sks_scheme.links import Bundle, Cable, Node, Scheme, is_existing, natural_key
+from app.domain.tools.kj.sks_scheme.text_fit import lines_height, min_width, text_width, wrap
 
 LEGEND = "* — Вновь прокладываемый кабель"
 LEGEND_EXIST = "Пунктир — существующий кабель"
@@ -42,9 +41,9 @@ LEGEND_EXIST = "Пунктир — существующий кабель"
 TEXT_H = 2.5  # высота подписей кабелей и текста обычного блока, мм
 BIG_TEXT_H = 3.5
 PITCH = 5.0  # шаг параллельных линий и дорожек коридора
-CHAR_W = 0.7  # средняя ширина знака Arial в долях высоты — для оценки длины подписи
 BLOCK_W, BLOCK_H = 50.0, 30.0
 BIG_W, BIG_H = 70.0, 40.0
+EDGE = 0.24  # высота верхней и нижней секций блока в долях обычной высоты блока
 MARGIN = 5.0  # от угла блока до первой линии
 LABEL_OFFSET = 2.0  # от блока до подписи
 LABEL_GAP = 0.8  # от линии до подписи
@@ -59,11 +58,6 @@ EPS = 0.01
 
 type Side = Literal["top", "bottom", "left", "right"]
 type Edge = Literal["top", "bottom"]  # сторона коридора, с которой линия входит в него
-
-
-def label_length(text: str, height: float = TEXT_H) -> float:
-    """Оценка длины строки текста, мм."""
-    return len(text) * height * CHAR_W
 
 
 @dataclass
@@ -154,28 +148,46 @@ def _is_big(node: Node, hub: str) -> bool:
     return node.key == hub or "PATCH" in node.key
 
 
-def _block_name(node: Node, used: set[str]) -> str:
-    """Имя блока AutoCAD из кода шкафа: только буквы, цифры и «_», уникальное в чертеже."""
-    base = "SKS_" + "".join(ch if ch.isalnum() else "_" for ch in node.code)
-    name, index = base, 2
-    while name in used:
-        name, index = f"{base}_{index}", index + 1
-    used.add(name)
-    return name
+@dataclass(frozen=True)
+class _Content:
+    """Надписи блока шкафа: помещение, наименование, код — и сколько места им нужно."""
+
+    texts: tuple[str, str, str]
+    height: float  # высота букв
+    edge: float  # обычная высота верхней и нижней секций
+
+    @property
+    def min_width(self) -> float:
+        return max(min_width(text, self.height) for text in self.texts)
+
+    def sections(self, w: float) -> tuple[list[list[str]], list[float]]:
+        """Строки трёх секций при ширине блока w и наименьшие высоты секций."""
+        lines = [wrap(text, self.height, w) for text in self.texts]
+        needs = [lines_height(len(section), self.height) for section in lines]
+        return lines, [max(self.edge, needs[0]), needs[1], max(self.edge, needs[2])]
 
 
-def _block(node: Node, w: float, h: float, big: bool) -> list[Entity]:
-    """Блок шкафа (базовая точка — левый верхний угол): рамка, две черты, помещение / наименование / код."""
-    text_h = BIG_TEXT_H if big else TEXT_H
-    edge = min(h * 0.24, (BIG_H if big else BLOCK_H) * 0.3)  # высота верхней и нижней секций
+def _content(node: Node, big: bool) -> _Content:
+    """Надписи шкафа; нет в справочнике — только код."""
     room, name = (node.match.entry.room, node.match.entry.name) if node.match else ("", "")
+    return _Content(
+        (room, name, node.code), BIG_TEXT_H if big else TEXT_H, EDGE * (BIG_H if big else BLOCK_H)
+    )
+
+
+def _cabinet(content: _Content, box: _Box, dx: float, layer: str) -> list[Entity]:
+    """Шкаф обычными линиями и текстами: рамка, две черты, помещение / наименование / код."""
+    left, right = box.x + dx, box.right + dx
+    lines, (top, _, bottom) = content.sections(box.w)
+    ys = [box.y, box.y - top, box.bottom + bottom, box.bottom]
     return [
-        Polyline(((0, 0), (w, 0), (w, -h), (0, -h)), BLOCK_LAYER, closed=True),
-        Polyline(((0, -edge), (w, -edge)), BLOCK_LAYER),
-        Polyline(((0, -h + edge), (w, -h + edge)), BLOCK_LAYER),
-        *([Text(w / 2, -edge / 2, room, text_h, BLOCK_LAYER, width=w - 2)] if room else []),
-        *([Text(w / 2, -h / 2, name, text_h, BLOCK_LAYER, width=min(w - 2, 90))] if name else []),
-        Text(w / 2, -h + edge / 2, node.code, text_h, BLOCK_LAYER, width=w - 2),
+        Polyline(((left, ys[0]), (right, ys[0]), (right, ys[3]), (left, ys[3])), layer, closed=True),
+        *(Polyline(((left, y), (right, y)), layer) for y in ys[1:3]),
+        *(
+            Text((left + right) / 2, (y1 + y2) / 2, "\n".join(section), content.height, layer)
+            for section, y1, y2 in zip(lines, ys, ys[1:], strict=False)
+            if section
+        ),
     ]
 
 
@@ -479,16 +491,16 @@ class _Component:
     # --- размеры и положения ----------------------------------------------------------------------------
 
     def _sizes(self) -> None:
-        """Размеры блоков: под число гнёзд на сторонах; центр — под боковые столбцы."""
+        """Размеры блоков: под надписи и число гнёзд на сторонах; центр — под боковые столбцы."""
         for key in self.layer:
             big = _is_big(self.nodes[key], self.root)
             w, h = (BIG_W, BIG_H) if big else (BLOCK_W, BLOCK_H)
             across = max(len(self.ends[(key, "top")]), len(self.ends[(key, "bottom")]))
             along = max(len(self.ends[(key, "left")]), len(self.ends[(key, "right")]))
-            self.size[key] = (
-                max(w, (across - 1) * PITCH + 2 * MARGIN),
-                max(h, (along - 1) * PITCH + 2 * MARGIN),
-            )
+            content = _content(self.nodes[key], big)
+            w = max(w, (across - 1) * PITCH + 2 * MARGIN, content.min_width)
+            _, needs = content.sections(w)
+            self.size[key] = (w, max(h, (along - 1) * PITCH + 2 * MARGIN, sum(needs)))
         stacks = [self._stack_height(s) for s in (self.left, self.right)]
         w, h = self.size[self.root]
         self.size[self.root] = (w, max(h, *stacks))
@@ -507,7 +519,7 @@ class _Component:
         """Длина самой длинной горизонтальной подписи среди трасс вида kind (у шкафов nodes, если заданы)."""
         return max(
             (
-                label_length(r.cable.number)
+                text_width(r.cable.number, TEXT_H)
                 for r in self.routes
                 if r.kind == kind and (nodes is None or {r.a.node, r.b.node} & nodes)
             ),
@@ -636,7 +648,7 @@ class _Component:
                 for pin in net.pins:
                     if pin.end is route.label:
                         zones = zone_top if pin.edge == "top" else zone_bottom
-                        zones[net.channel] = max(zones[net.channel], label_length(route.cable.number))
+                        zones[net.channel] = max(zones[net.channel], text_width(route.cable.number, TEXT_H))
         layers = sorted(set(self.layer.values()))
         heights = {
             layer: max(
@@ -766,14 +778,12 @@ class _Component:
         y = min(y, layer_bottom) - LABEL_OFFSET
         return Text(x, y, number, TEXT_H, LABELS.name, attach="bottom_right", rotation=90)
 
-    def draw(self, dx: float, drawing: Drawing, used: set[str]) -> None:
-        """Блоки, линии и подписи со сдвигом dx по x."""
+    def draw(self, dx: float, drawing: Drawing) -> None:
+        """Шкафы, линии и подписи со сдвигом dx по x."""
         for key in sorted(self.layer, key=lambda k: natural_key(self.nodes[k].code)):
             node, box = self.nodes[key], self.box[key]
-            name = _block_name(node, used)
-            drawing.blocks[name] = _block(node, box.w, box.h, _is_big(node, self.root))
             layer = NODES if node.match else NODES_UNKNOWN
-            drawing.entities.append(BlockRef(name, box.x + dx, box.y, layer.name))
+            drawing.entities += _cabinet(_content(node, _is_big(node, self.root)), box, dx, layer.name)
         for route in self.routes:
             points = _simplify([(x + dx, y) for x, y in self._points(route)])
             layer = CABLES_EXIST if is_existing(route.cable) else CABLES_NEW
@@ -811,7 +821,6 @@ class _Component:
 def build(scheme: Scheme, nodes: dict[str, Node]) -> Drawing:
     """Чертёж схемы в мм: группы шкафов слева направо, линии кабелей, подписи и примечание под схемой."""
     drawing = Drawing()
-    used: set[str] = set()
     cursor, lowest, leftmost = 0.0, 0.0, 0.0
     for index, keys in enumerate(_components(scheme)):
         members = set(keys)
@@ -821,7 +830,7 @@ def build(scheme: Scheme, nodes: dict[str, Node]) -> Drawing:
         dx = cursor - left
         if index == 0:
             leftmost = left + dx
-        component.draw(dx, drawing, used)
+        component.draw(dx, drawing)
         cursor = right + dx + COMPONENT_GAP
         lowest = min(lowest, component.bottom)
     existing = any(is_existing(c) for b in scheme.bundles for c in b.cables)

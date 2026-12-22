@@ -14,7 +14,8 @@ from app.domain.tools.kj.sks_scheme.directory import Directory, parse_directory
 from app.domain.tools.kj.sks_scheme.groups import MountGroups, RulesError, parse_groups
 from app.domain.tools.kj.sks_scheme.schemes import SchemeRules, parse_schemes
 from app.domain.tools.kj.sks_scheme.sheet import from_journal, read_sheet
-from app.infra.dxf import DxfInsert, DxfLayer, DxfPolyline, DxfText, write_dxf
+from app.domain.tools.kj.sks_scheme.text_fit import LINE_STEP
+from app.infra.dxf import DxfLayer, DxfPolyline, DxfText, write_dxf
 from app.infra.excel import TableSheet, write_grouped_table, write_tables
 from app.infra.pdf import PdfReadError, read_pdf_tables
 from app.tools.base import Params, Prepared, PreparedTool, ToolFile, ToolInfo, ToolInput
@@ -110,33 +111,23 @@ def _read_directory(path: Path) -> tuple[Directory | None, list[Issue]]:
     return directory, issues + dir_issues
 
 
-def _dxf_entity(entity: drawing.Entity | drawing.BlockRef) -> DxfPolyline | DxfText | DxfInsert:
-    """Примитив модели чертежа → примитив записи DXF."""
+def _dxf_entities(entity: drawing.Entity) -> list[DxfPolyline | DxfText]:
+    """Примитив модели чертежа → примитивы записи DXF; линия существующего кабеля — штрихами."""
     match entity:
+        case drawing.Text(x, y, text, height, layer, attach, rotation):
+            return [DxfText(x, y, text, height, layer, attach, rotation, LINE_STEP)]
+        case drawing.Polyline(layer=drawing.CABLES_EXIST.name):
+            return [DxfPolyline(dash.points, dash.layer) for dash in drawing.dashes(entity)]
         case drawing.Polyline():
-            return DxfPolyline(entity.points, entity.layer, entity.closed)
-        case drawing.Text():
-            return DxfText(
-                entity.x,
-                entity.y,
-                entity.text,
-                entity.height,
-                entity.layer,
-                entity.attach,
-                entity.width,
-                entity.rotation,
-            )
-        case drawing.BlockRef():
-            return DxfInsert(entity.name, entity.x, entity.y, entity.layer)
+            return [DxfPolyline(entity.points, entity.layer, entity.closed)]
 
 
 def write_scheme(path: Path, plan: drawing.Drawing) -> None:
     """Сохраняет чертёж схемы в DXF со всеми слоями ТЗ."""
     write_dxf(
         path,
-        [DxfLayer(layer.name, layer.color, layer.lineweight, layer.linetype) for layer in drawing.LAYERS],
-        {name: [_dxf_entity(e) for e in entities] for name, entities in plan.blocks.items()},
-        [_dxf_entity(e) for e in plan.entities],
+        [DxfLayer(layer.name, layer.color, layer.lineweight) for layer in drawing.LAYERS],
+        [item for entity in plan.entities for item in _dxf_entities(entity)],
     )
 
 

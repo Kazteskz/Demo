@@ -5,7 +5,6 @@ from app.domain.tools.kj.sks_scheme.drawing import (
     CABLES_NEW,
     LABELS,
     NODES_UNKNOWN,
-    BlockRef,
     Drawing,
     Polyline,
     Text,
@@ -42,13 +41,11 @@ def star_with_extras() -> Drawing:
 
 
 def boxes(drawing: Drawing) -> list[tuple[float, float, float, float]]:
-    """Прямоугольники блоков (x1, y1, x2, y2) по рамкам из определений блоков."""
+    """Рамки шкафов (x1, y1, x2, y2)."""
     result = []
-    for ref in (e for e in drawing.entities if isinstance(e, BlockRef)):
-        frame = drawing.blocks[ref.name][0]
-        assert isinstance(frame, Polyline) and frame.closed
-        (_, _), (w, _), (_, h) = frame.points[0], frame.points[1], frame.points[2]
-        result.append((ref.x, ref.y + h, ref.x + w, ref.y))
+    for frame in (e for e in drawing.entities if isinstance(e, Polyline) and e.closed):
+        (x1, y2), _, (x2, y1), _ = frame.points
+        result.append((x1, y1, x2, y2))
     return result
 
 
@@ -126,7 +123,9 @@ def test_labels_one_per_cable_and_unknown_layer() -> None:
     assert all("\n" not in t.text for t in texts)
     assert LEGEND in {t.text for t in texts}
     assert not [e for e in drawing.entities if isinstance(e, Polyline) and e.layer == LABELS.name]
-    unknown = [e for e in drawing.entities if isinstance(e, BlockRef) and e.layer == NODES_UNKNOWN.name]
+    unknown = [
+        e for e in drawing.entities if isinstance(e, Polyline) and e.closed and e.layer == NODES_UNKNOWN.name
+    ]
     assert len(unknown) == 1
     hub = max(boxes(drawing), key=lambda b: b[2] - b[0])  # центральный шкаф — над всем первым рядом
     assert hub[2] - hub[0] >= 70

@@ -6,7 +6,7 @@
 from pathlib import Path
 
 import pytest
-from ezdxf.entities.mtext import MText
+from ezdxf.entities.text import Text
 from ezdxf.filemanagement import readfile
 from openpyxl import Workbook
 from python_calamine import CalamineWorkbook
@@ -16,6 +16,7 @@ from app.domain.tools.kj.sks_scheme.journal import OUTPUT_SHEET
 from app.tools.base import ToolFile
 from app.tools.kj.sks_scheme import SksSchemeTool, load_rules
 from tests.domain.kj.test_sks_scheme_layout import check_routes, crossings
+from tests.tools.kj.test_sks_scheme_dxf import check_simple, check_text_inside
 
 DOCS = Path(__file__).resolve().parents[4] / "docs" / "Создание кж и скс схем"
 PDF = DOCS / "1102796-2025-1-1-CC_КЖ.pdf"
@@ -111,14 +112,19 @@ def test_real_pdf(tmp_path: Path) -> None:
         "CABLES_BUNDLE",
         "LABELS_CALLOUTS",
     }
-    texts = [e.text for e in doc.modelspace().query("MTEXT") if isinstance(e, MText)]
+    texts = [e.dxf.text for e in doc.modelspace().query("TEXT") if isinstance(e, Text)]
     # Пучок W1–W2: каждый кабель — своя линия и своя подпись
     assert {"=D00-WE1.5*", "=D00-WE1.6*", "=D00-WE2.4*", "=D00-WE2.5*"} <= set(texts)
     assert not doc.modelspace().query("LWPOLYLINE[layer=='CABLES_BUNDLE']")
     # Существующие — пунктиром: 16 на «Коммуникациях» и WOP1 между A_Patch и B_Patch на «Оптике»
-    assert len(doc.modelspace().query("LWPOLYLINE[layer=='CABLES_EXIST']")) == 16
-    optics = readfile(schemes[0])
-    assert len(optics.modelspace().query("LWPOLYLINE[layer=='CABLES_EXIST']")) == 1
+    lines = [
+        [e for e in layout.build(s, analysis.nodes).entities if e.layer == "CABLES_EXIST"]
+        for s in analysis.schemes
+    ]
+    assert [len(items) for items in lines] == [1, 16, 0]
+    for path in schemes:
+        check_simple(path)
+        check_text_inside(path)
     assert out.name == "1102796-2025-1-1-CC_КЖ.xlsx"
     book = CalamineWorkbook.from_path(str(out))
     assert book.sheet_names == ["Вновь прокладываемый кабель"]

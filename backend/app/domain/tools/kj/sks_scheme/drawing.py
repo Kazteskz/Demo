@@ -1,9 +1,11 @@
-"""Модель чертежа схемы без привязки к формату: слои, линии, тексты, блоки шкафов. Запись в DXF — infra/dxf.
+"""Модель чертежа схемы без привязки к формату: слои, линии, тексты. Запись в DXF — infra/dxf.
 
-Единица чертежа — 1 мм, ось Y направлена вверх, всё в пространстве модели.
+Единица чертежа — 1 мм, ось Y направлена вверх, всё в пространстве модели, без блоков (INSERT).
 """
 
+import math
 from dataclasses import dataclass, field
+from itertools import pairwise
 from typing import Literal
 
 type Attach = Literal[
@@ -13,26 +15,25 @@ type Attach = Literal[
 
 @dataclass(frozen=True)
 class Layer:
-    """Слой: имя, цвет AutoCAD (ACI), толщина линий в сотых мм, тип линии."""
+    """Слой: имя, цвет AutoCAD (ACI), толщина линий в сотых мм."""
 
     name: str
     color: int
     lineweight: int
-    linetype: str = "Continuous"
 
 
 # Слои по ТЗ, п. 6.5
 NODES = Layer("NODES", 5, 25)
 NODES_UNKNOWN = Layer("NODES_UNKNOWN", 30, 30)
 CABLES_NEW = Layer("CABLES_NEW", 7, 20)
-CABLES_EXIST = Layer("CABLES_EXIST", 8, 20, "DASHED")
+# Пунктир — отдельными штрихами (dashes), а не типом линии: EPLAN P8 2.4 тип линии из DXF не показывает
+CABLES_EXIST = Layer("CABLES_EXIST", 8, 20)
 # Пучки не рисуются толстой линией: каждый кабель — своя тонкая линия на CABLES_NEW; слой остаётся по ТЗ
 CABLES_BUNDLE = Layer("CABLES_BUNDLE", 7, 40)
 LABELS = Layer("LABELS_CALLOUTS", 7, 18)
 LAYERS = (NODES, NODES_UNKNOWN, CABLES_NEW, CABLES_EXIST, CABLES_BUNDLE, LABELS)
 
-# Слой «0» внутри блока: примитивы берут слой вставки (NODES или NODES_UNKNOWN)
-BLOCK_LAYER = "0"
+DASH, DASH_GAP = 3.0, 1.5  # штрих и промежуток пунктира, мм
 
 
 @dataclass(frozen=True)
@@ -46,8 +47,8 @@ class Polyline:
 
 @dataclass(frozen=True)
 class Text:
-    """Многострочный текст (MTEXT): точка вставки, привязка, высота букв, ширина переноса (None — без),
-    поворот в градусах против часовой стрелки."""
+    """Текст: точка вставки, привязка, высота прописных букв, поворот в градусах против часовой стрелки.
+    Строки разделены «\n», других переносов нет."""
 
     x: float
     y: float
@@ -55,18 +56,7 @@ class Text:
     height: float
     layer: str
     attach: Attach = "middle_center"
-    width: float | None = None
     rotation: float = 0.0
-
-
-@dataclass(frozen=True)
-class BlockRef:
-    """Вставка блока (INSERT) по имени; базовая точка блока — его левый верхний угол."""
-
-    name: str
-    x: float
-    y: float
-    layer: str
 
 
 type Entity = Polyline | Text
@@ -74,7 +64,25 @@ type Entity = Polyline | Text
 
 @dataclass
 class Drawing:
-    """Чертёж: определения блоков {имя: примитивы} и примитивы пространства модели."""
+    """Чертёж: примитивы пространства модели."""
 
-    blocks: dict[str, list[Entity]] = field(default_factory=dict)
-    entities: list[Entity | BlockRef] = field(default_factory=list)
+    entities: list[Entity] = field(default_factory=list)
+
+
+def dashes(line: Polyline) -> list[Polyline]:
+    """Пунктир отдельными отрезками. Каждый прямой участок начинается и кончается штрихом: углы и концы
+    у шкафов видны; промежуток постоянный, штрих подгоняется под длину участка."""
+    result: list[Polyline] = []
+    for (x1, y1), (x2, y2) in pairwise(line.points):
+        length = math.hypot(x2 - x1, y2 - y1)
+        if not length:
+            continue
+        count = max(1, round((length + DASH_GAP) / (DASH + DASH_GAP)))
+        dash = (length - (count - 1) * DASH_GAP) / count
+        ux, uy = (x2 - x1) / length, (y2 - y1) / length
+        for index in range(count):
+            start = index * (dash + DASH_GAP)
+            end = start + dash
+            points = ((x1 + ux * start, y1 + uy * start), (x1 + ux * end, y1 + uy * end))
+            result.append(Polyline(points, line.layer))
+    return result
