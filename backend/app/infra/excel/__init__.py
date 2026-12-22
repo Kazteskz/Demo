@@ -4,6 +4,7 @@ from app.infra.excel.editor import edit_workbook, highlight_cells
 from app.infra.excel.form import write_form_book
 from app.infra.excel.grid import write_grid
 from app.infra.excel.grouped import GroupCell, write_grouped_table
+from app.infra.excel.preview import read_preview
 from app.infra.excel.reader import (
     CellRange,
     Rows,
@@ -28,6 +29,7 @@ __all__ = [
     "highlight_cells",
     "merged_ranges",
     "read_csv",
+    "read_preview",
     "read_workbook",
     "sheet_names",
     "write_csv",
