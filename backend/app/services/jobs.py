@@ -50,7 +50,10 @@ class JobInput(BaseModel):
 
 
 class Job(BaseModel):
-    """Состояние задания; хранится в data/jobs/<id>/job.json и отдаётся фронтенду."""
+    """Состояние задания; хранится в data/jobs/<id>/job.json и отдаётся фронтенду.
+
+    issues — проблемы входных файлов, run_issues — предупреждения последнего запуска (о параметрах).
+    """
 
     id: str
     tool_id: str
@@ -58,6 +61,7 @@ class Job(BaseModel):
     created_at: datetime
     inputs: dict[str, JobInput]
     issues: list[Issue]
+    run_issues: list[Issue] = []
     outputs: list[str] = []
     params: dict[str, ParamValue] = {}
     defaults: dict[str, ParamValue] = {}  # параметры, подобранные по файлам при проверке
@@ -212,7 +216,7 @@ def select_sheets(job_id: str, choice: dict[str, str]) -> Job:
         if sheet not in item.sheets:
             raise AppError(f"В файле «{item.filename}» нет листа «{sheet}».")
         item.sheet = sheet
-    job.outputs = []
+    job.outputs, job.run_issues = [], []
     return _validate(_storage(), get_tool(job.tool_id), job)
 
 
@@ -294,6 +298,7 @@ def run_job(job_id: str, params: dict[str, ParamValue] | None = None) -> Job:
     storage = _storage()
     with _failure_guard(storage, job, "обработке"):
         outputs = tool.run(_tool_files(storage, job), storage.output_dir(job.id), resolved)
+        job.run_issues = tool.param_issues(resolved)
     job.outputs = [path.name for path in outputs]
     job.params = resolved
     job.status = JobStatus.DONE

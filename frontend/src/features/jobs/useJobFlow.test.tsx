@@ -69,6 +69,7 @@ function job(status: Job['status'], outputs: string[] = [], params: Job['params'
     issues: [],
     outputs,
     params,
+    run_issues: [],
     defaults: {},
   };
 }

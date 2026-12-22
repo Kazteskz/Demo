@@ -55,7 +55,7 @@ def _run(tmp_path: Path, sheet: str = NEW, count: int = 30, **params: str) -> tu
 
 def test_excel_is_ready_to_print(tmp_path: Path) -> None:
     xlsx, _ = _run(tmp_path)
-    assert xlsx.name == "1-CC. КЖ. Ред 2. А3.xlsx"
+    assert xlsx.name == "1102796-2025-1-10-СС.КЖ.2.xlsx"
     book = load_workbook(xlsx)
     assert book.sheetnames == ["Лист 1", "Лист 2"]
     first, second = book["Лист 1"], book["Лист 2"]
@@ -87,10 +87,9 @@ def test_signature_only_for_its_owner(tmp_path: Path) -> None:
         assert len(pdf.pages[0].images) == 2
 
 
-def test_other_sheet_in_name(tmp_path: Path) -> None:
+def test_dismantled_sheet(tmp_path: Path) -> None:
     xlsx, pdf = _run(tmp_path, DISMANTLED, 5, title=DISMANTLED_TITLE)
-    assert xlsx.name == "1-CC. КЖ. Ред 2. А3 (Демонтируемый кабель).xlsx"
-    assert pdf.stem == xlsx.stem
+    assert (xlsx.name, pdf.name) == ("1102796-2025-1-10-СС.КЖ.2.xlsx", "1102796-2025-1-10-СС.КЖ.2.pdf")
     assert load_workbook(xlsx)["Лист 1"]["O56"].value == DISMANTLED_TITLE
 
 
@@ -114,11 +113,35 @@ def test_api_text_and_date_params(tmp_path: Path) -> None:
         response = client.post(url, json={"params": good | wrong})
         assert response.status_code == 400 and message in response.json()["message"]
     done = client.post(url, json={"params": good | {"date": "2025-02-01", "year": 2025}}).json()
-    assert done["outputs"] == ["КЖ. А3.xlsx", "КЖ. А3.pdf"]
+    assert done["outputs"] == ["1-2.xlsx", "1-2.pdf"]
     assert (done["params"]["code"], done["params"]["gip"], done["params"]["year"]) == ("1/2", "", 2025)
-    pdf = client.get(f"/api/jobs/{job['id']}/files/КЖ. А3.pdf")
+    pdf = client.get(f"/api/jobs/{job['id']}/files/1-2.pdf")
     with pdfplumber.open(io.BytesIO(pdf.content)) as opened:
         assert "01.02.2025" in (opened.pages[0].extract_text() or "")
+
+
+@pytest.mark.parametrize(
+    ("code", "stem", "reason"),
+    [
+        ("1102796-СС.КЖ.2", "1102796-СС.КЖ.2", None),
+        ("1/2\\3:4*КЖ?", "1-2-3-4-КЖ-", "заменены на «-»"),
+        ("Ж" * 300, "Ж" * 100, "первые 100 знаков"),
+    ],
+)
+def test_file_name_is_code(tmp_path: Path, code: str, stem: str, reason: str | None) -> None:
+    client = TestClient(create_app())
+    path = write_kj_sheets(tmp_path / "КЖ.xlsx", {NEW: [*OUTPUT_HEADER, cable("Питание")]})
+    job = client.post("/api/tools/a3-format/jobs", files={"kj": ("КЖ.xlsx", path.read_bytes())}).json()
+    url = f"/api/jobs/{job['id']}/run"
+    done = client.post(url, json={"params": {"code": code, "project": "П"}}).json()
+    assert done["outputs"] == [f"{stem}.xlsx", f"{stem}.pdf"]
+    assert [i["value"] for i in done["run_issues"]] == ([stem] if reason else [])
+    assert reason is None or reason in done["run_issues"][0]["message"]
+    for name in done["outputs"]:
+        assert client.get(f"/api/jobs/{job['id']}/files/{name}").status_code == 200
+    # Пересчёт с обычным шифром убирает прежнее предупреждение
+    again = client.post(url, json={"params": {"code": "КЖ.1", "project": "П"}}).json()
+    assert (again["outputs"], again["run_issues"]) == (["КЖ.1.xlsx", "КЖ.1.pdf"], [])
 
 
 def test_no_cables_for_chosen_document(tmp_path: Path) -> None:

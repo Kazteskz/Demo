@@ -1,11 +1,14 @@
 """Инструмент «Оформление А3»: КЖ → листы А3 со штампом в Excel и PDF (логика — domain/tools/kj/a3_format)."""
 
+import re
 import tempfile
+import unicodedata
 from collections.abc import Mapping
 from datetime import date
 from pathlib import Path
 
 from app.core.errors import AppError
+from app.core.issues import Issue, Severity
 from app.domain.tools.kj.a3_format.journal import (
     DEFAULT_SHEET,
     DISMANTLED_TITLE,
@@ -76,13 +79,18 @@ def _person_params(key: str) -> list[ToolParam]:
     ]
 
 
-def output_stem(path: Path, sheet: str) -> str:
-    """«<имя КЖ>. А3»; лист не основной — с его именем: два листа одного КЖ не перепутать."""
-    return f"{path.stem}. А3" + ("" if sheet == DEFAULT_SHEET else f" ({sheet})")
+# Знаки, которых не может быть в имени файла Windows
+_FORBIDDEN = re.compile(r'[\\/:*?"<>|\x00-\x1f]')
+_MAX_STEM = 100  # знаков: имя файла на сервере — до 255 байт, русская буква — 2
+
+
+def output_stem(code: str) -> str:
+    """Имя файлов результата — шифр; недопустимые знаки — «-» («1/2-КЖ» → «1-2-КЖ»), длинный обрезан."""
+    return _FORBIDDEN.sub("-", unicodedata.normalize("NFC", code))[:_MAX_STEM].strip()
 
 
 class A3FormatTool(PreparedTool[Journal]):
-    """КЖ (выбранный лист) + данные штампа → «<имя КЖ>. А3.xlsx» и такой же PDF."""
+    """КЖ (выбранный лист) + данные штампа → «<шифр>.xlsx» и такой же PDF."""
 
     info = ToolInfo(
         id="a3-format",
@@ -113,7 +121,8 @@ class A3FormatTool(PreparedTool[Journal]):
                 key="code",
                 title="Шифр",
                 type="text",
-                description="Например, 1102796/2025/1-10-СС.КЖ.2. Переносится в малые штампы.",
+                description="Например, 1102796/2025/1-10-СС.КЖ.2. Переносится в малые штампы. "
+                "Так же называются файлы результата («/» в имени файла — «-»).",
             ),
             ToolParam(
                 key="date",
@@ -161,17 +170,30 @@ class A3FormatTool(PreparedTool[Journal]):
         journal, sheet_issues = parse(kj.rows, kj.sheet)
         return Prepared(issues + sheet_issues, journal, {"title": journal.title} if journal else {})
 
+    def param_issues(self, params: Params) -> list[Issue]:
+        """Предупреждение, если имя файлов не совпало с шифром буквально (замена знаков, обрезка)."""
+        code = unicodedata.normalize("NFC", str(params["code"]))
+        reasons = []
+        if _FORBIDDEN.search(code):
+            reasons.append("знаки, недопустимые в имени файла, заменены на «-»")
+        if len(code) > _MAX_STEM:
+            reasons.append(f"оставлены первые {_MAX_STEM} знаков")
+        if not reasons:
+            return []
+        message = f"Имя файлов отличается от шифра: {', '.join(reasons)}. В штампе шифр без изменений."
+        value = output_stem(code)
+        return [Issue(severity=Severity.WARNING, code="a3.file_name", message=message, value=value)]
+
     def produce(self, data: Journal, files: dict[str, ToolFile], out_dir: Path, params: Params) -> list[Path]:
         """Excel и PDF с одинаковыми листами: только кабели, подходящие к названию документа (нет ни одного —
         AppError). Загруженные росписи — во временной папке, рядом с результатом
         их не остаётся."""
-        source = files["kj"]
-        stem = output_stem(source.path, source.sheet or DEFAULT_SHEET)
-        # Не with_suffix: в имени есть точки
+        stem = output_stem(str(params["code"]))
         title = str(params["title"])
         rows = select_rows(data.rows, title)
         if not rows:
             raise AppError(f"Для документа «{title}» в КЖ нет кабелей. Выберите другое название или лист.")
+        # Не with_suffix: в шифре есть точки
         xlsx, pdf = out_dir / f"{stem}.xlsx", out_dir / f"{stem}.pdf"
         images = {key: _SIGNATURES / f"{key}.png" for key in _PEOPLE}
         aspects: dict[str, float] = {}

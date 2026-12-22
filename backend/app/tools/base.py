@@ -118,6 +118,10 @@ class Tool(Protocol):
         """Обрабатывает файлы с параметрами запуска, результаты — в out_dir; возвращает пути файлов."""
         ...
 
+    def param_issues(self, params: Params) -> list[Issue]:
+        """Предупреждения о параметрах запуска: показываются рядом с готовым результатом."""
+        ...
+
 
 @dataclass
 class Prepared[T]:
@@ -146,6 +150,10 @@ class PreparedTool[T](ABC):
     @abstractmethod
     def produce(self, data: T, files: dict[str, ToolFile], out_dir: Path, params: Params) -> list[Path]:
         """Сохраняет результаты в out_dir по проверенным данным и параметрам; возвращает пути файлов."""
+
+    def param_issues(self, params: Params) -> list[Issue]:
+        """Предупреждения о параметрах запуска (Tool.param_issues); по умолчанию их нет."""
+        return []
 
     def validate(self, files: dict[str, ToolFile]) -> list[Issue]:
         """Только проблемы во входных файлах."""

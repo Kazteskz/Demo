@@ -313,6 +313,8 @@ export interface components {
         /**
          * Job
          * @description Состояние задания; хранится в data/jobs/<id>/job.json и отдаётся фронтенду.
+         *
+         *     issues — проблемы входных файлов, run_issues — предупреждения последнего запуска (о параметрах).
          */
         Job: {
             /** Id */
@@ -331,6 +333,11 @@ export interface components {
             };
             /** Issues */
             issues: components["schemas"]["Issue"][];
+            /**
+             * Run Issues
+             * @default []
+             */
+            run_issues: components["schemas"]["Issue"][];
             /**
              * Outputs
              * @default []

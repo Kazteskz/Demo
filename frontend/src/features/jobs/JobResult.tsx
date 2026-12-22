@@ -1,7 +1,9 @@
 /** Итог выполненного задания: скачивание и просмотр готовых файлов и пересчёт с другими параметрами. */
-import { Button, Result } from 'antd';
+import { Alert, Button, Result } from 'antd';
 import type { ReactNode } from 'react';
 import type { Job } from '@/shared/api/types';
+import { groupIssues } from './groupIssues';
+import { IssuesTable } from './IssuesTable';
 import { OutputFile } from './OutputFile';
 
 interface Props {
@@ -14,7 +16,8 @@ interface Props {
 }
 
 /**
- * Экран «готово» со ссылкой на каждый файл результата и кнопкой новой обработки. Если у инструмента
+ * Экран «готово» со ссылкой на каждый файл результата и кнопкой новой обработки; под ним — предупреждения
+ * запуска (job.run_issues), если они есть. Если у инструмента
  * есть параметры (params), под ним — их поля и «Пересчитать», доступная после изменения значений.
  */
 export function JobResult({ job, params, canRerun, running, onRerun, onReset }: Props) {
@@ -39,6 +42,12 @@ export function JobResult({ job, params, canRerun, running, onRerun, onReset }: 
           </div>
         }
       />
+      {job.run_issues.length > 0 && (
+        <div className="flex flex-col gap-4">
+          <Alert type="warning" showIcon title="Проверьте предупреждения" />
+          <IssuesTable groups={groupIssues(job.run_issues)} />
+        </div>
+      )}
       {params && (
         <div className="flex flex-col gap-2 border-t border-gray-200 pt-6">
           {params}
