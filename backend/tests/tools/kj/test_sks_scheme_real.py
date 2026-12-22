@@ -92,7 +92,7 @@ def test_real_pdf(tmp_path: Path) -> None:
         drawing = layout.build(scheme, analysis.nodes)
         check_routes(drawing)
         check_frame(drawing)
-        assert drawing.scale * layout.TEXT_H > 2.1  # мм: читается на А3
+        assert drawing.scale * layout.TEXT_H > 1.9  # мм: читается на А3
         assert crossings(drawing) == 0, scheme.name
 
     out, *schemes, report_path = tool.run(files, tmp_path, {})

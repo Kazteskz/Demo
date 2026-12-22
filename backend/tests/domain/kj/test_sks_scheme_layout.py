@@ -10,7 +10,7 @@ from app.domain.tools.kj.sks_scheme.drawing import (
     Text,
     bounds,
 )
-from app.domain.tools.kj.sks_scheme.layout import FRAME_H, FRAME_W, LEGEND, PITCH, build
+from app.domain.tools.kj.sks_scheme.layout import FRAME_H, FRAME_MARGIN, FRAME_W, LEGEND, PITCH, build
 from app.domain.tools.kj.sks_scheme.links import Cable, analyze
 from app.domain.tools.kj.sks_scheme.schemes import parse_schemes
 
@@ -109,9 +109,10 @@ def crossings(drawing: Drawing) -> int:
 
 
 def check_frame(drawing: Drawing) -> None:
-    """Схема вместе с надписями — в прямоугольнике для листа А3."""
+    """Схема вместе с надписями — по середине прямоугольника для листа А3, с отступом от краёв."""
     x1, y1, x2, y2 = bounds(drawing.entities)
-    assert min(x1, y1) >= -0.01 and x2 <= FRAME_W + 0.01 and y2 <= FRAME_H + 0.01
+    assert min(x1, y1) >= FRAME_MARGIN - 0.01
+    assert abs(x1 + x2 - FRAME_W) < 0.01 and abs(y1 + y2 - FRAME_H) < 0.01
 
 
 def test_huge_scheme_fits_frame() -> None:

@@ -58,6 +58,7 @@ LEGEND_GAP = 6.0  # от схемы до примечания
 COMPONENT_GAP = 12.0  # между несвязанными группами шкафов
 MAX_SIDE = 3  # шкафов в столбце сбоку
 FRAME_W, FRAME_H = 395.0, 272.0  # место под схему на листе А3 в EPLAN (решение пользователя), мм
+FRAME_MARGIN = 10.0  # отступ схемы от краёв этого места, не меньше, мм
 MIN_TEXT = 1.8  # мельче на бумаге читать трудно — предупреждение, мм
 EPS = 0.01
 
@@ -906,7 +907,8 @@ def _variants(keys: list[str], bundles: list[Bundle], nodes: dict[str, Node]) ->
 
 
 def build(scheme: Scheme, nodes: dict[str, Node]) -> Drawing:
-    """Чертёж схемы в мм, целиком в прямоугольнике FRAME_W × FRAME_H от точки (0, 0).
+    """Чертёж схемы в мм, по середине прямоугольника FRAME_W × FRAME_H от точки (0, 0),
+    не ближе FRAME_MARGIN к его краям.
 
     Из вариантов раскладки групп шкафов выбираются те, при которых схему приходится уменьшать меньше всего;
     масштаб — в Drawing.scale (1 — без уменьшения).
@@ -919,12 +921,20 @@ def build(scheme: Scheme, nodes: dict[str, Node]) -> Drawing:
     for keys in _components(scheme):
         members = set(keys)
         groups.append(_variants(keys, [b for b in scheme.bundles if b.a in members], nodes))
-    scale, placed = fit(groups, FRAME_W, FRAME_H, COMPONENT_GAP, top - bottom + LEGEND_GAP)
+    scale, placed = fit(
+        groups,
+        FRAME_W - 2 * FRAME_MARGIN,
+        FRAME_H - 2 * FRAME_MARGIN,
+        COMPONENT_GAP,
+        top - bottom + LEGEND_GAP,
+    )
     entities: list[Entity] = [moved(note, 0, -bottom, scale)]
     for variant, x, y in placed:
         dx, dy = x - variant.origin[0], y - variant.origin[1]
         entities += [moved(e, dx, dy, scale) for e in variant.entities]
-    return Drawing(entities, scale)
+    x1, y1, x2, y2 = bounds(entities)
+    dx, dy = (FRAME_W - x1 - x2) / 2, (FRAME_H - y1 - y2) / 2
+    return Drawing([moved(e, dx, dy, 1.0) for e in entities], scale)
 
 
 def _simplify(points: list[tuple[float, float]]) -> tuple[tuple[float, float], ...]:
