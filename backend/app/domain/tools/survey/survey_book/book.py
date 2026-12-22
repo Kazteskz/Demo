@@ -234,18 +234,22 @@ def _notes(substation: str) -> PlainSheet:
         PlainCell(5, 1, "Заполняет инженер на подстанции по факту"),
         PlainCell(6, 0, "Зелёный", fill=Fill.FORMULA),
         PlainCell(6, 1, "Формула (подстановка из «Шкафов», проверка EN-100, лимиты) — руками не править"),
-        PlainCell(8, 0, "Листы", bold=True),
-        PlainCell(9, 0, CABINETS),
-        PlainCell(9, 1, "Главный справочник: линия, панель и объект остальных листов берутся отсюда по коду"),
-        PlainCell(10, 0, EN100),
-        PlainCell(10, 1, "Терминалы колец PROFIBUS: MLFB и HW version с прибора → совместимость с EN-100"),
-        PlainCell(11, 0, DIGSI),
-        PlainCell(11, 1, "Приборы шин DIGSI в порядке подключения; лимит 30 на сегмент, 230 на сеть"),
-        PlainCell(12, 0, IEC103),
-        PlainCell(12, 1, "Сеть МЭК 60870-5-103: 103F — оптика, 103C — медь, 103T — датчики 7KG6000"),
-        PlainCell(13, 0, LOG),
-        PlainCell(13, 1, "Что программа не смогла разобрать однозначно: проверьте эти места в PDF"),
-        PlainCell(15, 0, "Под каждой таблицей — 10 пустых строк для новых шкафов и приборов."),
+        PlainCell(7, 0, "Красная строка", fill=Fill.QUESTION),
+        PlainCell(7, 1, "Вопрос: найдите датчик на объекте и выберите «есть» или «нет» в «Проверить»"),
+        PlainCell(9, 0, "Листы", bold=True),
+        PlainCell(10, 0, CABINETS),
+        PlainCell(
+            10, 1, "Главный справочник: линия, панель и объект остальных листов берутся отсюда по коду"
+        ),
+        PlainCell(11, 0, EN100),
+        PlainCell(11, 1, "Терминалы колец PROFIBUS: MLFB и HW version с прибора → совместимость с EN-100"),
+        PlainCell(12, 0, DIGSI),
+        PlainCell(12, 1, "Приборы шин DIGSI в порядке подключения; лимит 30 на сегмент, 230 на сеть"),
+        PlainCell(13, 0, IEC103),
+        PlainCell(13, 1, "Сеть МЭК 60870-5-103: 103F — оптика, 103C — медь, 103T — датчики 7KG6000"),
+        PlainCell(14, 0, LOG),
+        PlainCell(14, 1, "Что программа не смогла разобрать однозначно: проверьте эти места в PDF"),
+        PlainCell(16, 0, "Под каждой таблицей — 10 пустых строк для новых шкафов и приборов."),
     ]
     return PlainSheet(NOTES, cells, (22, 100))
 
@@ -520,7 +524,12 @@ SIMEAS_COLUMNS = (
 # Кольца датчиков и пометка «Проверить»: в книгах, построенных раньше, их нет — нарезка их не требует
 SENSOR_RINGS = (FormColumn("Кольцо", 8, A), FormColumn("Порядок в кольце", 9, A))
 SENSOR_CHECK = FormColumn(
-    "Проверить", 34, M, choices=("есть", "нет"), alert=(CHECK_BOM_ONLY, CHECK_SCHEME_ONLY)
+    "Проверить",
+    56,
+    M,
+    choices=("есть", "нет"),
+    alert=(CHECK_BOM_ONLY, CHECK_SCHEME_ONLY),
+    alert_row=True,
 )
 
 

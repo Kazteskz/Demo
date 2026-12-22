@@ -21,8 +21,9 @@ from app.core.form_book import (
     column_letter,
 )
 
-COLORS = {Fill.AUTO: "#E2E8F0", Fill.MANUAL: "#FFF9DB", Fill.FORMULA: "#E6F4EA"}
-_ALERT = {"bg_color": "#F8D7DA", "font_color": "#9C0006"}
+COLORS = {Fill.AUTO: "#E2E8F0", Fill.MANUAL: "#FFF9DB", Fill.FORMULA: "#E6F4EA", Fill.QUESTION: "#F8D7DA"}
+_ALERT = {"bg_color": COLORS[Fill.QUESTION], "font_color": "#9C0006"}
+_ALERT_TAB = "#C00000"
 _HEADER_HEIGHT = 45
 
 
@@ -134,7 +135,14 @@ def _form_sheet(workbook: Workbook, form: FormSheet, formats: _Formats) -> None:
                 col,
                 {"validate": "list", "source": source, "error_type": "warning", "ignore_blank": True},
             )
-        for value in column.alert:
+        if column.alert_row:
+            cell = f"${column_letter(col)}{top + 1}"
+            checks = ",".join(f'{cell}="{value}"' for value in column.alert)
+            rule = {"type": "formula", "criteria": f"=OR({checks})", "format": formats.alert}
+            sheet.conditional_format(top, 0, last, len(form.columns) - 1, rule)
+            if any(col < len(row) and row[col] in column.alert for row in form.rows):
+                sheet.set_tab_color(_ALERT_TAB)
+        for value in () if column.alert_row else column.alert:
             sheet.conditional_format(
                 top,
                 col,

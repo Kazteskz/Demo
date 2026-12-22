@@ -6,15 +6,18 @@ from pathlib import Path
 
 import pytest
 from fastapi.testclient import TestClient
+from openpyxl import load_workbook
 from python_calamine import CalamineWorkbook
 
+from app.core.form_book import column_letter
+from app.domain.tools.survey.survey_book.book import CABINETS, SENSOR_CHECK, SIMEAS, build_book
 from app.domain.tools.survey.survey_book.extract import (
     CHECK_BOM_ONLY,
     CHECK_SCHEME_ONLY,
     Project,
     extract,
 )
-from app.infra.excel import read_csv, read_workbook, write_table
+from app.infra.excel import read_csv, read_workbook, write_form_book, write_table
 from app.main import create_app
 from app.tools.base import ToolFile
 from app.tools.kj.sks_scheme import _read_directory  # pyright: ignore[reportPrivateUsage]
@@ -82,6 +85,26 @@ def test_upper_case_code_is_not_a_warning(project: Project) -> None:
     assert "=D01A+U1" in project.cabinets and "=D01a+U1" not in project.cabinets
     issues = _issues(project, rules)
     assert issues and not [i for i in issues if "=D01a+U1" in (i.value or "")]
+
+
+def test_doubtful_sensors_are_red_rows(project: Project, tmp_path: Path) -> None:
+    """Датчики с вопросом: красная строка целиком (снимается ответом «есть»/«нет») и красный ярлык листа."""
+    rules, _ = load_rules()
+    assert rules is not None
+    path = tmp_path / "book.xlsx"
+    write_form_book(path, build_book(project, rules, "Боран"))
+    workbook = load_workbook(path)
+    sheet = workbook[SIMEAS]
+    titles = [cell.value for cell in sheet[1]]
+    column = titles.index(SENSOR_CHECK.title) + 1
+    marked = [r for r in range(2, sheet.max_row + 1) if sheet.cell(r, column).value in SENSOR_CHECK.alert]
+    assert len(marked) == 4
+    formulas = {str(area.sqref): rule.formula for area in sheet.conditional_formatting for rule in area.rules}
+    (formula,) = next(f for area, f in formulas.items() if area.startswith("A2:"))
+    assert all(f'${column_letter(column - 1)}2="{text}"' in formula for text in SENSOR_CHECK.alert)
+    tab = sheet.sheet_properties.tabColor
+    assert tab is not None and tab.rgb == "FFC00000"
+    assert workbook[CABINETS].sheet_properties.tabColor is None
 
 
 def test_sensor_rings(project: Project) -> None:
