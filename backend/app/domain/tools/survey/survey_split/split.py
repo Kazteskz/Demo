@@ -17,6 +17,7 @@ from app.core.form_book import (
     PlainCell,
     PlainSheet,
     Summary,
+    column_letter,
 )
 from app.core.issues import Issue, Severity
 from app.domain.kj.table import Rows, normalize_header
@@ -55,7 +56,9 @@ _REQUIRED: dict[str, Sequence[FormColumn]] = {
     book.REGDA: book.REGDA_COLUMNS,
 }
 # Столбцы, которых может не быть (книга построена до их появления)
-_OPTIONAL: dict[str, tuple[str, ...]] = {book.SIMEAS: (book.SENSOR_CHECK.title,)}
+_OPTIONAL: dict[str, tuple[str, ...]] = {
+    book.SIMEAS: (*(c.title for c in book.SENSOR_RINGS), book.SENSOR_CHECK.title)
+}
 _ROOM_TITLES = ("№", "Помещение", "Расшифровка", "Табличка (факт)", "Код ОУ")
 _DIRECTORY_TITLES = ("Ключ (Модель_HW)", "EN100-Modul", "Комментарий")
 
@@ -226,6 +229,7 @@ def _sheet(
     records: Sequence[Record],
     keep_formulas: bool = False,
     summaries: Sequence[Summary] = (),
+    breaks: frozenset[int] = frozenset(),
 ) -> FormSheet:
     """Лист файла нарезки: значения из книги; keep_formulas — формулы столбцов-проверок остаются живыми,
     формулы подстановок из «Шкафов» (их в файле нет) всегда заменяются значениями."""
@@ -255,7 +259,7 @@ def _sheet(
                 )
             row.append(value)
         rows.append(row)
-    return FormSheet(name, out_columns, rows, reserve=0, summaries=summaries, colored=False)
+    return FormSheet(name, out_columns, rows, reserve=0, summaries=summaries, breaks=breaks, colored=False)
 
 
 def _notes(
@@ -488,7 +492,7 @@ def _en100_file(survey: SurveyBook, name: str) -> OutputFile:
     )
 
 
-def _simeas_file(survey: SurveyBook, name: str) -> OutputFile:
+def _simeas_file(survey: SurveyBook, name: str, limits: Limits) -> OutputFile:
     """«ПС <Имя> SIMIAS T»: датчики 7KG6000 и титульный лист."""
     notes = _notes(
         "Таблица данных измерительных преобразователей SIMIAS T по проекту",
@@ -499,6 +503,8 @@ def _simeas_file(survey: SurveyBook, name: str) -> OutputFile:
             ("Присоединение", "шкаф, параметр которого измеряет прибор (в системе проекта СМиУ SICAM SAS)"),
             ("Номер устр. SAS", "номер устройства по проекту СМиУ SICAM SAS"),
             ("Шина SAS (лист)", "лист проекта SAS со схемой шины"),
+            ("Кольцо", "номер кольца датчиков по проекту SAS: датчики, соединённые одной линией RS485"),
+            ("Порядок в кольце", "место датчика в кольце от его начала"),
         ),
     )
     title = PlainSheet(
@@ -511,9 +517,21 @@ def _simeas_file(survey: SurveyBook, name: str) -> OutputFile:
     )
     records = survey.tables[book.SIMEAS]
     columns = list(book.SIMEAS_COLUMNS)
+    ring = book.SENSOR_RINGS[0].title
+    numbers = [n for r in records if isinstance(n := r.get(ring), int)]
+    summaries: list[Summary] = []
+    breaks: frozenset[int] = frozenset()
+    if numbers:
+        letter = column_letter(len(columns))
+        columns += book.SENSOR_RINGS
+        last = FIRST_ROW + len(records) - 1
+        summaries = [book.sensor_summary(numbers, letter, last, limits.iec103_segment)]
+        breaks = book.ring_breaks([r.get(ring) for r in records])
     if any(record.get(book.SENSOR_CHECK.title) for record in records):
         columns.append(book.SENSOR_CHECK)  # иначе сомнительный датчик не отличить от остальных
-    return OutputFile(name, [notes, _sheet(book.SIMEAS, columns, records), title])
+    return OutputFile(
+        name, [notes, _sheet(book.SIMEAS, columns, records, summaries=summaries, breaks=breaks), title]
+    )
 
 
 def _regda_file(survey: SurveyBook, name: str) -> OutputFile:
@@ -565,7 +583,7 @@ def split_book(survey: SurveyBook, limits: Limits) -> list[OutputFile]:
         _names_file(survey, f"{ps}. Наименование шкафов.xlsx"),
         _com_file(survey, f"{ps}. COM.xlsx", limits),
         _en100_file(survey, f"{ps} EN-100.xlsx"),
-        _simeas_file(survey, f"{ps} SIMIAS T.xlsx"),
+        _simeas_file(survey, f"{ps} SIMIAS T.xlsx", limits),
         _regda_file(survey, f"{ps} REG-DA.xlsx"),
         _mapping_file(survey, f"{ps}. Соответствие шкафов.xlsx"),
     ]

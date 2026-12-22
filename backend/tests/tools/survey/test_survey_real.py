@@ -68,6 +68,14 @@ def test_iec103_and_sensors(project: Project) -> None:
     assert any(e.value == "=D00+N52-P1" for e in project.log)  # ведомость против схемы
 
 
+def test_sensor_rings(project: Project) -> None:
+    """Как «Шина 1» (КРУН) и «Шина 2» в файле заказчика; порядок — по проводам: последним идёт резистор."""
+    rings = {n: [f"{s.location}{s.device}" for s in project.simeas if s.ring == n] for n in (1, 2)}
+    assert rings[1] == ["=K01+Q1-P1", "=K02+Q1-P1", "=K04+Q1-P1"]
+    assert len(rings[2]) == 14 and rings[2][0] == "=D40+U1-P1"
+    assert rings[2][-6:] == [f"=D00+W53-P{n}" for n in (1, 2, 3, 4, 5, 6)]
+
+
 def test_doubtful_sensors_are_marked(project: Project) -> None:
     marked = {f"{s.location}{s.device}" for s in project.simeas if s.check == CHECK_SCHEME_ONLY}
     assert marked == {"=W00+N52-P1", "=W00+N54-P1"}

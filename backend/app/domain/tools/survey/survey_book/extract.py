@@ -7,6 +7,7 @@ from collections import Counter
 from collections.abc import Sequence
 from dataclasses import dataclass, field, replace
 
+from app.domain.tools.survey.survey_book.buses import Bus, page_buses
 from app.domain.tools.survey.survey_book.names import CabinetName, read_names
 from app.domain.tools.survey.survey_book.page import (
     Frame,
@@ -112,6 +113,8 @@ class Simeas:
     sheet: str
     page: int
     check: str = ""  # что проверить на объекте: датчик есть не во всех листах проекта
+    ring: int | None = None  # номер кольца RS485 по проводам схемы; None — не определено
+    order: int | None = None  # место в кольце от его начала
 
 
 @dataclass
@@ -401,16 +404,66 @@ def _feeder_by_line(project: Project, caption: str) -> CabinetInfo | None:
     return found[0] if len(found) == 1 else None
 
 
+class _SensorRings:
+    """Нумерация колец датчиков по всему проекту: в порядке листов, продолжение на следующем листе — то же
+    кольцо. Что не удалось определить — в лог."""
+
+    def __init__(self, project: Project) -> None:
+        self._log = project.log
+        self._count = 0
+        self._open: tuple[int, Bus] | None = None  # кольцо без резистора с прошлого листа датчиков
+
+    def of_page(self, page: Page) -> list[tuple[Word, int | None]]:
+        """Марки датчиков листа с номером кольца (None — не соединён ни с чем) по порядку в кольце."""
+        words = [w for w in page.words if SIMEAS_RE.fullmatch(w.text)]
+        framed = [w for w in words if page.frame_of(w)]
+        result: list[tuple[Word, int | None]] = []
+        previous, self._open = self._open, None
+        for bus in page_buses(page, framed):
+            if len(bus.sensors) == 1 and not bus.source and not bus.ended:
+                result.append((bus.sensors[0], None))
+                continue
+            if previous and bus.source and bus.source != previous[1].source:
+                number, previous = previous[0], None
+            else:
+                self._count += 1
+                number = self._count
+            if not bus.ended:
+                self._open = (number, bus)
+            result += [(word, number) for word in bus.sensors]
+            if not bus.ordered:
+                self._log.append(
+                    Event(
+                        page.label,
+                        "Порядок в кольце",
+                        f"датчики 7KG6000, кольцо №{number}",
+                        "Начало кольца на схеме не распознано: датчики стоят сверху вниз и слева направо, "
+                        "проверьте порядок.",
+                    )
+                )
+        lost = sum(ring is None for _, ring in result)
+        if lost:
+            self._log.append(
+                Event(
+                    page.label,
+                    "Кольцо не определено",
+                    f"датчиков 7KG6000: {lost}",
+                    "Соединение датчика с другими на схеме не распознано: впишите номер кольца на листе "
+                    "«SIMIAS T».",
+                )
+            )
+        return result + [(w, None) for w in words if not page.frame_of(w)]
+
+
 def _simeas(project: Project, pages: Sequence[Page]) -> list[Simeas]:
     """Датчики 7KG6000: шкаф установки — рамка, присоединение — код под датчиком или шкаф линии из подписи
-    (нет ни того ни другого — шкаф установки)."""
+    (нет ни того ни другого — шкаф установки). Порядок — по кольцам и месту в кольце."""
     result: list[Simeas] = []
+    rings = _SensorRings(project)
     for page in pages:
         if page.kind is not Kind.SIMEAS:
             continue
-        for word in page.words:
-            if not SIMEAS_RE.fullmatch(word.text):
-                continue
+        for word, ring in rings.of_page(page):
             above = [
                 w
                 for w in page.words
@@ -487,8 +540,14 @@ def _simeas(project: Project, pages: Sequence[Page]) -> list[Simeas]:
                     port,
                     page.stamp.ref,
                     page.number,
+                    ring=ring,
                 )
             )
+    counts: Counter[int] = Counter()
+    for index, sensor in enumerate(result):
+        if sensor.ring is not None:
+            counts[sensor.ring] += 1
+            result[index] = replace(sensor, order=counts[sensor.ring])
     return result
 
 

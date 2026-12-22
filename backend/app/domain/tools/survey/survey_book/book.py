@@ -20,6 +20,7 @@ from app.core.form_book import (
     PlainCell,
     PlainSheet,
     Summary,
+    column_letter,
 )
 from app.domain.tools.survey.survey_book.extract import (
     CHECK_BOM_ONLY,
@@ -513,14 +514,34 @@ SIMEAS_COLUMNS = (
 )
 
 
-# Последний столбец датчиков; в книгах, построенных раньше, его нет — нарезка его не требует
+# Кольца датчиков и пометка «Проверить»: в книгах, построенных раньше, их нет — нарезка их не требует
+SENSOR_RINGS = (FormColumn("Кольцо", 8, A), FormColumn("Порядок в кольце", 9, A))
 SENSOR_CHECK = FormColumn(
     "Проверить", 34, M, choices=("есть", "нет"), alert=(CHECK_BOM_ONLY, CHECK_SCHEME_ONLY)
 )
 
 
-def _simeas(project: Project, look: _Lookup) -> FormSheet:
-    """Датчики 7KG6000: где стоят и что измеряют; в конце — те, что есть только в ведомости оборудования."""
+def sensor_summary(numbers: Sequence[int], column: str, last: int, limit: int) -> Summary:
+    """Сводка датчиков по кольцам: номера колец — в столбце column до строки last, лимит — сегмент МЭК-103."""
+    count = f"=COUNTIF(${column}${FIRST_ROW}:${column}${last},{{n}})"
+    return Summary(
+        ("№ кольца", "Сеть", "Датчиков", "Лимит"),
+        [
+            [n, "Кольцо 7KG6000", Formula(count.format(n=n), numbers.count(n)), limit]
+            for n in sorted(set(numbers))
+        ],
+        limit_check=(2, 3),
+    )
+
+
+def ring_breaks(rings: Sequence[object]) -> frozenset[int]:
+    """Строки, с которых начинается другое кольцо: над ними — толстая линия."""
+    return frozenset(i for i in range(1, len(rings)) if rings[i] != rings[i - 1])
+
+
+def _simeas(project: Project, look: _Lookup, rules: SurveyRules) -> FormSheet:
+    """Датчики 7KG6000 по кольцам проекта: где стоят и что измеряют; в конце — те, что есть только в ведомости
+    оборудования (кольца у них нет)."""
 
     def row(i: int, s: Simeas) -> list[FormCell]:
         feeder = look.get(s.feeder)
@@ -541,14 +562,24 @@ def _simeas(project: Project, look: _Lookup) -> FormSheet:
             PROTOCOL_103,
             s.port,
             s.sheet,
+            s.ring,
+            s.order,
             s.check or None,
         ]
 
-    sensors = [*project.simeas, *project.bom_only]
+    placed = sorted(project.simeas, key=lambda s: (s.ring is None, s.ring or 0, s.order or 0))
+    sensors = [*placed, *project.bom_only]
+    rows = [row(i, s) for i, s in enumerate(sensors, start=1)]
+    columns = (*SIMEAS_COLUMNS, *SENSOR_RINGS, SENSOR_CHECK)
+    numbers = [s.ring for s in sensors if s.ring is not None]
+    letter = column_letter(len(SIMEAS_COLUMNS))
+    summary = sensor_summary(numbers, letter, _last(rows), rules.limits.iec103_segment)
     return FormSheet(
         SIMEAS,
-        (*SIMEAS_COLUMNS, SENSOR_CHECK),
-        _numbered([row(i, s) for i, s in enumerate(sensors, start=1)]),
+        columns,
+        _numbered(rows),
+        summaries=[summary] if numbers else [],
+        breaks=ring_breaks([s.ring for s in sensors]),
     )
 
 
@@ -597,6 +628,10 @@ def _statistics(project: Project, cabinets: Sequence[CabinetRow]) -> list[Event]
         *((f"Кольцо №{n}, терминалов", str(sum(t.network == n for t in project.rings))) for n in rings),
         *((f"Шина DIGSI №{n}, приборов", str(sum(t.network == n for t in project.digsi))) for n in buses),
         ("Датчиков 7KG6000", str(len(project.simeas))),
+        *(
+            (f"Кольцо датчиков №{n}, датчиков", str(sum(s.ring == n for s in project.simeas)))
+            for n in sorted({s.ring for s in project.simeas if s.ring is not None})
+        ),
         (
             "REG-DA / 7SS522 / контроллеров",
             " / ".join(
@@ -639,7 +674,7 @@ def build_book(project: Project, rules: SurveyRules, substation: str) -> list[Fo
         _en100(project, look, rules),
         _digsi(project, look, rules),
         _iec103(project, look, rules),
-        _simeas(project, look),
+        _simeas(project, look, rules),
         _regda(project, look),
         _directory(rules),
         _log(project, cabinets, rules),

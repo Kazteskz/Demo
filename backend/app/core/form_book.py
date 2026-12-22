@@ -82,6 +82,7 @@ class FormSheet:
     rows: Sequence[Sequence[FormCell]]
     reserve: int = RESERVE_ROWS
     summaries: Sequence[Summary] = ()
+    breaks: frozenset[int] = frozenset()  # строки данных (с 0), над которыми толстая линия: новая группа
     colored: bool = True  # False — без цветов происхождения: шапка и ячейки как в файлах заказчика
 
     @property

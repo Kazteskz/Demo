@@ -212,6 +212,53 @@ def _sensor_page() -> Page:
     return build_page(2, 1143, 802, words, _frame(100, 400, 134, 420))
 
 
+def _bus_page(number: int, source: str, rows: list[tuple[float, int]], resistor: bool) -> Page:
+    """Лист датчиков: на каждой высоте rows — своя линия с count датчиками; source — стрелка у первой линии,
+    resistor — резистор в конце каждой."""
+    words = [_w("SIMEAS", 680, 760), _w("T", 730, 760)]
+    segments: list[Segment] = []
+    for index, (top, count) in enumerate(rows):
+        words.append(_w(f"=D0{index}+W5{number}", 105, top - 45, 12))
+        segments += _frame(100, 700, top - 50, top + 110)
+        if index == 0 and source:
+            words.append(_w(f"{source}/A", 106, top))
+        segments.append(Segment(135, 600, top, top))
+        for i in range(count):
+            x = 150 + i * 100
+            words += [_w(f"-P{i + 1}", x + 10, top + 60), _w("7KG6000-8EB", x + 10, top + 72)]
+            segments += [
+                Segment(x, x, top, top + 32),  # отвод линии заходит в рамку датчика
+                Segment(x - 20, x + 60, top + 30, top + 30),
+                Segment(x - 20, x + 60, top + 90, top + 90),
+            ]
+        if resistor:
+            words.append(_w("-R1", 610, top))
+    return build_page(number, 1143, 802, words, segments)
+
+
+def test_sensor_rings_follow_wires() -> None:
+    """Кольцо — соединённые проводом датчики: два на одном листе, продолжение на следующем листе — то же."""
+    project = extract(
+        [
+            _bus_page(1, "12.3", [(150, 3)], resistor=False),
+            _bus_page(2, "13.8", [(150, 2), (400, 2)], resistor=True),
+            _bus_page(3, "12.3", [(150, 2)], resistor=True),
+        ]
+    )
+    assert [(s.page, s.device, s.ring, s.order) for s in project.simeas] == [
+        (1, "-P1", 1, 1),
+        (1, "-P2", 1, 2),
+        (1, "-P3", 1, 3),
+        (2, "-P1", 1, 4),
+        (2, "-P2", 1, 5),
+        (2, "-P1", 2, 1),
+        (2, "-P2", 2, 2),
+        (3, "-P1", 3, 1),
+        (3, "-P2", 3, 2),
+    ]
+    assert not [e for e in project.log if "ольц" in e.kind]
+
+
 def test_simeas_sheet_by_series_name() -> None:
     ring = _ring_page(1, 1, [("=D01+U1", [("-F610", "7SA611")], "Л-2507")])
     page = _sensor_page()
@@ -224,6 +271,7 @@ def test_simeas_sheet_by_series_name() -> None:
     ]
     assert project.cabinets["=D00+W52"].line == ""
     assert [(e.kind, e.value) for e in project.log] == [
+        ("Кольцо не определено", "датчиков 7KG6000: 2"),  # проводов на листе нет
         ("Нет присоединения", "=D00+W52-P2: ВЛ-220кВ Л-2377"),
     ]
 

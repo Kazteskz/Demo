@@ -51,6 +51,17 @@ class _Formats:
         self.plain_text = workbook.add_format(base | {"num_format": "@"})
         self.bold = workbook.add_format(base | {"bold": True})
         self.alert = workbook.add_format(_ALERT)
+        # Первая строка группы: те же ячейки с толстой линией сверху (ключ — цвет, None — без цвета; текст)
+        self.group = {
+            (fill, text): workbook.add_format(
+                base
+                | {"top": 5}
+                | ({"bg_color": COLORS[fill]} if fill else {})
+                | ({"num_format": "@"} if text else {})
+            )
+            for fill in (*COLORS, None)
+            for text in (False, True)
+        }
 
 
 def _write(sheet: Worksheet, row: int, col: int, value: FormCell, fmt: Format) -> None:
@@ -107,12 +118,13 @@ def _form_sheet(workbook: Workbook, form: FormSheet, formats: _Formats) -> None:
         else:
             sheet.write_string(0, col, column.title, formats.plain_header)
             fmt = formats.plain_text if column.text else formats.plain
+        group = formats.group[(column.fill if form.colored else None, column.text)]
         for row in range(top, last + 1):
             index = row - top
             value = form.rows[index][col] if index < len(form.rows) and col < len(form.rows[index]) else None
             if value is None and column.formula:
                 value = Formula(column.formula.format(r=row + 1))
-            _write(sheet, row, col, value, fmt)
+            _write(sheet, row, col, value, group if index in form.breaks else fmt)
         if column.choices is not None:
             source = column.choices if isinstance(column.choices, str) else list(column.choices)
             sheet.data_validation(
