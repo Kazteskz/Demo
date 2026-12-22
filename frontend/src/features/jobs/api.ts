@@ -1,6 +1,6 @@
 /** Запросы заданий: загрузка файлов с проверкой, запуск, ссылки на скачивание результата и шаблонов. */
 import { api, unwrap } from '@/shared/api/client';
-import type { Job } from '@/shared/api/types';
+import type { Job, WorkbookPreview } from '@/shared/api/types';
 
 /** Создаёт задание: каждый файл — поле формы с именем ключа входа (ToolInput.key), у входа с несколькими
  * файлами поле повторяется. */
@@ -35,6 +35,25 @@ export async function runJob(
 /** Адрес для скачивания готового файла задания. */
 export function downloadUrl(jobId: string, filename: string): string {
   return `/api/jobs/${jobId}/files/${encodeURIComponent(filename)}`;
+}
+
+/** Адрес готового файла для показа в окне браузера (PDF), без скачивания; панель миниатюр скрыта. */
+export function inlineUrl(jobId: string, filename: string): string {
+  return `${downloadUrl(jobId, filename)}?inline=true#navpanes=0`;
+}
+
+/** Адрес чертежа DXF, переведённого сервером в картинку SVG. */
+export function drawingUrl(jobId: string, filename: string): string {
+  return `${downloadUrl(jobId, filename)}/drawing`;
+}
+
+/** Листы готового файла Excel или CSV для просмотра. */
+export async function getPreview(jobId: string, filename: string): Promise<WorkbookPreview> {
+  return unwrap(
+    await api.GET('/api/jobs/{job_id}/files/{filename}/preview', {
+      params: { path: { job_id: jobId, filename } },
+    }),
+  );
 }
 
 /** Адрес шаблона входного файла (у входа задан ToolInput.template). */

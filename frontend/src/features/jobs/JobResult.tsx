@@ -1,9 +1,8 @@
-/** Итог выполненного задания: кнопки скачивания готовых файлов и пересчёт с другими параметрами. */
-import { DownloadOutlined } from '@ant-design/icons';
+/** Итог выполненного задания: скачивание и просмотр готовых файлов и пересчёт с другими параметрами. */
 import { Button, Result } from 'antd';
 import type { ReactNode } from 'react';
 import type { Job } from '@/shared/api/types';
-import { downloadUrl } from './api';
+import { OutputFile } from './OutputFile';
 
 interface Props {
   job: Job;
@@ -32,16 +31,7 @@ export function JobResult({ job, params, canRerun, running, onRerun, onReset }: 
         extra={
           <div className="flex flex-col items-center gap-3">
             {job.outputs.map((name) => (
-              <Button
-                key={name}
-                type="primary"
-                size="large"
-                icon={<DownloadOutlined />}
-                href={downloadUrl(job.id, name)}
-                download={name}
-              >
-                {name}
-              </Button>
+              <OutputFile key={name} jobId={job.id} name={name} />
             ))}
             <Button type="link" onClick={onReset}>
               Обработать другие файлы

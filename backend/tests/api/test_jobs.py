@@ -157,3 +157,21 @@ def test_unknown_sheet_rejected(tmp_path: Path) -> None:
     response = client.post(f"/api/jobs/{job['id']}/sheets", json={"sheets": {"kj": "Нет такого"}})
     assert response.status_code == 400
     assert "нет листа" in response.json()["message"]
+
+
+def test_preview_and_inline(tmp_path: Path) -> None:
+    client = TestClient(create_app())
+    path = write_kj(tmp_path / KJ_NAME, kj_rows(("=D00-W1*", "=D03+U1", "=X00+W1")))
+    job = upload(client, path).json()
+    name = client.post(f"/api/jobs/{job['id']}/run").json()["outputs"][0]
+    url = f"/api/jobs/{job['id']}/files/{name}"
+
+    sheet = client.get(f"{url}/preview").json()["sheets"][0]
+    assert [[c["text"] for c in r["cells"]] for r in sheet["rows"]] == [
+        ["№ кабеля", "Откуда", "Куда"],
+        ["=D00-W1*", "=X00+W1", "=D03+U1"],
+    ]
+    assert sheet["header_row"] == 1
+    assert client.get(url).headers["content-disposition"].startswith("attachment")
+    assert client.get(url, params={"inline": True}).headers["content-disposition"].startswith("inline")
+    assert client.get(f"/api/jobs/{job['id']}/files/нет.xlsx/preview").status_code == 404

@@ -155,9 +155,51 @@ export interface paths {
         };
         /**
          * Download
-         * @description Скачивание готового файла с исходным (русским) именем; без кэша — пересчёт перезаписывает файл.
+         * @description Готовый файл с исходным (русским) именем; inline — показать в браузере (PDF), а не скачать.
+         *
+         *     Без кэша: пересчёт перезаписывает файл.
          */
         get: operations["download_api_jobs__job_id__files__filename__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/jobs/{job_id}/files/{filename}/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Preview
+         * @description Листы готового файла Excel или CSV для просмотра без скачивания.
+         */
+        get: operations["preview_api_jobs__job_id__files__filename__preview_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/jobs/{job_id}/files/{filename}/drawing": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Drawing
+         * @description Готовый чертёж DXF картинкой SVG; без кэша — пересчёт перезаписывает файл.
+         */
+        get: operations["drawing_api_jobs__job_id__files__filename__drawing_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -179,6 +221,64 @@ export interface components {
             name: string;
             /** Status */
             status: string;
+        };
+        /**
+         * CellStyle
+         * @description Оформление ячейки. Цвета — «#rrggbb» или None; right/bottom — рамка справа и снизу (рамки соседних
+         *     ячеек уже учтены); vertical — текст повёрнут на 90°.
+         */
+        CellStyle: {
+            /** Fill */
+            fill?: string | null;
+            /** Color */
+            color?: string | null;
+            /**
+             * Bold
+             * @default false
+             */
+            bold: boolean;
+            /**
+             * Italic
+             * @default false
+             */
+            italic: boolean;
+            /**
+             * Size
+             * @default 11
+             */
+            size: number;
+            /**
+             * Align
+             * @default left
+             * @enum {string}
+             */
+            align: "left" | "center" | "right";
+            /**
+             * Valign
+             * @default bottom
+             * @enum {string}
+             */
+            valign: "top" | "middle" | "bottom";
+            /**
+             * Wrap
+             * @default false
+             */
+            wrap: boolean;
+            /**
+             * Vertical
+             * @default false
+             */
+            vertical: boolean;
+            /**
+             * Right
+             * @default false
+             */
+            right: boolean;
+            /**
+             * Bottom
+             * @default false
+             */
+            bottom: boolean;
         };
         /** HTTPValidationError */
         HTTPValidationError: {
@@ -279,7 +379,70 @@ export interface components {
          * @enum {string}
          */
         JobStatus: "invalid" | "ready" | "done" | "failed";
+        /**
+         * MergedRange
+         * @description Объединённая область, границы включительно; текст и оформление — у левой верхней ячейки.
+         */
+        MergedRange: {
+            /** Top */
+            top: number;
+            /** Left */
+            left: number;
+            /** Bottom */
+            bottom: number;
+            /** Right */
+            right: number;
+        };
         ParamValue: number | string;
+        /**
+         * PreviewCell
+         * @description Ячейка: столбец, текст как в Excel и номер оформления в SheetPreview.styles.
+         *
+         *     pending — формула, значения которой в файле нет: его посчитает Excel при открытии.
+         */
+        PreviewCell: {
+            /** Col */
+            col: number;
+            /**
+             * Text
+             * @default
+             */
+            text: string;
+            /**
+             * Style
+             * @default 0
+             */
+            style: number;
+            /**
+             * Pending
+             * @default false
+             */
+            pending: boolean;
+        };
+        /**
+         * PreviewColumn
+         * @description Видимый столбец: номер, буква и ширина в пикселях.
+         */
+        PreviewColumn: {
+            /** Index */
+            index: number;
+            /** Letter */
+            letter: string;
+            /** Width */
+            width: number;
+        };
+        /**
+         * PreviewRow
+         * @description Строка: номер в Excel, высота в пунктах (None — по содержимому) и непустые или оформленные ячейки.
+         */
+        PreviewRow: {
+            /** Number */
+            number: number;
+            /** Height */
+            height?: number | null;
+            /** Cells */
+            cells: components["schemas"]["PreviewCell"][];
+        };
         /**
          * RunRequest
          * @description Параметры запуска: ToolParam.key → значение; не указанные берутся по умолчанию.
@@ -308,6 +471,34 @@ export interface components {
             sheets: {
                 [key: string]: string;
             };
+        };
+        /**
+         * SheetPreview
+         * @description Лист книги. header_row — последняя строка шапки (0 — шапки нет); truncated — показан не весь лист.
+         */
+        SheetPreview: {
+            /** Name */
+            name: string;
+            /** Columns */
+            columns: components["schemas"]["PreviewColumn"][];
+            /** Rows */
+            rows: components["schemas"]["PreviewRow"][];
+            /** Merges */
+            merges: components["schemas"]["MergedRange"][];
+            /** Styles */
+            styles: components["schemas"]["CellStyle"][];
+            /** Header Row */
+            header_row: number;
+            /**
+             * Gridlines
+             * @default true
+             */
+            gridlines: boolean;
+            /**
+             * Truncated
+             * @default false
+             */
+            truncated: boolean;
         };
         /**
          * ToolInfo
@@ -460,6 +651,14 @@ export interface components {
             input?: unknown;
             /** Context */
             ctx?: Record<string, never>;
+        };
+        /**
+         * WorkbookPreview
+         * @description Видимые листы книги в порядке вкладок.
+         */
+        WorkbookPreview: {
+            /** Sheets */
+            sheets: components["schemas"]["SheetPreview"][];
         };
     };
     responses: never;
@@ -679,6 +878,70 @@ export interface operations {
         };
     };
     download_api_jobs__job_id__files__filename__get: {
+        parameters: {
+            query?: {
+                inline?: boolean;
+            };
+            header?: never;
+            path: {
+                job_id: string;
+                filename: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    preview_api_jobs__job_id__files__filename__preview_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                job_id: string;
+                filename: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkbookPreview"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    drawing_api_jobs__job_id__files__filename__drawing_get: {
         parameters: {
             query?: never;
             header?: never;

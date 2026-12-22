@@ -11,3 +11,7 @@ export type AppMeta = Schemas['AppMeta'];
 export type Job = Schemas['Job'];
 export type JobStatus = Schemas['JobStatus'];
 export type Issue = Schemas['Issue'];
+export type WorkbookPreview = Schemas['WorkbookPreview'];
+export type SheetPreview = Schemas['SheetPreview'];
+export type PreviewCell = Schemas['PreviewCell'];
+export type CellStyle = Schemas['CellStyle'];

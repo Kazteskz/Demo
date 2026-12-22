@@ -1,12 +1,13 @@
-"""HTTP-адреса заданий: загрузка и проверка файлов, запуск, скачивание результата."""
+"""HTTP-адреса заданий: загрузка и проверка файлов, запуск, скачивание и просмотр результата."""
 
-from fastapi import APIRouter, Request
+from fastapi import APIRouter, Request, Response
 from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import FileResponse
 from pydantic import BaseModel
 from starlette.datastructures import UploadFile as StarletteUploadFile
 
 from app.core.errors import AppError
+from app.core.sheet_preview import WorkbookPreview
 from app.services import jobs as jobs_service
 from app.services.jobs import Job
 
@@ -78,10 +79,30 @@ def run_job(job_id: str, body: RunRequest | None = None) -> Job:
 
 
 @router.get("/jobs/{job_id}/files/{filename}", response_class=FileResponse)
-def download(job_id: str, filename: str) -> FileResponse:
-    """Скачивание готового файла с исходным (русским) именем; без кэша — пересчёт перезаписывает файл."""
+def download(job_id: str, filename: str, inline: bool = False) -> FileResponse:
+    """Готовый файл с исходным (русским) именем; inline — показать в браузере (PDF), а не скачать.
+
+    Без кэша: пересчёт перезаписывает файл.
+    """
     return FileResponse(
         jobs_service.output_path(job_id, filename),
         filename=filename,
+        content_disposition_type="inline" if inline else "attachment",
+        headers={"Cache-Control": "no-store"},
+    )
+
+
+@router.get("/jobs/{job_id}/files/{filename}/preview", response_model=WorkbookPreview)
+def preview(job_id: str, filename: str) -> WorkbookPreview:
+    """Листы готового файла Excel или CSV для просмотра без скачивания."""
+    return jobs_service.output_preview(job_id, filename)
+
+
+@router.get("/jobs/{job_id}/files/{filename}/drawing", response_class=Response)
+def drawing(job_id: str, filename: str) -> Response:
+    """Готовый чертёж DXF картинкой SVG; без кэша — пересчёт перезаписывает файл."""
+    return Response(
+        jobs_service.output_drawing(job_id, filename),
+        media_type="image/svg+xml",
         headers={"Cache-Control": "no-store"},
     )
