@@ -42,10 +42,14 @@ class RoomRule:
 
 @dataclass(frozen=True)
 class NameRule:
-    """Название шкафа по коду, если в проекте он не назван; «{1}» в названии — первая скобка шаблона."""
+    """Название шкафа по коду, если в проекте он не назван; «{1}» в названии — первая скобка шаблона.
+
+    always — название важнее подписи из проекта: инженеры называют шкаф иначе, чем на схемах.
+    """
 
     pattern: re.Pattern[str]
     name: str
+    always: bool = False
 
 
 @dataclass(frozen=True)
@@ -97,10 +101,13 @@ class SurveyRules:
         """Помещение по подписи из проекта («РЩ-110кВ», «ОПУ-3»); None — это не название помещения."""
         return next((rule.room for rule in self.room_captions if rule.pattern.fullmatch(text)), None)
 
-    def cabinet_name(self, code: str) -> str:
-        """Название шкафа по коду («=E40+SV1» → «Шкаф зажимов ТН-110кВ 1СШ (DC2)»); правила нет — «»."""
+    def cabinet_name(self, code: str, *, always: bool = False) -> str:
+        """Название шкафа по коду («=E40+SV1» → «Шкаф зажимов ТН-110кВ 1СШ (DC2)»); правила нет — «».
+
+        always — только правила, которые важнее подписи из проекта.
+        """
         for rule in self.cabinet_names:
-            if match := rule.pattern.search(code):
+            if (rule.always or not always) and (match := rule.pattern.search(code)):
                 return rule.name.replace("{1}", match.group(1) if match.re.groups else "")
         return ""
 
@@ -184,6 +191,7 @@ def parse_rules(data: object) -> SurveyRules:
             NameRule(
                 _pattern(_text(r, "pattern", "cabinet_names"), "cabinet_names"),
                 _text(r, "name", "cabinet_names"),
+                r.get("always") is True,
             )
             for r in _list(data, "cabinet_names")
         ],

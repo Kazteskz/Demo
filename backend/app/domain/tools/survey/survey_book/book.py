@@ -151,7 +151,9 @@ def _natural(code: str) -> tuple[object, ...]:
 
 def _sas_name(info: CabinetInfo, project: Project, rules: SurveyRules) -> str:
     """Наименование в SAS: со схем сетей (кроме подписи-помещения), у безымянных — из перечней и подписей,
-    затем по коду из файла правил."""
+    затем по коду из файла правил; правило с always важнее схем."""
+    if fixed := rules.cabinet_name(info.code, always=True):
+        return fixed
     if info.sas_name and not rules.caption_room(info.sas_name):
         return info.sas_name
     if info.object or info.line:
