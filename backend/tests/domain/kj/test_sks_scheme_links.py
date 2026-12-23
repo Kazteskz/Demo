@@ -135,29 +135,37 @@ def test_natural_key() -> None:
     ]
 
 
-def test_same_cabinet_and_short_cables_are_not_drawn() -> None:
-    rules = parse_schemes({"schemes": [{"name": "Медь", "file": "Схема_Медь", "brand": ["NYCY"]}],
-                           "short_cables": {"min": 1.5, "max": 2}})  # fmt: skip
+def test_only_cables_inside_cabinet_are_not_drawn() -> None:
     cables = [
         cable("=D00-WB200*", "=X00+W1-B4-P2", "=X00+W1-B41"),  # разные приборы, один шкаф
-        Cable("=D00-W1*", "NYCY", "7x1,5", "=X00+W1-X1", "=X00+W2-X1", "", 1.5),
-        Cable("=D00-W2*", "NYCY", "7x1,5", "=X00+W1-X1", "=X00+W2-X1", "", 2.0),
-        Cable("=D00-W3*", "NYCY", "7x1,5", "=X00+W1-X1", "=X00+W2-X1", "", 2.5),
-        Cable("=D00-W4*", "NYCY", "7x1,5", "=X00+W1-X1", "=X00+W2-X1", "", 1.0),
-        Cable("=D00-W5*", "NYCY", "7x1,5", "=X00+W1-X1", "=X00+W2-X1", ""),  # длины нет
+        cable("=D00-W1*", "=X00+W1-X1", "=X00+W2-X1"),
+        cable("=X9", "=X00+W1-X1", "=X00+W2-X1", "неизвестная марка", "?"),
+    ]
+    a = analyze(cables, directory(), RULES)
+    assert [c.number for c, _ in a.intra] == ["=D00-WB200*"]
+    drawn = [c.number for s in a.schemes for b in s.bundles for c in b.cables]
+    assert drawn == ["=D00-W1*", "=X9"]  # марка не распознана — кабель всё равно на схеме
+
+
+def test_scheme_by_number_and_cabinet() -> None:
+    rules = parse_schemes(
+        {
+            "schemes": [
+                {"name": "Оптика", "file": "О", "number": [r"-W8\d\d$"], "address": ["PATCH"]},
+                {"name": "Медь", "file": "М", "brand": ["NYCY"]},
+            ]
+        }
+    )
+    cables = [
+        cable("=D00-W1", "=X00+W1-X1", "=X00+С_Patch-C1"),  # «С» кириллицей
+        cable("=D00-W2", "=X00+W1-PATCH", "=X00+W2-X1"),  # PATCH в приборе, а не в шкафу
+        cable("=E05-W801", "=X00+W1-X1", "=X00+W2-X1"),
     ]
     a = analyze(cables, directory(), rules)
-    assert [c.number for c, _ in a.intra] == ["=D00-WB200*"]
-    assert [c.number for c in a.short] == ["=D00-W1*", "=D00-W2*"]
-    assert [c.number for b in a.schemes[0].bundles for c in b.cables] == ["=D00-W3*", "=D00-W4*", "=D00-W5*"]
-    sheets = {s.sheet: s for s in build_report(a)}
-    assert sheets["Сводка"].rows[-1][1] == "сходится"
-    assert [r[:2] for r in sheets["Короткие"].rows] == [("=D00-W1*", "1,5"), ("=D00-W2*", "2")]
-
-
-def test_short_cables_off_without_rule() -> None:
-    a = analyze([Cable("=D00-W1*", "NYCY", "7x1,5", "=X00+W1-X1", "=X00+W2-X1", "", 1.5)], directory(), RULES)
-    assert a.short == [] and a.on_schemes() == 1
+    assert {s.name: sorted(c.number for b in s.bundles for c in b.cables) for s in a.schemes} == {
+        "Оптика": ["=D00-W1", "=E05-W801"],
+        "Медь": ["=D00-W2"],
+    }
 
 
 def test_with_name() -> None:

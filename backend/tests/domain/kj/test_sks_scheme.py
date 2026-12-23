@@ -156,6 +156,32 @@ def test_slot_without_group_in_pattern() -> None:
         parse_groups({"groups": [{"name": "Кольцо №{1}", "patterns": ["^=D00-W1R"]}]})
 
 
+def test_groups_by_cabinet() -> None:
+    rules = parse_groups(
+        {
+            "groups": [
+                {"name": "Датчики", "patterns": ["^=WB2"]},
+                {"name": "Метео", "patterns": [{"number": "^=WB", "address": r"\+EXT"}]},
+                {"name": "Оптика", "patterns": [{"address": "PATCH"}]},
+                {"name": "DI", "patterns": ["^=W"], "fallback": True},
+            ]
+        }
+    )
+
+    def name(number: str, *cabinets: str) -> str | None:
+        match = rules.classify(number, cabinets)
+        return match.name if match else None
+
+    assert name("=WB200", "=X00+W1") == "Датчики"
+    assert name("=WB200", "=X00+W1", "=X00+EXT") == "Метео"  # номер вместе со шкафом — раньше номера
+    assert name("=WB200", "=X00+A_PATCH") == "Датчики"  # номер — раньше шкафа
+    assert name("=W1", "=X00+A_PATCH") == "Оптика"  # шкаф — раньше запасной группы
+    assert name("=W1", "=X00+W1") == "DI"
+    assert name("=K1") is None
+    with pytest.raises(RulesError):
+        parse_groups({"groups": [{"name": "A", "patterns": [{}]}]})
+
+
 def test_journal_keeps_existing_inner_and_short_cables() -> None:
     journal, _ = build(
         [

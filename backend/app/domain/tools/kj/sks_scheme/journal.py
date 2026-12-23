@@ -13,7 +13,7 @@ from dataclasses import dataclass
 from app.core.issues import Issue, Severity
 from app.domain.kj.text import INVISIBLE_RE, add_brackets, strip_brackets
 from app.domain.tools.kj.sks_scheme.groups import OTHER_GROUP, GroupMatch, MountGroups
-from app.domain.tools.kj.sks_scheme.links import natural_key, same_cabinet
+from app.domain.tools.kj.sks_scheme.links import cabinet_keys, natural_key, same_cabinet
 
 OUTPUT_SHEET = "Вновь прокладываемый кабель"
 # Шапка в две строки, как в шаблонном КЖ: «Длина (м)» делится на «проект» и «факт»
@@ -276,7 +276,7 @@ def group_cables(
     keyed: list[tuple[tuple[object, ...], str, JournalCable]] = []
     issues: list[Issue] = []
     for index, cable in enumerate(cables):
-        match = rules.classify(cable.number)
+        match = rules.classify(cable.number, cabinet_keys(cable.source, cable.target))
         if match is None:
             if not same_cabinet(cable.source, cable.target):
                 issues.append(

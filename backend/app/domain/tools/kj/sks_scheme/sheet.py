@@ -49,14 +49,7 @@ _HINT = "Проверьте шапку таблицы: заголовки дол
 
 def from_journal(cable: JournalCable) -> Cable:
     """Кабель журнала в виде для схем."""
-    return Cable(
-        cable.number, cable.brand, cable.cores, cable.source, cable.target, cable.note, _number(cable.length)
-    )
-
-
-def _number(value: float | str | None) -> float | None:
-    """Длина числом; текст и пусто — None."""
-    return float(value) if isinstance(value, int | float) else None
+    return Cable(cable.number, cable.brand, cable.cores, cable.source, cable.target, cable.note)
 
 
 def _optional_columns(header: Rows) -> dict[str, int]:

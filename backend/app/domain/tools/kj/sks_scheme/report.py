@@ -1,5 +1,5 @@
 """Отчёт проверки (ТЗ, п. 7.2): сводка с балансом, шкафы без описания, автоисправления, нераспределённые
-внутришкафные и короткие кабели. Здесь — только содержимое листов; запись в xlsx — в инструменте."""
+и внутришкафные кабели. Здесь — только содержимое листов; запись в xlsx — в инструменте."""
 
 from collections.abc import Sequence
 from dataclasses import dataclass
@@ -29,14 +29,13 @@ def _summary(analysis: Analysis) -> ReportSheet:
         ("Демонтируемые, по примечанию (не выводятся)", len(analysis.dismantled)),
         ("Без шкафа в «Откуда» или «Куда» (не выводятся)", len(analysis.no_endpoint)),
         ("Внутри одного шкафа (не выводятся)", len(analysis.intra)),
-        ("Короткие, между разными шкафами (не выводятся)", len(analysis.short)),
     ]
     rows += [
         (f"Схема «{s.name}»: кабелей / связей / шкафов", f"{sum(len(b.cables) for b in s.bundles)} / "
          f"{len(s.bundles)} / {len(s.nodes)}")
         for s in analysis.schemes
     ]  # fmt: skip
-    hidden = (analysis.dismantled, analysis.no_endpoint, analysis.intra, analysis.short)
+    hidden = (analysis.dismantled, analysis.no_endpoint, analysis.intra)
     counted = sum(len(cables) for cables in hidden) + analysis.on_schemes()
     balance = (
         "сходится" if counted == analysis.total else f"НЕ сходится: учтено {counted} из {analysis.total}"
@@ -47,13 +46,6 @@ def _summary(analysis: Analysis) -> ReportSheet:
         ("Баланс кабелей", balance),
     ]
     return ReportSheet("Сводка", ("Показатель", "Значение"), rows, (60, 24), bold_rows=(len(rows) - 1,))
-
-
-def _length(value: float | None) -> str:
-    """Длина для отчёта: «1,5», «2»."""
-    if value is None:
-        return ""
-    return (str(int(value)) if value.is_integer() else str(value)).replace(".", ",")
 
 
 def build_report(analysis: Analysis) -> list[ReportSheet]:
@@ -86,12 +78,6 @@ def build_report(analysis: Analysis) -> list[ReportSheet]:
             ("Номер кабеля", "Шкаф", "Откуда", "Куда"),
             [(c.number, code, c.source, c.target) for c, code in analysis.intra],
             (20, 20, 26, 26),
-        ),
-        ReportSheet(
-            "Короткие",
-            ("Номер кабеля", "Длина (м)", "Откуда", "Куда"),
-            [(c.number, _length(c.length), c.source, c.target) for c in analysis.short],
-            (20, 12, 26, 26),
         ),
         ReportSheet(
             "Демонтируемые",

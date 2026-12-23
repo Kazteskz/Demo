@@ -35,7 +35,7 @@ _NO_PREFIX_WORDS = (
 @dataclass(frozen=True)
 class Cable:
     """Кабель КЖ, новый (номер со «*») или существующий: номер, марка, жильность, адреса
-    «Откуда»/«Куда», примечание и проектная длина (м; None — пусто или не число)."""
+    «Откуда»/«Куда» и примечание."""
 
     number: str
     brand: str
@@ -43,7 +43,6 @@ class Cable:
     source: str
     target: str
     note: str
-    length: float | None = None
 
 
 def node_code(address: str) -> str:
@@ -57,6 +56,11 @@ def node_code(address: str) -> str:
     text = text[min(starts) :] if starts else text
     match = _NODE_RE.match(text)
     return (match.group(1) if match else text.split("-", 1)[0]).strip()
+
+
+def cabinet_keys(source: str, target: str) -> tuple[str, ...]:
+    """Коды шкафов на концах кабеля для правил: латиницей, в верхнем регистре; пустые адреса пропущены."""
+    return tuple(key for key in (code_key(node_code(source)), code_key(node_code(target))) if key)
 
 
 def same_cabinet(source: str, target: str) -> bool:
@@ -149,7 +153,6 @@ class Analysis:
     nodes: dict[str, Node] = field(default_factory=dict)
     schemes: list[Scheme] = field(default_factory=list)
     intra: list[tuple[Cable, str]] = field(default_factory=list)  # (кабель, код шкафа)
-    short: list[Cable] = field(default_factory=list)  # длина в диапазоне «short_cables»
     dismantled: list[Cable] = field(default_factory=list)
     no_endpoint: list[Cable] = field(default_factory=list)
     unassigned: list[Cable] = field(default_factory=list)
@@ -184,9 +187,9 @@ def _scheme(
 
 def analyze(cables: Sequence[Cable], directory: Directory, rules: SchemeRules) -> Analysis:
     """Раскладывает новые и существующие кабели: демонтируемые, без шкафа «Откуда»/«Куда»,
-    внутри шкафа (=X00+W1-B4-P2 → =X00+W1-B41), короткие
-    (длина в «short_cables», 1,5–2 м), по схемам (иначе — «Нераспределенные»).
+    внутри шкафа (=X00+W1-B4-P2 → =X00+W1-B41), остальные — по схемам (иначе — «Нераспределенные»).
 
+    Кабель между разными шкафами на схеме есть всегда, при любой длине (решение пользователя).
     Сумма всех разделов равна числу кабелей (проверка баланса в отчёте).
     """
     analysis = Analysis(total=len(cables), existing=sum(is_existing(c) for c in cables))
@@ -207,10 +210,7 @@ def analyze(cables: Sequence[Cable], directory: Directory, rules: SchemeRules) -
         if a == b:
             analysis.intra.append((cable, analysis.nodes[a].code))
             continue
-        if rules.is_short(cable.length):
-            analysis.short.append(cable)
-            continue
-        index = rules.classify(cable.brand, cable.cores)
+        index = rules.classify(cable.brand, cable.cores, cable.number, (a, b))
         if index is None:
             analysis.unassigned.append(cable)
             index = len(rules.rules)
@@ -224,7 +224,7 @@ def analyze(cables: Sequence[Cable], directory: Directory, rules: SchemeRules) -
             analysis.schemes.append(_scheme(rule.name, rule.file, pairs, analysis.nodes))
     if by_scheme[-1]:
         analysis.schemes.append(_scheme(UNASSIGNED_NAME, UNASSIGNED_FILE, by_scheme[-1], analysis.nodes))
-    # Шкафы внутришкафных и коротких кабелей на схемы не попадают — в списке шкафов они не нужны
+    # Шкафы внутришкафных кабелей на схемы не попадают — в списке шкафов они не нужны
     used = {k for s in analysis.schemes for k in s.nodes}
     analysis.nodes = {k: n for k, n in analysis.nodes.items() if k in used}
     return analysis

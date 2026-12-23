@@ -1,10 +1,11 @@
-"""Деление кабелей на схемы (Оптика, Коммуникации, Медь) по марке и жильности.
+"""Деление кабелей на схемы (Оптика, Коммуникации, Медь) по марке, жильности, номеру и шкафам.
 
 Правила — в том же файле, что и монтажные единицы (раздел «schemes»): у схемы название, имя файла и шаблоны
-марки и жильности. Подходит первая схема, у которой совпал шаблон марки или жильности.
+марки, жильности, номера кабеля и кода шкафа. Подходит первая схема, у которой совпал любой шаблон.
 """
 
 import re
+from collections.abc import Sequence
 from dataclasses import dataclass
 
 from pydantic import BaseModel, ValidationError
@@ -17,26 +18,21 @@ UNASSIGNED_FILE = "Схема_Нераспределенные"
 
 
 class SchemeRuleModel(BaseModel):
-    """Правило из файла: название схемы, имя файла без расширения, шаблоны марки и жильности."""
+    """Правило из файла: название схемы, имя файла без расширения, шаблоны марки, жильности, номера
+    кабеля и кода шкафа на любом его конце."""
 
     name: str
     file: str
     brand: list[str] = []
     cores: list[str] = []
-
-
-class ShortCablesModel(BaseModel):
-    """Диапазон проектной длины (м, включительно): такие кабели на схемы не выводятся (перемычки)."""
-
-    min: float
-    max: float
+    number: list[str] = []
+    address: list[str] = []
 
 
 class SchemesModel(BaseModel):
-    """Раздел «schemes» файла правил; порядок — порядок проверки. «short_cables» — необязательный."""
+    """Раздел «schemes» файла правил; порядок — порядок проверки."""
 
     schemes: list[SchemeRuleModel]
-    short_cables: ShortCablesModel | None = None
 
 
 @dataclass(frozen=True)
@@ -47,6 +43,8 @@ class SchemeRule:
     file: str
     brand: tuple[re.Pattern[str], ...]
     cores: tuple[re.Pattern[str], ...]
+    number: tuple[re.Pattern[str], ...]
+    address: tuple[re.Pattern[str], ...]
 
 
 @dataclass(frozen=True)
@@ -54,16 +52,17 @@ class SchemeRules:
     """Правила всех схем по порядку проверки."""
 
     rules: tuple[SchemeRule, ...]
-    short: tuple[float, float] | None = None  # (от, до) м; None — по длине не исключать
 
-    def is_short(self, length: float | None) -> bool:
-        """Кабель короткий (длина в диапазоне «short_cables») — на схемы не выводится."""
-        return self.short is not None and length is not None and self.short[0] <= length <= self.short[1]
-
-    def classify(self, brand: str, cores: str) -> int | None:
+    def classify(self, brand: str, cores: str, number: str = "", cabinets: Sequence[str] = ()) -> int | None:
         """Индекс первой подходящей схемы; None — марка нераспознана (кабель пойдёт в «Нераспределенные»)."""
         for index, rule in enumerate(self.rules):
-            if any(p.search(brand) for p in rule.brand) or any(p.search(cores) for p in rule.cores):
+            checks = (
+                (rule.brand, (brand,)),
+                (rule.cores, (cores,)),
+                (rule.number, (number,)),
+                (rule.address, cabinets),
+            )
+            if any(p.search(text) for patterns, texts in checks for p in patterns for text in texts):
                 return index
         return None
 
@@ -82,10 +81,7 @@ def _compile(scheme: str, patterns: list[str]) -> tuple[re.Pattern[str], ...]:
 
 
 def parse_schemes(data: object) -> SchemeRules:
-    """Правила схем: {"schemes": [{"name", "file", "brand", "cores"}], "short_cables": {"min", "max"}}.
-
-    «short_cables» необязателен: без него по длине ничего не исключается.
-    """
+    """Правила схем: {"schemes": [{"name", "file", "brand", "cores", "number", "address"}]}."""
     try:
         model = SchemesModel.model_validate(data)
     except ValidationError as exc:
@@ -95,8 +91,14 @@ def parse_schemes(data: object) -> SchemeRules:
         ) from exc
     return SchemeRules(
         tuple(
-            SchemeRule(s.name, s.file, _compile(s.name, s.brand), _compile(s.name, s.cores))
+            SchemeRule(
+                s.name,
+                s.file,
+                _compile(s.name, s.brand),
+                _compile(s.name, s.cores),
+                _compile(s.name, s.number),
+                _compile(s.name, s.address),
+            )
             for s in model.schemes
-        ),
-        (model.short_cables.min, model.short_cables.max) if model.short_cables else None,
+        )
     )

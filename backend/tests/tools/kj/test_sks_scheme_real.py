@@ -51,6 +51,26 @@ def test_default_rules_load() -> None:
     rules, issues = load_rules()
     assert issues == [] and rules is not None
     assert rules.groups.classify("=HRS-03*") is not None
+    cases = {  # номера со скриншотов КЖ ПС Мусрепов, «WS и W8 — оптика, WB — метеостанция»
+        ("=D00-WS4*", "=X00+W1", "=X00+A_PATCH"): "Оптические кабели",
+        ("=D00-WS22", "=X00+C_PATCH", "=H03+U1"): "Оптические кабели",
+        ("=E05-W801a", "=X00+A_PATCH", "=E01+U1"): "Оптические кабели",
+        ("=D00-W5", "=X00+A_PATCH", "=E01+U1"): "Оптические кабели",
+        ("=D00-WB600*", "=X00+EXT", "=X00+W1"): "MODBUS RTU. Сеть передачи данных с Метеостанцией",
+        ("=D00-WB200*", "=X00+EXT", "=X00+W1"): "MODBUS RTU. Сеть передачи данных с Метеостанцией",
+        (
+            "=D00-WB200*",
+            "=X00+W1",
+            "=X00+W1",
+        ): "МЭК 60870-5-103. Сеть передачи данных с изм. датчиков SIMEAS T",
+        ("=D00-WS3*", "=X00+W1", "=X00+A_PATCH"): (
+            "МЭК 60870-5-103. Сеть передачи данных с изм. датчиков SIMEAS T"
+        ),
+        ("=D00-WS1*", "=X00+W1", "=X00+A_PATCH"): "МЭК 60870-5-103. Сеть передачи данных REG-DA",
+    }
+    for (number, *cabinets), name in cases.items():
+        found = rules.groups.classify(number, cabinets)
+        assert found is not None and found.name == name, number
     assert rules.schemes.rules[rules.schemes.classify("509427", "8x0,25") or 0].name == "Коммуникации"
 
 
@@ -76,8 +96,6 @@ def test_real_pdf(tmp_path: Path) -> None:
         1,
         97,
     )
-    # Все 1,5-метровые перемычки колец (W2R02, W2R04 …) — внутри одного шкафа; коротких между шкафами нет
-    assert analysis.short == []
     assert any(c.number == "=D00-WB200*" for c, _ in analysis.intra)  # =X00+W1-B4-P2 → =X00+W1-B41
     assert [s.name for s in analysis.schemes] == ["Оптика", "Коммуникации", "Медь"]
     matches = {n.code: n.match for n in analysis.nodes.values()}
