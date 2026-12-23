@@ -8,6 +8,7 @@ from app.domain.tools.kj.sks_scheme.directory import (
     MatchKind,
     code_key,
     parse_directory,
+    split_codes,
 )
 from app.domain.tools.kj.sks_scheme.drawing import Polyline
 from app.domain.tools.kj.sks_scheme.groups import parse_groups
@@ -71,6 +72,35 @@ def test_node_code() -> None:
 def test_code_key() -> None:
     assert code_key("+В_Patch") == code_key("+B_PATCH")
     assert code_key("=X00+B PATCH") == "=X00+B_PATCH"
+    assert code_key("=B-014+U1") == code_key("=B_014+U1")
+
+
+def test_split_codes() -> None:
+    assert split_codes("=B00+228P (по SAS 2014)\n=B00+229P (по SAS 2007)") == ["=B00+228P", "=B00+229P"]
+    assert split_codes("=B-023+U1 (фото)\n'=B023+U13 (по SAS 2014)") == ["=B-023+U1", "=B023+U13"]
+    assert split_codes("=X00+B PATCH") == ["=X00+B PATCH"]
+    assert split_codes("+A_Patch") == ["+A_Patch"]
+    assert split_codes("-") == split_codes("") == []
+
+
+def test_code_with_remark_and_shared_cell() -> None:
+    cabinets = [
+        ["Присоединение", "Полное наименование в проекте PAS"],
+        ["=B00+228P (по SAS 2014)\n=B00+229P (по SAS 2007)", "ОПУ: Шкаф ПРМ №516"],
+        ["=B00+228P (по SAS 2014)", "ОПУ: Шкаф ПРМ №692"],
+        ["=B-014+U1", "ОПУ: Шкаф АТ-1"],
+        ["=B00+239P", "ОПУ:"],
+    ]
+    d, problems = parse_directory({"Шкафы": cabinets, "Помещения": ROOMS})
+    assert d is not None
+    names = {c: m.entry.name for c in ("=B00+228P", "=B00+229P", "=B_014+U1") if (m := d.find(c))}
+    # 228P — из строки, где этот код единственный; строка с двумя кодами — в предупреждении
+    assert names == {"=B00+228P": "Шкаф ПРМ №692", "=B00+229P": "Шкаф ПРМ №516", "=B_014+U1": "Шкаф АТ-1"}
+    assert [(p.code, p.row, p.value) for p in problems] == [("dir.duplicate", 2, "=B00+228P")]
+    analysis = analyze([cable("=B00-W1*", "=B_014+U1-X1", "=B00+239P-X1", "КВВГ")], d, RULES)
+    assert [(i.code, i.value) for i in issues(analysis) if i.column == "Шкаф"] == [
+        ("sks.no_name", "=B00+239P")
+    ]
 
 
 def test_find_order_and_suffix_only_without_installation() -> None:

@@ -5,12 +5,13 @@
 нет на «Шкафах» («=D00+RR»).
 
 Код шкафа сравнивается по ключу (code_key): буквы кириллицы, похожие на латинские, заменяются латинскими,
-регистр и пробелы не важны. Русские названия выводятся как в справочнике, без исправлений.
+регистр и пробелы не важны, «-» и «_» — один знак. В ячейке кода бывает приписка в скобках и несколько кодов
+одного шкафа (split_codes). Русские названия выводятся как в справочнике, без исправлений.
 """
 
 import re
 from collections.abc import Iterable
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from enum import StrEnum
 
 from app.core.issues import Issue, Severity
@@ -33,12 +34,24 @@ _HINT = "Нужен справочник «<ПС>. Наименование шк
 
 # Кириллица → похожая латиница (только для кодов: «+В_Patch» = «+B_PATCH»)
 _CODE_HOMOGLYPHS = str.maketrans("АВЕКМНОРСТХаеорсухкм", "ABEKMHOPCTXaeopcyxkm")
-_SPACES_RE = re.compile(r"\s+")
+_SEPARATORS_RE = re.compile(r"[\s-]+")
+_REMARK_RE = re.compile(r"\([^()]*\)")  # приписка к коду: «(по SAS 2014)», «(фото)»
+# Граница между кодами в одной ячейке: перед «=» (с апострофом или без), с новой строки — и перед «+»
+_NEXT_CODE_RE = re.compile(r"[\s,;/]+(?=['’]?=)|\s*\n\s*(?=\+)")
 
 
 def code_key(code: str) -> str:
-    """Ключ для сравнения кодов: латиница вместо двойников, верхний регистр, пробелы внутри → «_»."""
-    return _SPACES_RE.sub("_", clean(code).translate(_CODE_HOMOGLYPHS).strip()).upper()
+    """Ключ для сравнения кодов: латиница вместо двойников, верхний регистр, пробелы и «-» внутри → «_»
+    («=B-014+U1» = «=B_014+U1»)."""
+    return _SEPARATORS_RE.sub("_", clean(code).translate(_CODE_HOMOGLYPHS).strip()).upper()
+
+
+def split_codes(text: str) -> list[str]:
+    """Коды шкафа из ячейки справочника без приписок в скобках и апострофов: «=B00+228P (по SAS 2014)
+    =B00+229P (по SAS 2007)» → оба кода. Пустая ячейка и заглушка «-» — пустой список."""
+    parts = _NEXT_CODE_RE.split(_REMARK_RE.sub(" ", clean(text)))
+    codes = [part.strip(" \t\r\n'’") for part in parts]
+    return [code for code in codes if any(ch.isalnum() for ch in code)]
 
 
 def suffix_key(key: str) -> str | None:
@@ -119,27 +132,31 @@ def _split_full_name(full: str) -> tuple[str, str]:
 def _store(
     entries: Iterable[DirectoryEntry], target: dict[str, DirectoryEntry], column: str | None
 ) -> list[Issue]:
-    """Записи в target по ключу кода. Строки без кода или с «-» пропускаются; повтор кода с другими данными —
-    предупреждение (одинаковые повторы — молча), остаётся первая запись."""
+    """Записи в target по каждому коду из ячейки (split_codes); строки без кода пропускаются.
+
+    Повтор кода с другими данными — предупреждение (одинаковые повторы — молча). Остаётся запись, где этот код
+    в ячейке единственный (у остальных он — прежний или соседний), а если такой нет — первая.
+    """
+    coded = [(entry, split_codes(entry.code)) for entry in entries]
     issues: list[Issue] = []
-    for entry in entries:
-        if not any(ch.isalnum() for ch in entry.code):  # пусто или заглушка «-»
-            continue
-        previous = target.setdefault(code_key(entry.code), entry)
-        if (previous.room, previous.name) != (entry.room, entry.name):
-            issues.append(
-                Issue(
-                    severity=Severity.WARNING,
-                    code="dir.duplicate",
-                    message="Код повторяется с другим помещением или названием: в КЖ и на схеме будет первая "
-                    "запись. Оставьте в справочнике одну.",
-                    sheet=entry.sheet,
-                    row=entry.row,
-                    column=column,
-                    value=entry.code,
+    for entry, codes in sorted(coded, key=lambda item: len(item[1]) > 1):
+        for code in codes:
+            previous = target.setdefault(code_key(code), replace(entry, code=code))
+            if (previous.room, previous.name) != (entry.room, entry.name):
+                issues.append(
+                    Issue(
+                        severity=Severity.WARNING,
+                        code="dir.duplicate",
+                        message="Код повторяется с другим помещением или названием: в КЖ и на схеме будет "
+                        "запись, где этот код в ячейке единственный, а если такой нет — первая. Оставьте в "
+                        "справочнике одну.",
+                        sheet=entry.sheet,
+                        row=entry.row,
+                        column=column,
+                        value=code,
+                    )
                 )
-            )
-    return issues
+    return sorted(issues, key=lambda issue: issue.row or 0)
 
 
 def _read_cabinets(rows: Rows, target: dict[str, DirectoryEntry]) -> list[Issue]:

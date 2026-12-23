@@ -245,6 +245,17 @@ def issues(analysis: Analysis) -> list[Issue]:
                     value=node.code,
                 )
             )
+        elif not node.match.entry.name:
+            result.append(
+                Issue(
+                    severity=Severity.WARNING,
+                    code="sks.no_name",
+                    message="Шкаф есть в справочнике, но без названия: в КЖ и на схеме будут только "
+                    "помещение и код. Допишите название в столбце «Полное наименование в проекте PAS».",
+                    column="Шкаф",
+                    value=node.code,
+                )
+            )
     for cable in analysis.unassigned:
         result.append(
             Issue(
@@ -282,7 +293,7 @@ def autofixes(analysis: Analysis) -> list[tuple[str, str, str]]:
         if match.kind is MatchKind.SUFFIX:
             notes.append("найден по части после «+»")
         if code_key(match.entry.code) != match.entry.code.upper() or code_key(node.code) != node.code.upper():
-            notes.append("буквы кириллицы или пробелы в коде заменены")
+            notes.append("код записан иначе: буквы кириллицы, пробелы или «-» вместо «_»")
         elif match.kind is not MatchKind.SUFFIX and match.entry.code != node.code:
             notes.append("код записан в другом регистре")
         if notes:
