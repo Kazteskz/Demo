@@ -87,11 +87,17 @@ def _place(
 
 
 def fit(
-    groups: Sequence[Sequence[Variant]], width: float, height: float, gap: float, bottom: float
+    groups: Sequence[Sequence[Variant]],
+    width: float,
+    height: float,
+    gap: float,
+    bottom: float,
+    step_at: float,
 ) -> tuple[float, list[Placed]]:
     """Наибольший масштаб (не больше 1), при котором группы помещаются в width × height, и их места.
 
     Места — в координатах до уменьшения; снизу остаётся полоса bottom под примечание.
+    step_at — масштаб, который проверяется обязательно (наименьший для читаемого текста).
     """
     orders = [sorted(groups, key=lambda g, size=size: -min(size(v) for v in g)) for size in _ORDERS]
     scale = 1.0
@@ -101,4 +107,5 @@ def fit(
             if placed is not None:
                 lowest = min((y for _, _, y in placed), default=0.0)  # примечание — сразу под схемой
                 return scale, [(variant, x, y - lowest + bottom) for variant, x, y in placed]
-        scale *= _STEP
+        following = scale * _STEP
+        scale = step_at if following < step_at < scale else following

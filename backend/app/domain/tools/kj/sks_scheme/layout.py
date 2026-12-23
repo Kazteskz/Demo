@@ -916,16 +916,19 @@ def _variants(keys: list[str], bundles: list[Bundle], nodes: dict[str, Node]) ->
     return result
 
 
-def build(scheme: Scheme, nodes: dict[str, Node]) -> Drawing:
+def build(scheme: Scheme, nodes: dict[str, Node], notes: Sequence[str] = ()) -> Drawing:
     """Чертёж схемы в мм, по середине прямоугольника FRAME_W × FRAME_H от точки (0, 0),
     не ближе FRAME_MARGIN к его краям; углы прямоугольника отмечены.
 
     Из вариантов раскладки групп шкафов выбираются те, при которых схему приходится уменьшать меньше всего;
-    масштаб — в Drawing.scale (1 — без уменьшения).
+    масштаб — в Drawing.scale (1 — без уменьшения). notes — строки под условными обозначениями (длинные
+    переносятся). Деление на листы — sheets.split.
     """
     existing = any(is_existing(c) for b in scheme.bundles for c in b.cables)
-    legend = f"{LEGEND}\n{LEGEND_EXIST}" if existing else LEGEND
-    note = Text(0, 0, legend, TEXT_H, LABELS.name, attach="bottom_left")
+    lines = [LEGEND, LEGEND_EXIST] if existing else [LEGEND]
+    for text in notes:
+        lines += wrap(text, TEXT_H, FRAME_W - 2 * FRAME_MARGIN) or [""]
+    note = Text(0, 0, "\n".join(lines), TEXT_H, LABELS.name, attach="bottom_left")
     _, bottom, _, top = bounds([note])
     groups = []
     for keys in _components(scheme):
@@ -937,6 +940,7 @@ def build(scheme: Scheme, nodes: dict[str, Node]) -> Drawing:
         FRAME_H - 2 * FRAME_MARGIN,
         COMPONENT_GAP,
         top - bottom + LEGEND_GAP,
+        MIN_TEXT / TEXT_H,
     )
     entities: list[Entity] = [moved(note, 0, -bottom, scale)]
     for variant, x, y in placed:

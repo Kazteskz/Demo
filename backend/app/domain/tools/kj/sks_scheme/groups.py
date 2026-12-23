@@ -8,6 +8,8 @@
 - Вместо строки шаблон может быть записью {"number": …, "address": …}: address ищется в кодах шкафов
   «Откуда» и «Куда» («=X00+A_PATCH»). Указаны оба — должны совпасть оба, такой шаблон проверяется
   раньше остальных; только address — после всех номеров, но до запасных групп.
+- «room»: шаблон помещения. Такая группа называется помещением из справочника шкафов («КРУН-10кВ»), см.
+  journal.name_by_room; name — если помещение не нашлось.
 - «fallback»: true — запасная группа: проверяется после всех остальных (например, «все W с тремя цифрами»),
   но в КЖ стоит на своём месте по порядку.
 """
@@ -43,6 +45,7 @@ class GroupRuleModel(BaseModel):
     name: str
     patterns: list[str | PatternModel]
     fallback: bool = False
+    room: str | None = None
 
 
 class RulesModel(BaseModel):
@@ -85,6 +88,7 @@ class GroupRule:
     name: str
     patterns: tuple[Pattern, ...]
     fallback: bool = False
+    room: re.Pattern[str] | None = None
 
 
 @dataclass(frozen=True)
@@ -156,5 +160,5 @@ def parse_groups(data: object) -> MountGroups:
                     "с номером, например «^=D00-W([1-9]|10)R\\d»."
                 )
             compiled.append(pattern)
-        rules.append(GroupRule(group.name, tuple(compiled), group.fallback))
+        rules.append(GroupRule(group.name, tuple(compiled), group.fallback, _compile(group.name, group.room)))
     return MountGroups(tuple(rules))

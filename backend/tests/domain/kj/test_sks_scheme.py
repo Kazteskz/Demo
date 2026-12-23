@@ -2,12 +2,14 @@
 
 import pytest
 
+from app.domain.tools.kj.sks_scheme.directory import parse_directory
 from app.domain.tools.kj.sks_scheme.groups import OTHER_GROUP, RulesError, parse_groups
 from app.domain.tools.kj.sks_scheme.journal import (
     PageTables,
     build,
     cable_number,
     clean_text,
+    name_by_room,
     parse_length,
     read_cables,
     without_wop,
@@ -222,3 +224,29 @@ def test_wop_cables_are_kept_without_warnings() -> None:
     assert journal is not None
     assert [c.number for c in journal.groups[0][1]] == ["WOP100**", "=WOP101*", "=D00-WOP1", "=XYZ-1*"]
     assert [i.value for i in without_wop(issues)] == ["=XYZ-1* (=X00+W1-X1 → =W00+N2-X1)"]
+
+
+def test_cells_group_is_named_by_room() -> None:
+    rules = parse_groups({"groups": [{"name": "КРУН или ЗРУ", "patterns": ["-WCB"], "room": "КРУ|ЗРУ"}]})
+    journal, _ = build(
+        [page(row("(=K102+S1-WCB1)", "=K102+S1-XR1", "=K10+U1-A1"), row("(=K103+S1-WCB1)", "=K103+S1-X1"))],
+        rules,
+    )
+    assert journal is not None
+
+    def groups(*cabinets: tuple[str, str]) -> tuple[list[tuple[str, int]], list[str]]:
+        header = ["Присоединение", "Полное наименование в проекте PAS"]
+        directory, _ = parse_directory({"Шкафы": [header, *map(list, cabinets)]})
+        assert directory is not None
+        named, issues = name_by_room(journal, rules, directory)
+        return [(name, len(cables)) for name, cables in named.groups], [i.code for i in issues]
+
+    relay = ("=K10+U1", "ОПУ. РЩ: Шкаф СВ-10кВ")
+    # Ячеек в справочнике нет, но помещение ячеек в нём одно
+    assert groups(relay, ("+D_Patch", "КРУН-10кВ: Оптический бокс")) == ([("КРУН-10кВ", 2)], [])
+    # Помещений два: у каждой ячейки своё
+    assert groups(("=K102+S1", "ЗРУ-10кВ: яч. 102"), ("=K103+S1", "КРУН-6кВ: яч. 103")) == (
+        [("ЗРУ-10кВ", 1), ("КРУН-6кВ", 1)],
+        [],
+    )
+    assert groups(relay) == ([("КРУН или ЗРУ", 2)], ["kj.room", "kj.room"])

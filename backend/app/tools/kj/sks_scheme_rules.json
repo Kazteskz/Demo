@@ -82,6 +82,14 @@
       ]
     },
     {
+      "name": "КРУН или ЗРУ",
+      "patterns": [
+        "^=K[^-]*-W[CD]B\\d",
+        "^=W[CD]B\\d"
+      ],
+      "room": "КРУ|ЗРУ"
+    },
+    {
       "name": "Патч-корды Ethernet",
       "patterns": [
         "^=D00-WE\\d"

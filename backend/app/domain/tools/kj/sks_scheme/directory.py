@@ -98,6 +98,11 @@ class Directory:
             return Match(self.by_suffix[suffix], MatchKind.SUFFIX)
         return None
 
+    def room_names(self) -> list[str]:
+        """Помещения справочника без повторов, в порядке листов."""
+        entries = [*self.cabinets.values(), *self.rooms.values()]
+        return list(dict.fromkeys(entry.room for entry in entries if entry.room))
+
 
 _TRAILING_CODE_RE = re.compile(r"\s+=\S*\+\S+$")  # «+A_Patch» остаётся: так в справочнике заказчика
 

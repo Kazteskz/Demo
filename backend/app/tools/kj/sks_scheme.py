@@ -9,7 +9,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from app.core.issues import Issue, Severity, has_errors, tag_file
-from app.domain.tools.kj.sks_scheme import drawing, journal, layout, links, report
+from app.domain.tools.kj.sks_scheme import drawing, journal, layout, links, report, sheets
 from app.domain.tools.kj.sks_scheme.directory import Directory, parse_directory
 from app.domain.tools.kj.sks_scheme.groups import MountGroups, RulesError, parse_groups
 from app.domain.tools.kj.sks_scheme.schemes import SchemeRules, parse_schemes
@@ -44,7 +44,7 @@ class SchemeData:
     journal: journal.Journal
     analysis: links.Analysis
     directory: Directory
-    drawings: list[tuple[str, drawing.Drawing]]  # имя файла без расширения и чертёж схемы
+    drawings: list[tuple[str, drawing.Drawing]]  # имя файла без расширения и чертёж схемы или её листа
 
 
 def _error(code: str, message: str) -> Issue:
@@ -110,6 +110,30 @@ def _read_directory(path: Path) -> tuple[Directory | None, list[Issue]]:
         return None, issues
     directory, dir_issues = parse_directory(sheets)
     return directory, issues + dir_issues
+
+
+def _draw(analysis: links.Analysis) -> tuple[list[tuple[str, drawing.Drawing]], list[Issue]]:
+    """Чертежи всех схем с именами файлов; схема, разделённая на листы, — «…_лист_1», «…_лист_2» и
+    предупреждение."""
+    drawings: list[tuple[str, drawing.Drawing]] = []
+    issues: list[Issue] = []
+    for scheme in analysis.schemes:
+        plans = sheets.split(scheme, analysis.nodes)
+        if len(plans) == 1:
+            drawings.append((scheme.file, plans[0]))
+            continue
+        drawings += [(f"{scheme.file}_лист_{n}", plan) for n, plan in enumerate(plans, 1)]
+        issues.append(
+            Issue(
+                severity=Severity.WARNING,
+                code="sks.sheets",
+                message=f"Схема не помещается в {layout.FRAME_W:g} × {layout.FRAME_H:g} мм с читаемым "
+                "текстом и разделена на листы, у каждого свой файл. Каждый кабель — на одном листе; шкафы, "
+                "связи которых попали на разные листы, повторяются: под схемой написано, где продолжение.",
+                value=f"{scheme.file}, листов: {len(plans)}",
+            )
+        )
+    return drawings, issues
 
 
 def _small_text(drawings: list[tuple[str, drawing.Drawing]]) -> list[Issue]:
@@ -189,17 +213,19 @@ class SksSchemeTool(PreparedTool[SchemeData]):
         issues += tag_file(journal.without_wop(kj_issues), KJ_LABEL) + tag_file(dir_issues, DIRECTORY_LABEL)
         if result is None or directory is None or has_errors(issues):
             return Prepared(issues)
+        result, room_issues = journal.name_by_room(result, rules.groups, directory)
+        issues += tag_file(room_issues, KJ_LABEL)
         cables = [from_journal(c) for _, group in result.groups for c in group]
         analysis = links.analyze(cables, directory, rules.schemes)
-        drawings = [(s.file, layout.build(s, analysis.nodes)) for s in analysis.schemes]
-        issues += journal.without_wop(links.issues(analysis)) + _small_text(drawings)
+        drawings, sheet_issues = _draw(analysis)
+        issues += journal.without_wop(links.issues(analysis)) + sheet_issues + _small_text(drawings)
         return Prepared(issues, SchemeData(result, analysis, directory, drawings))
 
     def produce(
         self, data: SchemeData, files: dict[str, ToolFile], out_dir: Path, params: Params
     ) -> list[Path]:
         """КЖ в Excel (все кабели журнала; имя — как у входного файла),
-        «Схема_<…>.dxf» на каждую схему с кабелями и «Отчет_проверки.xlsx»."""
+        «Схема_<…>.dxf» на каждую схему с кабелями (большая — по листам) и «Отчет_проверки.xlsx»."""
         outputs: list[Path] = []
 
         def describe(address: str) -> str:

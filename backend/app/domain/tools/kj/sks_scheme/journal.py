@@ -12,6 +12,7 @@ from dataclasses import dataclass
 
 from app.core.issues import Issue, Severity
 from app.domain.kj.text import INVISIBLE_RE, add_brackets, strip_brackets
+from app.domain.tools.kj.sks_scheme.directory import Directory
 from app.domain.tools.kj.sks_scheme.groups import OTHER_GROUP, GroupMatch, MountGroups
 from app.domain.tools.kj.sks_scheme.links import cabinet_keys, natural_key, same_cabinet
 
@@ -316,6 +317,45 @@ def group_by_units(
     for name, found in by_rules:
         groups.setdefault(name, []).extend(found)
     return list(groups.items()), issues
+
+
+def _cable_rooms(cable: JournalCable, room: re.Pattern[str], directory: Directory) -> list[str]:
+    """Подходящие помещения шкафов на концах кабеля, без повторов."""
+    matches = [directory.find(key) for key in cabinet_keys(cable.source, cable.target)]
+    return list(dict.fromkeys(m.entry.room for m in matches if m and room.search(m.entry.room)))
+
+
+def name_by_room(journal: Journal, rules: MountGroups, directory: Directory) -> tuple[Journal, list[Issue]]:
+    """Группы с правилом «room» — по помещению из справочника: кабели ячеек — в «КРУН-10кВ» или «ЗРУ-10кВ».
+
+    Помещение — у шкафов кабеля, а если их нет в справочнике — единственное подходящее во всём справочнике.
+    Не нашлось — название из правил и предупреждение на каждый кабель.
+    """
+    by_name = {rule.name: rule.room for rule in rules.rules if rule.room}
+    groups: list[tuple[str, list[JournalCable]]] = []
+    issues: list[Issue] = []
+    for name, cables in journal.groups:
+        room = by_name.get(name)
+        if room is None:
+            groups.append((name, cables))
+            continue
+        common = [r for r in directory.room_names() if room.search(r)]
+        found: dict[str, list[JournalCable]] = {}
+        for cable in cables:
+            rooms = _cable_rooms(cable, room, directory) or common
+            if len(rooms) != 1:
+                issues.append(
+                    _issue(
+                        Severity.WARNING,
+                        "kj.room",
+                        "По справочнику шкафов не понять, в каком помещении ячейки этого кабеля (КРУ, КРУН "
+                        f"или ЗРУ): кабель попадёт в «{name}». Добавьте ячейки в справочник.",
+                        f"{cable.number} ({_route(cable)})",
+                    )
+                )
+            found.setdefault(rooms[0] if len(rooms) == 1 else name, []).append(cable)
+        groups += found.items()
+    return Journal(groups=groups), issues
 
 
 def build(pages: Sequence[PageTables], rules: MountGroups) -> tuple[Journal | None, list[Issue]]:
