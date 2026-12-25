@@ -512,7 +512,7 @@ npm run gen:api                       # после изменения API: opena
 ```
 
 Windows (офисный ПК): `scripts/windows/*.cmd` → `app.ps1` (UTF-8 с BOM, иначе PowerShell 5.1 портит русский; `.cmd` — только
-ASCII), инструкция — `deploy/windows/README.md`. Имена файлов результата,
+ASCII), инструкция — `README.md`, «Запуск на Windows 10/11». Имена файлов результата,
 собранные из данных (лист, подстанция), — через `core/filenames.safe_name`: Windows запрещает больше знаков.
 
 Прод: `npm run build`, затем `python -m app.serve` — бэкенд сам раздаёт `frontend/dist` (все не-`/api` пути → `index.html`).
