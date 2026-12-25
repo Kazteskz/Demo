@@ -1,0 +1,8 @@
+# Окончания строк одинаковы на macOS, Linux и Windows: иначе prettier и shell-скрипты ломаются после git clone
+* text=auto eol=lf
+# Скрипты Windows — наоборот, только с CRLF
+*.cmd text eol=crlf
+*.ps1 text eol=crlf
+*.png binary
+*.ttf binary
+*.xlsx binary

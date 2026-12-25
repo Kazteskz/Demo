@@ -14,7 +14,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 раздел «Смета» с «10 Раскладка затрат» (`cost-breakdown`) и общий механизм заданий. «11 Создание КЖ и СКС схем» (`sks-scheme`) —
 готов: PDF → Excel, схемы DXF (лучевая компоновка). «Оформление А3» (`a3-format`) — готов. Раздел «Обследование» с
 «Книгой обследования» (`survey-book`), «Нарезкой книги обследования» (`survey-split`) и «Сверкой файлов
-обследования» (`survey-merge`) — готовы. Остальные инструменты, БД/Alembic и `scripts/` запуска — ещё нет.
+обследования» (`survey-merge`) — готовы. Остальные инструменты и БД/Alembic — ещё нет.
 
 ## Язык
 
@@ -510,6 +510,10 @@ npm run build && npm run lint && npm test
 npx vitest run src/path/file.test.ts -t "имя"   # один тест
 npm run gen:api                       # после изменения API: openapi.json → src/shared/api/schema.d.ts
 ```
+
+Windows (офисный ПК): `scripts/windows/*.cmd` → `app.ps1` (UTF-8 с BOM, иначе PowerShell 5.1 портит русский; `.cmd` — только
+ASCII), инструкция — `deploy/windows/README.md`. Имена файлов результата,
+собранные из данных (лист, подстанция), — через `core/filenames.safe_name`: Windows запрещает больше знаков.
 
 Прод: `npm run build`, затем `python -m app.serve` — бэкенд сам раздаёт `frontend/dist` (все не-`/api` пути → `index.html`).
 Если `uv` не в PATH: `python3 -m pip install --user uv` (ставится в `~/Library/Python/3.12/bin`).

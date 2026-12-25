@@ -7,6 +7,8 @@ import uuid
 from pathlib import Path
 from typing import Any
 
+from app.core.filenames import safe_name
+
 _JOB_ID_RE = re.compile(r"^[0-9a-f]{32}$")
 
 
@@ -72,7 +74,7 @@ class JobStorage:
 
 
 def safe_filename(filename: str) -> str:
-    """Только имя файла без каталогов и управляющих символов, в NFC (macOS присылает NFD); пустое — «file»."""
-    name = Path(unicodedata.normalize("NFC", filename).replace("\\", "/")).name
-    name = re.sub(r"[\x00-\x1f]", "", name).strip()
-    return name if name not in ("", ".", "..") else "file"
+    """Только имя файла без каталогов, допустимое и в Windows (safe_name), в NFC (macOS присылает NFD);
+    пустое — «file»."""
+    name = unicodedata.normalize("NFC", filename).replace("\\", "/").rstrip("/").rsplit("/", 1)[-1]
+    return safe_name(re.sub(r"[\x00-\x1f]", "", name)) or "file"

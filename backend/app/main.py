@@ -1,5 +1,9 @@
 """Сборка FastAPI-приложения: роутеры, обработка AppError и раздача собранного фронтенда."""
 
+import mimetypes
+import os
+from pathlib import Path
+
 from fastapi import FastAPI, Request
 from fastapi.responses import FileResponse, JSONResponse
 
@@ -8,11 +12,22 @@ from app.core.config import get_settings
 from app.core.errors import AppError, NotFoundError
 from app.tools.catalog import register_all
 
+# Типы файлов фронтенда — явно: в Windows они берутся из реестра, где у .js бывает text/plain, и тогда браузер
+# не выполняет скрипты и показывает пустую страницу
+_FRONTEND_TYPES = {
+    ".js": "text/javascript",
+    ".mjs": "text/javascript",
+    ".css": "text/css",
+    ".svg": "image/svg+xml",
+}
+
 
 def create_app() -> FastAPI:
     """Создаёт приложение; фронтенд раздаётся, только если frontend/dist уже собран."""
     settings = get_settings()
     register_all()
+    for suffix, media_type in _FRONTEND_TYPES.items():
+        mimetypes.add_type(media_type, suffix)
     app = FastAPI(title=settings.app_name)
     app.include_router(meta.router)
     app.include_router(tools.router)
@@ -34,8 +49,10 @@ def create_app() -> FastAPI:
             """Файл из dist или index.html; неизвестные /api/* — 404, выход за пределы dist запрещён."""
             if path.startswith("api/"):
                 raise NotFoundError("Адрес API не найден")
-            file = (dist / path).resolve()
-            if path and file.is_file() and file.is_relative_to(dist.resolve()):
+            # Граница проверяется до обращения к диску: в Windows «//сервер/…» — запрос к чужому серверу
+            root = dist.resolve()
+            file = Path(os.path.normpath(root / path))
+            if path and file.is_relative_to(root) and file.is_file():
                 return FileResponse(file)
             return FileResponse(dist / "index.html")
 

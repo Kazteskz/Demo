@@ -78,6 +78,9 @@ cd frontend && npm run lint && npm test && npm run build
 
 ## Запуск на сервере (офисный ПК в локальной сети)
 
+Windows 10/11: установка, автозапуск и обновление двойным щелчком — [deploy/windows/README.md](deploy/windows/README.md).
+Ниже — то же вручную и для Linux.
+
 ### 1. Сборка
 
 ```bash
@@ -129,8 +132,6 @@ APP_HOST=0.0.0.0                   # 0.0.0.0 — доступ со всей ло
 
 ### 4. Автозапуск
 
-Готовых скриптов службы в `scripts/` пока нет. Пока их нет — вручную:
-
 **Linux (systemd)** — файл `/etc/systemd/system/kj-tools.service`:
 
 ```ini
@@ -156,13 +157,7 @@ journalctl -u kj-tools -f      # логи, в том числе адреса п�
 
 Пути (`/opt/Demo`, пользователь, путь к `uv` — см. `which uv`) замените на свои.
 
-**Windows** — проще всего через [NSSM](https://nssm.cc/):
-
-```powershell
-nssm install KjTools "C:\Users\<пользователь>\.local\bin\uv.exe" "run --no-dev python -m app.serve"
-nssm set KjTools AppDirectory "C:\Demo\backend"
-nssm start KjTools
-```
+**Windows** — двойным щелчком по `scripts\windows\autostart.cmd`, см. [deploy/windows/README.md](deploy/windows/README.md).
 
 ### Обновление
 
@@ -170,7 +165,8 @@ nssm start KjTools
 git pull
 cd backend && uv sync --no-dev
 cd ../frontend && npm ci && npm run build
-# перезапустить службу: sudo systemctl restart kj-tools  /  nssm restart KjTools
+# перезапустить службу: sudo systemctl restart kj-tools
+# Windows: всё это делает scripts\windows\update.cmd
 ```
 
 ## Запуск в Docker (Synology NAS и другие серверы)
