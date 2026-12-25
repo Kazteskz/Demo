@@ -271,15 +271,3 @@ cd ../frontend && npm ci && npm run build
 # перезапустить службу: sudo systemctl restart kj-tools
 # Windows: всё это делает scripts\windows\update.cmd
 ```
-
-## Запуск в Docker (Synology NAS и другие серверы)
-
-`Dockerfile` в корне собирает один образ: фронтенд собирается внутри, в образ попадают только бэкенд и
-`frontend/dist`. Данные — в томе `/app/data`.
-
-```bash
-scripts/build_nas_image.sh              # образ linux/arm64 (DS423) → dist-nas/kj-tools.tar + папка проекта
-scripts/build_nas_image.sh linux/amd64  # для NAS/серверов на Intel/AMD
-```
-
-Пошаговая установка на Synology через Container Manager: [deploy/nas/README.md](deploy/nas/README.md).

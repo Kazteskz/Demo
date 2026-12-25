@@ -1,7 +1,5 @@
 """Чертёж DXF картинкой SVG для просмотра в браузере: цвета и толщины слоёв, белый фон, тексты — контурами."""
 
-from pathlib import Path
-
 from ezdxf.addons.drawing.config import BackgroundPolicy, ColorPolicy, Configuration
 from ezdxf.addons.drawing.frontend import Frontend
 from ezdxf.addons.drawing.layout import Margins, Page, Units
@@ -10,9 +8,10 @@ from ezdxf.addons.drawing.svg import SVGBackend
 from ezdxf.filemanagement import readfile
 from ezdxf.fonts.fonts import font_manager
 from ezdxf.lldxf.const import DXFError
+from pathlib import Path
 
 _MARGIN = 5  # поле вокруг чертежа, мм
-# Шрифт на случай, когда в системе (образ Docker) нет ни одного: без него ezdxf рисует вместо букв рамки
+# Шрифт на случай, когда в системе нет ни одного: без него ezdxf рисует вместо букв рамки
 _BUNDLED = Path(__file__).parents[1] / "pdf" / "fonts" / "osifont-ru.ttf"
 
 

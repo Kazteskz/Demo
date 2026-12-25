@@ -17,7 +17,7 @@ $Python = Join-Path $Backend '.venv\Scripts\python.exe'
 $StopFlag = Join-Path $Root 'data\stopped'
 $TaskName = 'KJ-Tools'
 $env:PYTHONUTF8 = '1'
-$env:UV_PYTHON = '3.12'  # та же версия, что в Docker-образе; uv скачает её сам
+$env:UV_PYTHON = '3.12'  # рабочая версия Python; uv скачает её сам
 
 function Write-Step([string]$Text) { Write-Host "==> $Text" -ForegroundColor Cyan }
 
