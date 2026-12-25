@@ -1,5 +1,6 @@
 """Чтение таблиц из PDF через pdfplumber: ячейки как текст, без толкования содержимого."""
 
+from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -29,8 +30,11 @@ class PdfPage:
     tables: list[Table]
 
 
-def read_pdf_tables(path: Path) -> list[PdfPage]:
+def read_pdf_tables(path: Path, wanted: Callable[[str], bool] | None = None) -> list[PdfPage]:
     """Все страницы PDF с таблицами. Скан без текстового слоя даёт has_text=False и пустой список таблиц.
+
+    wanted — отбор страниц по их тексту (символы подряд, без переносов): остальные пропускаются. Поиск таблиц
+    намного дольше чтения текста, а в проекте на сотни листов журнал занимает несколько.
 
     Страница закрывается сразу после разбора, чтобы pdfplumber не держал в памяти объекты всех страниц.
     """
@@ -38,6 +42,9 @@ def read_pdf_tables(path: Path) -> list[PdfPage]:
         with pdfplumber.open(path) as pdf:
             result: list[PdfPage] = []
             for index, page in enumerate(pdf.pages, start=1):
+                if wanted is not None and not wanted("".join(char["text"] for char in page.chars)):
+                    page.close()
+                    continue
                 tables = [
                     [[cell or "" for cell in row] for row in table]
                     for table in page.extract_tables(_TABLE_SETTINGS)

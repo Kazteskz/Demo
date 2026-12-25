@@ -48,7 +48,7 @@ class PdfLayoutPage:
     lines: list[PdfLine]
 
 
-def _dash(line: dict[str, object]) -> tuple[float, ...]:
+def dash_pattern(line: dict[str, object]) -> tuple[float, ...]:
     """Рисунок штриха отрезка из pdfplumber («([6.4, 0.8], 0)» → (6.4, 0.8)); сплошная — ()."""
     dash = line.get("dash")
     if isinstance(dash, tuple | list) and dash and isinstance(dash[0], list | tuple):
@@ -76,7 +76,11 @@ def _page(index: int, page: Page) -> PdfLayoutPage:
         ],
         lines=[
             PdfLine(
-                float(line["x0"]), float(line["x1"]), float(line["top"]), float(line["bottom"]), _dash(line)
+                float(line["x0"]),
+                float(line["x1"]),
+                float(line["top"]),
+                float(line["bottom"]),
+                dash_pattern(line),
             )
             for line in page.lines
         ],

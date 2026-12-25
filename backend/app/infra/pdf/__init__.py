@@ -4,14 +4,18 @@ from app.infra.pdf.drawing_font import text_width
 from app.infra.pdf.grid import write_grid_pdf
 from app.infra.pdf.layout import PdfLayoutPage, PdfLine, PdfWord, read_pdf_layout
 from app.infra.pdf.reader import PdfPage, PdfReadError, read_pdf_tables
+from app.infra.pdf.strings import PdfString, PdfStringPage, read_pdf_strings
 
 __all__ = [
     "PdfLayoutPage",
     "PdfLine",
     "PdfPage",
     "PdfReadError",
+    "PdfString",
+    "PdfStringPage",
     "PdfWord",
     "read_pdf_layout",
+    "read_pdf_strings",
     "read_pdf_tables",
     "text_width",
     "write_grid_pdf",

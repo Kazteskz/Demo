@@ -1,0 +1,28 @@
+{
+  "_comment": "Правила демонтажа кабелей (КЖ.1). groups — 16 групп по приложению 1 ТЗ: number — порядок вывода, priority — очередь проверки шаблона (первый подошедший). replaced_lines — начала номеров линий, которые новый проект заменяет целиком. review_marks — текст в адресе, с которым кабель идёт на проверку. disputed — спорные номера: если в SAS есть и двойник (twin), кабель жёлтый с «НЕТ».",
+  "groups": [
+    {"number": 1, "priority": 1, "title": "Кабель питания", "pattern": "^=(DC|AC)-|^=[BD]00-W(302|303|330)$"},
+    {"number": 2, "priority": 5, "title": "Двойное оптоволоконное кольцо PROFIBUS №1", "pattern": "^=[BD]00-W1R\\d+"},
+    {"number": 3, "priority": 6, "title": "Двойное оптоволоконное кольцо PROFIBUS №2", "pattern": "^=[BD]00-W2R\\d+"},
+    {"number": 4, "priority": 7, "title": "Коммуникационная сеть (оптический аплинк Ethernet)", "pattern": "^=[BD]00-WER\\d+"},
+    {"number": 5, "priority": 8, "title": "МЭК 60870-5-103. Сеть передачи данных REG-DA и 7SS522", "pattern": "^=[BD]00-WS\\d+"},
+    {"number": 6, "priority": 9, "title": "МЭК 60870-5-103/101. Сеть передачи данных с изм. датчиков 7KG6000 и A8000", "pattern": "^=[BD]00-(WBT\\d+|WB3\\d+)"},
+    {"number": 7, "priority": 10, "title": "Сеть DIGSI. Шина №1", "pattern": "^=[BD]00-(WDF\\d+|WDB1\\d+)"},
+    {"number": 8, "priority": 11, "title": "Сеть DIGSI. Шина №2", "pattern": "^=[BD]00-WDB2\\d+"},
+    {"number": 9, "priority": 12, "title": "Патч-корды Ethernet", "pattern": "^=[BD]00-WE\\d+"},
+    {"number": 10, "priority": 13, "title": "МЭК 60870-5-101. Каналы связи с РДЦ и удалённый доступ (ЛАЗ)", "pattern": "^=[BD]00-(WB4\\d+|WEE)"},
+    {"number": 11, "priority": 16, "title": "Кабели ОПУ (цепи дискретных и аналоговых входов/выходов DI/DO/AI)", "pattern": "^=[BD]00-W(172|26\\d|27\\d|28\\d|29[23]|30[014])$"},
+    {"number": 12, "priority": 2, "title": "Сигнализация (сирена ЦС)", "pattern": "^=[BD]00-W329$"},
+    {"number": 13, "priority": 4, "title": "Кабели управления и сигнализации РиЗН ТН-110кВ и ТН-220кВ (ОПУ - ОРУ)", "pattern": "^=[BD]00-W114\\d"},
+    {"number": 14, "priority": 3, "title": "Межшкафные кабели между шкафами ЦК №1 и ЦК №2 (W1 - W2)", "pattern": "^=[BD]00-(W290|W291|WB2\\d+|WA117|WA2\\d+)"},
+    {"number": 15, "priority": 14, "title": "Внутришкафные кабели шкафов ЦК №1 и ЦК №2 (демонтируются вместе со шкафами)", "pattern": "^=[BD]00-(WB1\\d+|WBC\\d+|WA4\\d+)"},
+    {"number": 16, "priority": 15, "title": "Прочие кабели (КРУН-10кВ оптика)", "pattern": "^=[BD]00-WOP"}
+  ],
+  "replaced_lines": ["W1R", "W2R", "WER", "WS", "WDF", "WEE", "WOP"],
+  "review_marks": ["?", "FirePanel", "Garage", "ZVN", "Patch"],
+  "disputed": [
+    {"pattern": "^(=[BD]00)-W14(\\d)$", "twin": "\\1-W114\\2", "group": 13, "reason": "похож на старый номер кабеля РиЗН"},
+    {"pattern": "^(=[BD]00)-W272$", "twin": "\\1-W273", "group": 11, "reason": "есть только на схеме, похож на другой номер кабеля к ЩПТ"},
+    {"pattern": "^(=[BD]00)-WBR1(\\d)$", "twin": "\\1-WER\\2", "group": 4, "reason": "есть только на схеме, похож на другой номер кабеля сети Ethernet"}
+  ]
+}

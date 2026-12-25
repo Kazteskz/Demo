@@ -1,7 +1,7 @@
 """Контракт инструмента: описание для фронтенда (ToolInfo) и методы check/run."""
 
 from abc import ABC, abstractmethod
-from collections.abc import Mapping
+from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, field
 from datetime import date
 from pathlib import Path
@@ -115,7 +115,8 @@ class Tool(Protocol):
         ...
 
     def run(self, files: dict[str, ToolFile], out_dir: Path, params: Params) -> list[Path]:
-        """Обрабатывает файлы с параметрами запуска, результаты — в out_dir; возвращает пути файлов."""
+        """Обрабатывает файлы с параметрами запуска, результаты — в out_dir; возвращает пути файлов
+        (Outputs — вместе с предупреждениями о результате)."""
         ...
 
     def param_issues(self, params: Params) -> list[Issue]:
@@ -132,6 +133,15 @@ class Prepared[T]:
     issues: list[Issue] = field(default_factory=list)
     data: T | None = None
     defaults: Params = field(default_factory=dict)
+
+
+class Outputs(list[Path]):
+    """Файлы результата вместе с предупреждениями, которые стали известны только при обработке
+    (зависят и от файлов, и от параметров запуска): показываются рядом с готовым результатом."""
+
+    def __init__(self, paths: Iterable[Path], issues: Iterable[Issue] = ()) -> None:
+        super().__init__(paths)
+        self.issues = list(issues)
 
 
 class PreparedTool[T](ABC):

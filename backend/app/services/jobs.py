@@ -18,7 +18,7 @@ from app.infra.dxf import DxfReadError, dxf_to_svg
 from app.infra.excel import WorkbookReadError, read_preview, sheet_names
 from app.infra.images import SignatureError, read_signature
 from app.infra.storage.jobs import JobStorage, safe_filename
-from app.tools.base import ParamValue, Tool, ToolFile, ToolInput, ToolParam
+from app.tools.base import Outputs, ParamValue, Tool, ToolFile, ToolInput, ToolParam
 from app.tools.registry import get_tool
 
 log = logging.getLogger(__name__)
@@ -299,6 +299,8 @@ def run_job(job_id: str, params: dict[str, ParamValue] | None = None) -> Job:
     with _failure_guard(storage, job, "обработке"):
         outputs = tool.run(_tool_files(storage, job), storage.output_dir(job.id), resolved)
         job.run_issues = tool.param_issues(resolved)
+        if isinstance(outputs, Outputs):
+            job.run_issues += outputs.issues
     job.outputs = [path.name for path in outputs]
     job.params = resolved
     job.status = JobStatus.DONE

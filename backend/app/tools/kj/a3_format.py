@@ -3,7 +3,7 @@
 import re
 import tempfile
 import unicodedata
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from datetime import date
 from pathlib import Path
 
@@ -14,6 +14,7 @@ from app.domain.tools.kj.a3_format.journal import (
     DISMANTLED_TITLE,
     NEW_TITLE,
     Journal,
+    JournalRow,
     parse,
     select_rows,
 )
@@ -89,6 +90,89 @@ def output_stem(code: str) -> str:
     return _FORBIDDEN.sub("-", unicodedata.normalize("NFC", code))[:_MAX_STEM].strip()
 
 
+# Поля формы с данными штампа: общие для всех инструментов, которые выдают листы А3
+STAMP_PARAMS = [
+    ToolParam(
+        key="code",
+        title="Шифр",
+        type="text",
+        description="Например, 1102796/2025/1-10-СС.КЖ.2. Переносится в малые штампы. "
+        "Так же называются файлы результата («/» в имени файла — «-»).",
+    ),
+    ToolParam(
+        key="date",
+        title="Дата",
+        type="date",
+        auto="today",
+        description="Подставлена текущая, можно изменить",
+    ),
+    ToolParam(
+        key="year",
+        title="Год",
+        auto="year",
+        min=2000,
+        max=2100,
+        description="Подставлен текущий, можно изменить",
+    ),
+    ToolParam(key="stage", title="Стадия", type="text", default="РП"),
+    ToolParam(
+        key="project",
+        title="Наименование объекта",
+        type="text",
+        multiline=True,
+        description="Например, Модернизация Системы мониторинга и управления ПС 220кВ «Макинск»",
+    ),
+    ToolParam(
+        key="system",
+        title="Система",
+        type="text",
+        multiline=True,
+        default="Система мониторинга и управления подстанцией SICAM PAS",
+    ),
+    *(param for key in _PEOPLE for param in _person_params(key)),
+    ToolParam(key="organization", title="Организация", type="text", default='ТОО "Construction Base"'),
+    ToolParam(key="city", title="Город", type="text", default="г. Караганда"),
+]
+
+
+def file_name_issues(params: Params) -> list[Issue]:
+    """Предупреждение, если имя файлов не совпало с шифром буквально (замена знаков, обрезка)."""
+    code = unicodedata.normalize("NFC", str(params["code"]))
+    reasons = []
+    if _FORBIDDEN.search(code):
+        reasons.append("знаки, недопустимые в имени файла, заменены на «-»")
+    if len(code) > _MAX_STEM:
+        reasons.append(f"оставлены первые {_MAX_STEM} знаков")
+    if not reasons:
+        return []
+    message = f"Имя файлов отличается от шифра: {', '.join(reasons)}. В штампе шифр без изменений."
+    value = output_stem(code)
+    return [Issue(severity=Severity.WARNING, code="a3.file_name", message=message, value=value)]
+
+
+def write_sheets(rows: Sequence[JournalRow], title: str, params: Params, out_dir: Path) -> list[Path]:
+    """Листы А3 с журналом rows и названием документа title: «<шифр>.xlsx» и такой же PDF.
+
+    Загруженные росписи — во временной папке, рядом с результатом их не остаётся.
+    """
+    stem = output_stem(str(params["code"]))
+    # Не with_suffix: в шифре есть точки
+    xlsx, pdf = out_dir / f"{stem}.xlsx", out_dir / f"{stem}.pdf"
+    images = {key: _SIGNATURES / f"{key}.png" for key in _PEOPLE}
+    aspects: dict[str, float] = {}
+    with tempfile.TemporaryDirectory() as folder:
+        for key in _PEOPLE:
+            picture = str(params.get(f"{key}_signature", ""))
+            if picture:
+                content, aspects[key] = read_signature(picture)
+                images[key] = Path(folder) / f"{key}.png"
+                images[key].write_bytes(content)
+        sheets = build(rows, make_stamp(params, title, aspects), text_width)
+        write_grid(xlsx, GRID, sheets, images)
+        write_grid_pdf(pdf, f"{params['code']}. {title}", GRID, sheets, images)
+    return [xlsx, pdf]
+
+
 class A3FormatTool(PreparedTool[Journal]):
     """КЖ (выбранный лист) + данные штампа → «<шифр>.xlsx» и такой же PDF."""
 
@@ -117,48 +201,7 @@ class A3FormatTool(PreparedTool[Journal]):
                 options=[DISMANTLED_TITLE, NEW_TITLE],
                 description="Подставлено по листу КЖ, можно изменить",
             ),
-            ToolParam(
-                key="code",
-                title="Шифр",
-                type="text",
-                description="Например, 1102796/2025/1-10-СС.КЖ.2. Переносится в малые штампы. "
-                "Так же называются файлы результата («/» в имени файла — «-»).",
-            ),
-            ToolParam(
-                key="date",
-                title="Дата",
-                type="date",
-                auto="today",
-                description="Подставлена текущая, можно изменить",
-            ),
-            ToolParam(
-                key="year",
-                title="Год",
-                auto="year",
-                min=2000,
-                max=2100,
-                description="Подставлен текущий, можно изменить",
-            ),
-            ToolParam(key="stage", title="Стадия", type="text", default="РП"),
-            ToolParam(
-                key="project",
-                title="Наименование объекта",
-                type="text",
-                multiline=True,
-                description="Например, Модернизация Системы мониторинга и управления ПС 220кВ «Макинск»",
-            ),
-            ToolParam(
-                key="system",
-                title="Система",
-                type="text",
-                multiline=True,
-                default="Система мониторинга и управления подстанцией SICAM PAS",
-            ),
-            *(param for key in _PEOPLE for param in _person_params(key)),
-            ToolParam(
-                key="organization", title="Организация", type="text", default='ТОО "Construction Base"'
-            ),
-            ToolParam(key="city", title="Город", type="text", default="г. Караганда"),
+            *STAMP_PARAMS,
         ],
     )
 
@@ -171,40 +214,14 @@ class A3FormatTool(PreparedTool[Journal]):
         return Prepared(issues + sheet_issues, journal, {"title": journal.title} if journal else {})
 
     def param_issues(self, params: Params) -> list[Issue]:
-        """Предупреждение, если имя файлов не совпало с шифром буквально (замена знаков, обрезка)."""
-        code = unicodedata.normalize("NFC", str(params["code"]))
-        reasons = []
-        if _FORBIDDEN.search(code):
-            reasons.append("знаки, недопустимые в имени файла, заменены на «-»")
-        if len(code) > _MAX_STEM:
-            reasons.append(f"оставлены первые {_MAX_STEM} знаков")
-        if not reasons:
-            return []
-        message = f"Имя файлов отличается от шифра: {', '.join(reasons)}. В штампе шифр без изменений."
-        value = output_stem(code)
-        return [Issue(severity=Severity.WARNING, code="a3.file_name", message=message, value=value)]
+        """Предупреждение, если имя файлов не совпало с шифром."""
+        return file_name_issues(params)
 
     def produce(self, data: Journal, files: dict[str, ToolFile], out_dir: Path, params: Params) -> list[Path]:
         """Excel и PDF с одинаковыми листами: только кабели, подходящие к названию документа (нет ни одного —
-        AppError). Загруженные росписи — во временной папке, рядом с результатом
-        их не остаётся."""
-        stem = output_stem(str(params["code"]))
+        AppError)."""
         title = str(params["title"])
         rows = select_rows(data.rows, title)
         if not rows:
             raise AppError(f"Для документа «{title}» в КЖ нет кабелей. Выберите другое название или лист.")
-        # Не with_suffix: в шифре есть точки
-        xlsx, pdf = out_dir / f"{stem}.xlsx", out_dir / f"{stem}.pdf"
-        images = {key: _SIGNATURES / f"{key}.png" for key in _PEOPLE}
-        aspects: dict[str, float] = {}
-        with tempfile.TemporaryDirectory() as folder:
-            for key in _PEOPLE:
-                picture = str(params.get(f"{key}_signature", ""))
-                if picture:
-                    content, aspects[key] = read_signature(picture)
-                    images[key] = Path(folder) / f"{key}.png"
-                    images[key].write_bytes(content)
-            sheets = build(rows, make_stamp(params, title, aspects), text_width)
-            write_grid(xlsx, GRID, sheets, images)
-            write_grid_pdf(pdf, f"{params['code']}. {title}", GRID, sheets, images)
-        return [xlsx, pdf]
+        return write_sheets(rows, title, params, out_dir)

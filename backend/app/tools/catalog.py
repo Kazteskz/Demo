@@ -2,6 +2,7 @@
 
 from app.tools.estimate.cost_breakdown import CostBreakdownTool
 from app.tools.kj.a3_format import A3FormatTool
+from app.tools.kj.dismantling import DismantlingJournalTool, DismantlingTool
 from app.tools.kj.gks import GksTool
 from app.tools.kj.kj_cabinets import KjCabinetsTool
 from app.tools.kj.kj_compare import KjCompareTool
@@ -21,6 +22,8 @@ def register_all() -> None:
         return
     register(SksSchemeTool())
     register(A3FormatTool())
+    register(DismantlingTool())
+    register(DismantlingJournalTool())
     register(SksCableTool())
     register(KjCompareTool())
     register(KjCabinetsTool())
