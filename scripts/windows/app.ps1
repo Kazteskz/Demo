@@ -80,21 +80,42 @@ function Wait-App([int]$Port, [int]$Seconds) {
     $false
 }
 
-function Get-AppTask { Get-ScheduledTask -TaskName $TaskName -ErrorAction SilentlyContinue }
+# Задача автозапуска этой папки: у копии для разработки своей задачи нет, чужую она не трогает
+function Get-AppTask {
+    $serve = "`"$(Join-Path $PSScriptRoot 'serve.cmd')`""
+    Get-ScheduledTask -TaskName $TaskName -ErrorAction SilentlyContinue |
+        Where-Object { "$($_.Actions.Arguments)".IndexOf($serve, [StringComparison]::OrdinalIgnoreCase) -ge 0 }
+}
 
-# Запущенный из этой папки сервер. Процессов два: python.exe из .venv и настоящий Python, который он запускает
+function Test-TaskRunning { "$((Get-AppTask).State)" -eq 'Running' }
+
+# Запущенный из этой папки сервер. Процессов два: python.exe из .venv и настоящий Python, который он запускает.
+# Сервер, запущенный задачей, виден только администратору: остальным Windows не показывает путь и команду
 function Get-AppProcess {
     $all = Get-CimInstance Win32_Process -Filter "Name = 'python.exe'"
     $own = @($all | Where-Object { $_.ExecutablePath -eq $Python -and $_.CommandLine -match 'app\.serve' })
     $own + @($all | Where-Object { $own.ProcessId -contains $_.ParentProcessId })
 }
 
+# Останавливает сервер; запущенный задачей — с запросом прав администратора. Не вышло — ошибка, сервер работает дальше
 function Stop-App {
     New-Item -ItemType Directory -Force (Split-Path $StopFlag) | Out-Null
     New-Item -ItemType File -Force $StopFlag | Out-Null
-    Get-AppProcess | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
-    Start-Sleep -Seconds 1
-    if (Get-AppProcess) { throw 'Приложение не остановилось: запустите stop.cmd от имени администратора.' }
+    try {
+        Get-AppProcess | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
+        if ((Test-TaskRunning) -and -not (Test-Admin)) { Invoke-Elevated 'stop' }
+        # Задача заканчивается чуть позже своего процесса
+        $deadline = (Get-Date).AddSeconds(15)
+        while ((Get-AppProcess) -or (Test-TaskRunning)) {
+            if ((Get-Date) -gt $deadline) { throw 'процесс не завершился' }
+            Start-Sleep -Milliseconds 500
+        }
+    } catch {
+        # Без пометки «остановлено»: иначе после сбоя или перезагрузки приложение не поднялось бы
+        Remove-Item $StopFlag -Force -ErrorAction SilentlyContinue
+        throw ("Приложение не остановлено и работает в прежней версии ($($_.Exception.Message)). " +
+            'Запустите этот файл ещё раз и подтвердите запрос прав администратора.')
+    }
 }
 
 function Install-App {
@@ -134,10 +155,10 @@ function Test-Admin {
         [Security.Principal.WindowsBuiltInRole]::Administrator)
 }
 
-# Перезапускает это же действие с запросом прав администратора и ждёт его окончания
-function Invoke-Elevated {
+# Выполняет действие (по умолчанию — это же) с запросом прав администратора и ждёт его окончания
+function Invoke-Elevated([string]$Name = $Action) {
     Write-Step 'Нужны права администратора: подтвердите запрос Windows'
-    $line = "-NoProfile -ExecutionPolicy Bypass -File `"$PSCommandPath`" $Action -User `"$User`""
+    $line = "-NoProfile -ExecutionPolicy Bypass -File `"$PSCommandPath`" $Name -User `"$User`""
     $process = Start-Process powershell.exe -Verb RunAs -ArgumentList $line -Wait -PassThru
     if ($process.ExitCode -ne 0) { throw 'Не выполнено: ошибка показана в окне администратора.' }
 }
@@ -174,6 +195,9 @@ function Install-Autostart {
 }
 
 function Remove-Autostart {
+    if (-not (Get-AppTask) -and (Get-ScheduledTask -TaskName $TaskName -ErrorAction SilentlyContinue)) {
+        throw 'Автозапуск настроен для другой папки: запустите autostart-remove.cmd в ней.'
+    }
     if (-not (Test-Admin)) { Invoke-Elevated; return }
     Stop-App
     if (Get-AppTask) { Unregister-ScheduledTask -TaskName $TaskName -Confirm:$false }
@@ -187,11 +211,30 @@ function Update-App {
     Install-Program 'git' 'Git.Git' 'https://git-scm.com/download/win'
     # Сначала код: если его не получить, работающее приложение не трогаем
     Invoke-Tool $Root 'Новая версия из GitHub' { git pull --ff-only }
+    $version = & git -C $Root log -1 --format='%h (%cd)' --date=format:'%d.%m.%Y %H:%M'
     # Остановить обязательно: Windows не даёт заменить файлы работающей программы
-    $wasRunning = Test-App (Get-Port)
+    $port = Get-Port
+    $wasRunning = Test-App $port
     Stop-App
+    $stopped = Get-Date
     Install-App
-    if ((Get-AppTask) -or $wasRunning) { Start-App } else { Remove-Item $StopFlag -Force }
+    Write-Step "Установлена версия $version"
+    if (Get-AppTask) {
+        Start-App
+        Assert-Restarted $port $stopped
+        Write-Host "Работает новая версия: $version" -ForegroundColor Green
+    } elseif ($wasRunning) { Start-App } else { Remove-Item $StopFlag -Force }
+}
+
+# Ошибка, если порт занимает процесс, запущенный раньше $Since: файлы новые, а у пользователей прежняя версия
+function Assert-Restarted([int]$Port, [datetime]$Since) {
+    $id = (Get-NetTCPConnection -State Listen -LocalPort $Port -ErrorAction SilentlyContinue |
+        Select-Object -First 1).OwningProcess
+    # Время запуска, в отличие от пути, видно и без прав администратора
+    $server = if ($id) { Get-CimInstance Win32_Process -Filter "ProcessId = $id" }
+    if (-not $server -or $server.CreationDate -lt $Since) {
+        throw 'Файлы обновлены, но пользователи видят прежнюю версию: приложение не перезапустилось. Перезагрузите ПК.'
+    }
 }
 
 # Два окна: бэкенд и фронтенд с автоперезагрузкой. Порт 8001: 8000 может быть занят рабочим приложением
