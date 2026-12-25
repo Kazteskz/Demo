@@ -218,6 +218,20 @@ def test_answers_of_engineer_are_used() -> None:
     assert issues == []
 
 
+def test_uncertain_mark_stays_out_of_journal() -> None:
+    book = _book()
+    sheet = book[review.REMOVED_SHEET]
+    brand, cores = sheet[0].index("Тип"), sheet[0].index("Сечение")
+    sheet[1][brand], sheet[1][cores] = "NYCY (уточн.)", "4x2,5 (уточн.)"
+    sheet[2][brand], sheet[2][cores] = "(Уточн)", ""
+    rows, issues = review.read_book(book, RULES.titles())
+    assert rows is not None
+    cables = [r for r in rows if isinstance(r, CableRow)]
+    assert sorted((c.brand, c.cores) for c in cables) == [("", ""), ("NYCY", "4x2,5")]
+    assert [i.code for i in issues] == ["kjd.uncertain"] * 2
+    assert "без пометки" in issues[0].message and "пустой" in issues[1].message
+
+
 def test_missing_answer_and_foreign_book_are_errors() -> None:
     book = _book()
     book[review.REMOVED_SHEET][1][0] = ""

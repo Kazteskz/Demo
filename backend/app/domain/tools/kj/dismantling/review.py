@@ -4,6 +4,7 @@
 кабелей, которые идут в КЖ.1 (формулы: меняются вместе с «ДА»/«НЕТ»).
 """
 
+import re
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 
@@ -25,6 +26,7 @@ GROUPS_SHEET = "04_Группы"
 OUTPUT_NAME = "Демонтаж_проверка.xlsx"
 YES, NO = "ДА", "НЕТ"
 NOTE = "Демонтируемый кабель"
+_MARK_RE = re.compile(r"\s*\(\s*уточн\.?\s*\)", re.IGNORECASE)  # UNCERTAIN, в том числе набранная вручную
 
 type Describe = Callable[[str], str]
 
@@ -215,12 +217,16 @@ _HINT = "Нужна книга «Демонтаж_проверка» из инс
 
 @dataclass(frozen=True)
 class _Row:
-    """Строка проверенной книги, отмеченная «ДА»: группа (None — пустая или не число) и кабель."""
+    """Строка проверенной книги, отмеченная «ДА»: группа (None — пустая или не число) и кабель.
+
+    uncertain — у типа или сечения стояла пометка «(уточн.)»; в самом кабеле её уже нет.
+    """
 
     group: int | None
     cable: CableRow
     sheet: str
     row: int
+    uncertain: bool
 
 
 def _header(title: str) -> tuple[str]:
@@ -231,6 +237,11 @@ def _header(title: str) -> tuple[str]:
 def _cell_text(address: object, name: object) -> str:
     """«Откуда»/«Куда» журнала: название шкафа и под ним адрес."""
     return "\n".join(part for part in (normalize(name), normalize(address)) if part)
+
+
+def _without_mark(value: object) -> str:
+    """Тип или сечение без пометки «(уточн.)»: она для проверки, в журнал не идёт (решение пользователя)."""
+    return _MARK_RE.sub("", normalize(value)).strip()
 
 
 def _read(rows: Rows, sheet: str, flag: str, columns: Sequence[FormColumn]) -> tuple[list[_Row], list[Issue]]:
@@ -280,8 +291,8 @@ def _read(rows: Rows, sheet: str, flag: str, columns: Sequence[FormColumn]) -> t
         group = clean(values["Группа_№"])
         cable = CableRow(
             number=add_brackets(number) if number.startswith("=") else number,
-            brand=normalize(values["Тип"]),
-            cores=normalize(values["Сечение"]),
+            brand=_without_mark(values["Тип"]),
+            cores=_without_mark(values["Сечение"]),
             used=normalize(values["Кол_исп_жил"]),
             source=_cell_text(values["Откуда_ОУ"], values["Откуда_текст"]),
             target=_cell_text(values["Куда_ОУ"], values["Куда_текст"]),
@@ -289,7 +300,8 @@ def _read(rows: Rows, sheet: str, flag: str, columns: Sequence[FormColumn]) -> t
             fact=None,
             note=normalize(values.get("Примечание_КЖ1")) or NOTE,
         )
-        result.append(_Row(int(group) if group.isdigit() else None, cable, sheet, index + 1))
+        uncertain = any(_MARK_RE.search(normalize(values[t])) for t in ("Тип", "Сечение"))
+        result.append(_Row(int(group) if group.isdigit() else None, cable, sheet, index + 1, uncertain))
     return result, issues
 
 
@@ -322,8 +334,13 @@ def _row_issues(rows: Sequence[_Row], titles: Mapping[int, str]) -> list[Issue]:
                 row, "kjd.duplicate", "Номер кабеля повторяется: в журнал попадут все строки.", "Марка_кабеля"
             )
         seen.add(key)
-        if UNCERTAIN in f"{cable.brand} {cable.cores}":
-            message = f"В журнал попадёт пометка «{UNCERTAIN}»: впишите тип и сечение или оставьте как есть."
+        if row.uncertain:
+            message = (
+                f"Тип и сечение не подтверждены («{UNCERTAIN}»): в журнал попадут без пометки, проверьте их."
+                if cable.brand and cable.cores
+                else f"Вместо типа или сечения стоит «{UNCERTAIN}» или пусто: в журнале ячейка будет пустой, "
+                "впишите их в таблицу проверки."
+            )
             warn(row, "kjd.uncertain", message, "Тип")
         if not cable.source or not cable.target:
             warn(

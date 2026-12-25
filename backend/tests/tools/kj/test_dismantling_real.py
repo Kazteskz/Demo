@@ -90,4 +90,8 @@ def test_journal_sheets(review_book: Outputs, tmp_path: Path) -> None:
     params |= {"code": "Тест-КЖ.1", "date": "2026-12-17", "year": 2026}
     outputs = tool.run({"review": ToolFile(review_book[0])}, tmp_path, params)
     assert [p.name for p in outputs] == ["Тест-КЖ.1.xlsx", "Тест-КЖ.1.pdf"]
-    assert len(load_workbook(outputs[0]).sheetnames) == 6
+    book = load_workbook(outputs[0])
+    assert len(book.sheetnames) == 6
+    marked = [r for r in _rows(review_book[0], "01_Демонтаж") if "уточн" in f"{r['Тип']} {r['Сечение']}"]
+    assert marked, "в таблице проверки пометка остаётся"
+    assert not any("уточн" in str(v) for s in book for row in s.iter_rows(values_only=True) for v in row)
