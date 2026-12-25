@@ -14,6 +14,7 @@ from app.domain.tools.kj.sks_scheme.journal import (
     read_cables,
     without_wop,
 )
+from app.domain.tools.kj.sks_scheme.links import with_name
 
 # Шапка как в PDF из Eplan: латинские буквы вместо букв кириллицы, вторая строка — «Проектная / Действит.»
 HEADER = [
@@ -227,7 +228,7 @@ def test_wop_cables_are_kept_without_warnings() -> None:
 
 
 def test_cells_group_is_named_by_room() -> None:
-    rules = parse_groups({"groups": [{"name": "КРУН или ЗРУ", "patterns": ["-WCB"], "room": "КРУ|ЗРУ"}]})
+    rules = parse_groups({"groups": [{"name": "КРУ", "patterns": ["-WCB"], "cells": True}]})
     journal, _ = build(
         [page(row("(=K102+S1-WCB1)", "=K102+S1-XR1", "=K10+U1-A1"), row("(=K103+S1-WCB1)", "=K103+S1-X1"))],
         rules,
@@ -249,4 +250,28 @@ def test_cells_group_is_named_by_room() -> None:
         [("ЗРУ-10кВ", 1), ("КРУН-6кВ", 1)],
         [],
     )
-    assert groups(relay) == ([("КРУН или ЗРУ", 2)], ["kj.room", "kj.room"])
+    # В справочнике не указано — всегда КРУ, без предупреждения
+    assert groups(relay) == ([("КРУ", 2)], [])
+    # Ячеек кабеля нет, а помещений два — КРУ с предупреждением
+    assert groups(("=K201+S1", "ЗРУ-10кВ: яч. 1"), ("=K301+S1", "КРУН-6кВ: яч. 2")) == (
+        [("КРУ", 2)],
+        ["kj.room", "kj.room"],
+    )
+
+
+def test_cell_room_in_cabinet_names() -> None:
+    def name(address: str, *cabinets: tuple[str, str]) -> str:
+        header = ["Присоединение", "Полное наименование в проекте PAS"]
+        directory, _ = parse_directory({"Шкафы": [header, *map(list, cabinets)]})
+        assert directory is not None
+        return with_name(address, directory)
+
+    other = ("=D00+W1", "ОПУ: Шкаф СМиУ")
+    assert name("=K102+S1-X1", ("=K102+S1", "ЗРУ-10кВ: Шкаф Резерв")) == "ЗРУ-10кВ: Шкаф Резерв\n=K102+S1-X1"
+    assert name("=K102+S1-X1", ("=K102+S1", "Шкаф Резерв")) == "КРУ: Шкаф Резерв\n=K102+S1-X1"
+    assert name("=K102+S1-X1", ("=K102+S1", "Шкаф КРУН яч. 2")) == "Шкаф КРУН яч. 2\n=K102+S1-X1"
+    assert name("=L05+Q1-X1", other) == "КРУ\n=L05+Q1-X1"
+    assert name("=L05+Q1-X1", ("=L06+Q1", "КРУН-6кВ: Шкаф ТН")) == "КРУН-6кВ\n=L05+Q1-X1"
+    assert name("=K10+U1-X1", other) == "=K10+U1-X1"  # секционный выключатель — в релейном щите
+    assert name("=X00+W1-X1", other) == "=X00+W1-X1"
+    assert name("Моё название\n=K102+S1", other) == "Моё название\n=K102+S1"

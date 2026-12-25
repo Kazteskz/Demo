@@ -100,14 +100,17 @@ def cabinet_title(match: Match) -> str:
 def with_name(address: str, directory: Directory) -> str:
     """Адрес для «Откуда»/«Куда» КЖ: сверху «Помещение: Название» шкафа из справочника (со словом
     «Шкаф», см. cabinet_title), снизу адрес
-    («ОПУ.ГЩУ: Шкаф СМиУ SICAM PAS\n=X00+W1-X110»). Шкафа нет в справочнике или адрес пустой — адрес как есть.
+    («ОПУ.ГЩУ: Шкаф СМиУ SICAM PAS\n=X00+W1-X110»). Шкафа нет в справочнике или адрес пустой — адрес как есть,
+    но над голым адресом ячейки =K или =L — её помещение (Directory.room_of).
     Прежнее название над адресом заменяется."""
     lines = [line.strip() for line in address.splitlines() if line.strip()]
     code = node_code(address)
     match = directory.find(code) if code else None
-    if match is None or not lines:
+    if not lines or (match is None and len(lines) > 1):
         return address
-    title = ": ".join(part for part in (match.entry.room, cabinet_title(match)) if part)
+    title = ": ".join(
+        part for part in (directory.room_of(code), cabinet_title(match) if match else "") if part
+    )
     return f"{title}\n{lines[-1]}" if title else lines[-1]
 
 
@@ -118,11 +121,13 @@ def natural_key(text: str) -> tuple[object, ...]:
 
 @dataclass(frozen=True)
 class Node:
-    """Шкаф на схемах: код как в КЖ (первое написание), ключ сравнения и запись справочника (None — нет)."""
+    """Шкаф на схемах: код как в КЖ (первое написание), ключ сравнения, запись справочника (None — нет) и
+    помещение (у ячеек =K и =L есть и без записи)."""
 
     key: str
     code: str
     match: Match | None
+    room: str
 
 
 @dataclass(frozen=True)
@@ -167,7 +172,7 @@ def _node(analysis: Analysis, code: str, directory: Directory) -> str:
     """Ключ шкафа; шкаф запоминается при первой встрече (с поиском в справочнике)."""
     key = code_key(code)
     if key not in analysis.nodes:
-        analysis.nodes[key] = Node(key, code, directory.find(code))
+        analysis.nodes[key] = Node(key, code, directory.find(code), directory.room_of(code))
     return key
 
 
@@ -239,7 +244,7 @@ def issues(analysis: Analysis) -> list[Issue]:
                 Issue(
                     severity=Severity.WARNING,
                     code="sks.unknown_node",
-                    message="Шкафа нет в справочнике: на схеме будет только его код (слой NODES_UNKNOWN). "
+                    message="Шкафа нет в справочнике: на схеме он будет без названия (слой NODES_UNKNOWN). "
                     "Добавьте его на лист «Шкафы», чтобы появились помещение и наименование.",
                     column="Шкаф",
                     value=node.code,

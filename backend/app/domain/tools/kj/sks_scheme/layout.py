@@ -198,9 +198,9 @@ class _Content:
 
 
 def _content(node: Node, big: bool) -> _Content:
-    """Надписи шкафа; нет в справочнике — только код."""
-    room, name = (node.match.entry.room, node.match.entry.name) if node.match else ("", "")
-    return _Content((room, name, node.code), BIG_TEXT_H if big else TEXT_H)
+    """Надписи шкафа; нет в справочнике — только код, у ячеек =K и =L — ещё помещение."""
+    name = node.match.entry.name if node.match else ""
+    return _Content((node.room, name, node.code), BIG_TEXT_H if big else TEXT_H)
 
 
 def _cabinet(content: _Content, box: _Box, layer: str) -> list[Entity]:
@@ -354,7 +354,7 @@ class _Component:
 
     def _sort_key(self, key: str) -> tuple[object, ...]:
         node = self.nodes[key]
-        return (node.match is None, node.match.entry.room if node.match else "", natural_key(node.code))
+        return (node.match is None, node.room, natural_key(node.code))
 
     # --- дерево и порядок -------------------------------------------------------------------------------
 

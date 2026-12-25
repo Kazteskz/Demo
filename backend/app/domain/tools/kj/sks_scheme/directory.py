@@ -40,6 +40,13 @@ _REMARK_RE = re.compile(r"\([^()]*\)")  # приписка к коду: «(по 
 _NEXT_CODE_RE = re.compile(r"[\s,;/]+(?=['’]?=)|\s*\n\s*(?=\+)")
 
 
+# Помещение ячеек =K и =L, если в справочнике не указано другое (решение пользователя)
+CELL_ROOM = "КРУ"
+_CELL_ROOM_RE = re.compile(r"КРУ(?!Э)|ЗРУ", re.IGNORECASE)  # КРУ, КРУН, ЗРУ; КРУЭ — это 110 кВ и выше
+# Ячейка «=K102+S1»; «=K10+U1» — шкаф секционного выключателя в релейном щите, не ячейка
+_CELL_RE = re.compile(r"^=[KL]\d[^+]*\+(?!U\d)")
+
+
 def code_key(code: str) -> str:
     """Ключ для сравнения кодов: латиница вместо двойников, верхний регистр, пробелы и «-» внутри → «_»
     («=B-014+U1» = «=B_014+U1»)."""
@@ -111,10 +118,24 @@ class Directory:
             return Match(self.by_suffix[suffix], MatchKind.SUFFIX)
         return None
 
-    def room_names(self) -> list[str]:
-        """Помещения справочника без повторов, в порядке листов."""
-        entries = [*self.cabinets.values(), *self.rooms.values()]
-        return list(dict.fromkeys(entry.room for entry in entries if entry.room))
+    def cell_rooms(self, codes: Iterable[str] | None = None) -> list[str]:
+        """Помещения ячеек (КРУ, КРУН, ЗРУ) без повторов: у шкафов codes, без codes — во всём справочнике."""
+        if codes is None:
+            entries = [*self.cabinets.values(), *self.rooms.values()]
+        else:
+            entries = [match.entry for match in map(self.find, codes) if match]
+        return list(dict.fromkeys(e.room for e in entries if _CELL_ROOM_RE.search(e.room)))
+
+    def room_of(self, code: str) -> str:
+        """Помещение шкафа из справочника. Не указано у ячейки =K или =L — единственное помещение ячеек в
+        справочнике, а если его нет или их несколько — CELL_ROOM; у остальных шкафов — «»."""
+        match = self.find(code)
+        if match and (match.entry.room or _CELL_ROOM_RE.search(match.entry.name)):
+            return match.entry.room
+        if not _CELL_RE.match(code_key(code)):
+            return ""
+        rooms = self.cell_rooms()
+        return rooms[0] if len(rooms) == 1 else CELL_ROOM
 
 
 _TRAILING_CODE_RE = re.compile(r"\s+=\S*\+\S+$")  # «+A_Patch» остаётся: так в справочнике заказчика

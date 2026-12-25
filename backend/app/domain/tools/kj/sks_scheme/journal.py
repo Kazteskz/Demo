@@ -319,37 +319,29 @@ def group_by_units(
     return list(groups.items()), issues
 
 
-def _cable_rooms(cable: JournalCable, room: re.Pattern[str], directory: Directory) -> list[str]:
-    """Подходящие помещения шкафов на концах кабеля, без повторов."""
-    matches = [directory.find(key) for key in cabinet_keys(cable.source, cable.target)]
-    return list(dict.fromkeys(m.entry.room for m in matches if m and room.search(m.entry.room)))
-
-
 def name_by_room(journal: Journal, rules: MountGroups, directory: Directory) -> tuple[Journal, list[Issue]]:
-    """Группы с правилом «room» — по помещению из справочника: кабели ячеек — в «КРУН-10кВ» или «ЗРУ-10кВ».
+    """Группы с правилом «cells» — по помещению ячеек из справочника: «КРУН-10кВ», «ЗРУ-10кВ».
 
-    Помещение — у шкафов кабеля, а если их нет в справочнике — единственное подходящее во всём справочнике.
-    Не нашлось — название из правил и предупреждение на каждый кабель.
+    Помещение — у шкафов кабеля, а если его там нет — единственное помещение ячеек во всём справочнике. Не
+    указано нигде — название из правил («КРУ»); подходит несколько — тоже оно, с предупреждением на кабель.
     """
-    by_name = {rule.name: rule.room for rule in rules.rules if rule.room}
+    by_cells = {rule.name for rule in rules.rules if rule.cells}
     groups: list[tuple[str, list[JournalCable]]] = []
     issues: list[Issue] = []
     for name, cables in journal.groups:
-        room = by_name.get(name)
-        if room is None:
+        if name not in by_cells:
             groups.append((name, cables))
             continue
-        common = [r for r in directory.room_names() if room.search(r)]
         found: dict[str, list[JournalCable]] = {}
         for cable in cables:
-            rooms = _cable_rooms(cable, room, directory) or common
-            if len(rooms) != 1:
+            rooms = directory.cell_rooms(cabinet_keys(cable.source, cable.target)) or directory.cell_rooms()
+            if len(rooms) > 1:
                 issues.append(
                     _issue(
                         Severity.WARNING,
                         "kj.room",
-                        "По справочнику шкафов не понять, в каком помещении ячейки этого кабеля (КРУ, КРУН "
-                        f"или ЗРУ): кабель попадёт в «{name}». Добавьте ячейки в справочник.",
+                        "В справочнике шкафов для ячеек этого кабеля подходит несколько помещений "
+                        f"({', '.join(rooms)}): кабель попадёт в «{name}». Проверьте ячейки в справочнике.",
                         f"{cable.number} ({_route(cable)})",
                     )
                 )

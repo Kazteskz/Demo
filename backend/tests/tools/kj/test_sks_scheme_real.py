@@ -76,9 +76,10 @@ def test_default_rules_load() -> None:
             "МЭК 60870-5-103. Сеть передачи данных с изм. датчиков SIMEAS T"
         ),
         ("=B00-WDB401", "=PA00+R7", "=PA00+R8"): "Сеть DIGSI. Шина №1",
-        ("=K102+S1-WCB1", "=K102+S1", "=K10+U1"): "КРУН или ЗРУ",
-        ("=K202+S1-WDB1.1", "=K202+S1", "=K10+U1"): "КРУН или ЗРУ",
-        ("=WCB101", "=K101+S1", "=K102+S1"): "КРУН или ЗРУ",
+        ("=K102+S1-WCB1", "=K102+S1", "=K10+U1"): "КРУ",
+        ("=K202+S1-WDB1.1", "=K202+S1", "=K10+U1"): "КРУ",
+        ("=L05+S1-WCB1", "=L05+S1", "=L10+U1"): "КРУ",
+        ("=WCB101", "=K101+S1", "=K102+S1"): "КРУ",
         ("=D00-WDB109", "=D05+U1", "=K10+U1"): "Сеть DIGSI. Шина №1",
         ("=D00-WS1*", "=X00+W1", "=X00+A_PATCH"): "МЭК 60870-5-103. Сеть передачи данных REG-DA",
     }
@@ -86,6 +87,9 @@ def test_default_rules_load() -> None:
         found = rules.groups.classify(number, cabinets)
         assert found is not None and found.name == name, number
     assert rules.schemes.rules[rules.schemes.classify("509427", "8x0,25") or 0].name == "Коммуникации"
+    # Шина RS485 между ячейками (Siemens)
+    bus = rules.schemes.classify("7XV5103", "", "=L102+S1-WDB1", ("=L102+S1", "=L201+S1"))
+    assert bus is not None and rules.schemes.rules[bus].name == "Коммуникации"
 
 
 @pytest.mark.skipif(not (PDF.exists() and OLD_DIRECTORY.exists()), reason="нет docs/ с КЖ в PDF")
