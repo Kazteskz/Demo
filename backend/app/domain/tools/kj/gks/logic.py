@@ -13,6 +13,7 @@ import re
 from collections.abc import Sequence
 from dataclasses import dataclass
 
+from app.core.filenames import safe_name
 from app.core.issues import Issue, Severity
 from app.domain.kj.checks import CellRef, check_length, parse_length
 from app.domain.kj.table import (
@@ -72,7 +73,7 @@ class GksLayout:
 
 def output_name(sheet: str) -> str:
     """Имя результата по ТЗ: «<лист> ГСИКБ.xlsx»."""
-    return f"{sheet} {OUTPUT_SUFFIX}.xlsx"
+    return safe_name(f"{sheet} {OUTPUT_SUFFIX}.xlsx")
 
 
 def _optional_column(rows: Rows, data_start: int, variants: tuple[str, ...]) -> int | None:

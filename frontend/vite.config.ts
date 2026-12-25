@@ -11,7 +11,8 @@ export default defineConfig({
     alias: { '@': fileURLToPath(new URL('./src', import.meta.url)) },
   },
   server: {
-    proxy: { '/api': 'http://localhost:8000' },
+    // API_PROXY — другой адрес бэкенда: на одном ПК с рабочим приложением порт 8000 занят им
+    proxy: { '/api': process.env.API_PROXY ?? 'http://127.0.0.1:8000' },
   },
   test: {
     environment: 'jsdom',

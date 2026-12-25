@@ -3,6 +3,7 @@
 from dataclasses import dataclass, replace
 from pathlib import Path
 
+from app.core.filenames import safe_name
 from app.core.issues import Issue, Severity, tag_file
 from app.domain.kj.filename import KjFileName
 from app.domain.tools.kj.kj_compare import logic
@@ -90,7 +91,9 @@ class KjCompareTool(PreparedTool[_Data]):
         result = logic.compare(data.plan, old, new)
 
         kj_path = out_dir / next_kj_name(files["new"].path, data.name, "проверка")
-        errors_path = out_dir / substation_file(data.name, logic.ERRORS_TITLE + logic.output_suffix(new.name))
+        errors_path = out_dir / safe_name(
+            substation_file(data.name, logic.ERRORS_TITLE + logic.output_suffix(new.name))
+        )
         highlight_cells(files["new"].path, kj_path, {new.name: result.highlights})
         write_table(
             errors_path,

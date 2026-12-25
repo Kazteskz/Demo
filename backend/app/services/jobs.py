@@ -148,7 +148,9 @@ def _check_uploads(tool: Tool, uploads: dict[str, list[tuple[str, bytes]]]) -> N
         if not input_def.multiple and len(files) > 1:
             raise AppError(f"В поле «{input_def.title}» нужен один файл.")
         names = [safe_filename(name) for name, _ in files]
-        repeated = sorted({name for name in names if names.count(name) > 1})
+        # Без учёта регистра: в Windows и macOS «A.xlsx» и «a.xlsx» — один файл
+        folded = [name.casefold() for name in names]
+        repeated = sorted({name for name in names if folded.count(name.casefold()) > 1})
         if repeated:
             raise AppError(
                 f"В поле «{input_def.title}» несколько файлов с одинаковым именем: "

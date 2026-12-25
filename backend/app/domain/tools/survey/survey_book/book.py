@@ -10,6 +10,7 @@ from collections import Counter
 from collections.abc import Sequence
 from dataclasses import dataclass
 
+from app.core.filenames import safe_name
 from app.core.form_book import (
     FIRST_ROW,
     RESERVE_ROWS,
@@ -730,4 +731,4 @@ def build_book(project: Project, rules: SurveyRules, substation: str) -> list[Fo
 
 def output_name(substation: str) -> str:
     """Имя книги: «ПС Боран. Обследование.xlsx»."""
-    return f"ПС {substation}. Обследование.xlsx"
+    return safe_name(f"ПС {substation}. Обследование.xlsx")

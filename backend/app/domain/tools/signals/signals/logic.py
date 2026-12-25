@@ -12,6 +12,7 @@ import re
 from collections.abc import Sequence
 from dataclasses import dataclass
 
+from app.core.filenames import safe_name
 from app.core.issues import Issue, Severity
 from app.domain.kj.table import Rows, cell
 from app.domain.kj.text import clean
@@ -47,7 +48,7 @@ class SignalRow:
 
 def output_name(sheet: str) -> str:
     """Имя результата: «<лист>. Перевод сигналов.xlsx»."""
-    return f"{sheet}. {OUTPUT_TITLE}.xlsx"
+    return safe_name(f"{sheet}. {OUTPUT_TITLE}.xlsx")
 
 
 def _device_eng(device: str, ieds: bool) -> str:

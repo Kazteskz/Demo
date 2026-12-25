@@ -6,6 +6,7 @@
 from dataclasses import dataclass
 from pathlib import Path
 
+from app.core.filenames import safe_name
 from app.core.issues import Issue, Severity
 from app.domain.tools.survey.survey_merge.merge import Table, check, read_tables, substation
 from app.infra.excel import WorkbookReadError, read_csv, read_workbook, write_table
@@ -112,6 +113,6 @@ class SurveyMergeTool(PreparedTool[MergeData]):
         if not rows:
             rows = [["", f"Расхождений не найдено. Сверены: {checked}.", "", "", "", "", ""]]
         name = f"ПС {data.substation}. Лог сверки.xlsx" if data.substation else "Лог сверки.xlsx"
-        path = out_dir / name
+        path = out_dir / safe_name(name)
         write_table(path, "Лог сверки", _HEADERS, rows, _WIDTHS, wrap=True)
         return [path]

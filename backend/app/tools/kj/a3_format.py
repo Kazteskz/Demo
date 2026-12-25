@@ -1,6 +1,5 @@
 """Инструмент «Оформление А3»: КЖ → листы А3 со штампом в Excel и PDF (логика — domain/tools/kj/a3_format)."""
 
-import re
 import tempfile
 import unicodedata
 from collections.abc import Mapping, Sequence
@@ -8,6 +7,7 @@ from datetime import date
 from pathlib import Path
 
 from app.core.errors import AppError
+from app.core.filenames import FORBIDDEN
 from app.core.issues import Issue, Severity
 from app.domain.tools.kj.a3_format.journal import (
     DEFAULT_SHEET,
@@ -80,14 +80,12 @@ def _person_params(key: str) -> list[ToolParam]:
     ]
 
 
-# Знаки, которых не может быть в имени файла Windows
-_FORBIDDEN = re.compile(r'[\\/:*?"<>|\x00-\x1f]')
 _MAX_STEM = 100  # знаков: имя файла на сервере — до 255 байт, русская буква — 2
 
 
 def output_stem(code: str) -> str:
     """Имя файлов результата — шифр; недопустимые знаки — «-» («1/2-КЖ» → «1-2-КЖ»), длинный обрезан."""
-    return _FORBIDDEN.sub("-", unicodedata.normalize("NFC", code))[:_MAX_STEM].strip()
+    return FORBIDDEN.sub("-", unicodedata.normalize("NFC", code))[:_MAX_STEM].strip()
 
 
 # Поля формы с данными штампа: общие для всех инструментов, которые выдают листы А3
@@ -139,7 +137,7 @@ def file_name_issues(params: Params) -> list[Issue]:
     """Предупреждение, если имя файлов не совпало с шифром буквально (замена знаков, обрезка)."""
     code = unicodedata.normalize("NFC", str(params["code"]))
     reasons = []
-    if _FORBIDDEN.search(code):
+    if FORBIDDEN.search(code):
         reasons.append("знаки, недопустимые в имени файла, заменены на «-»")
     if len(code) > _MAX_STEM:
         reasons.append(f"оставлены первые {_MAX_STEM} знаков")

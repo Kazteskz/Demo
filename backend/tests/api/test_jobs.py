@@ -175,3 +175,12 @@ def test_preview_and_inline(tmp_path: Path) -> None:
     assert client.get(url).headers["content-disposition"].startswith("attachment")
     assert client.get(url, params={"inline": True}).headers["content-disposition"].startswith("inline")
     assert client.get(f"/api/jobs/{job['id']}/files/нет.xlsx/preview").status_code == 404
+
+
+def test_same_name_in_other_case(tmp_path: Path) -> None:
+    """В Windows «А.xlsx» и «а.xlsx» — один файл: второй молча затёр бы первый."""
+    content = write_kj(tmp_path / KJ_NAME, kj_rows(("=D00-W1*", "=D03+U1", "=X00+W1"))).read_bytes()
+    files = [("estimates", ("Смета.xlsx", content)), ("estimates", ("смета.xlsx", content))]
+    response = TestClient(create_app()).post("/api/tools/cost-breakdown/jobs", files=files)
+    assert response.status_code == 400
+    assert "одинаковым именем" in response.json()["message"]

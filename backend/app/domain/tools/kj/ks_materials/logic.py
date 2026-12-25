@@ -14,6 +14,7 @@ import re
 from collections.abc import Sequence
 from dataclasses import dataclass
 
+from app.core.filenames import safe_name
 from app.core.issues import Issue, Severity, tag_file
 from app.domain.kj.checks import parse_length
 from app.domain.kj.table import Rows, cable_rows, cell
@@ -78,7 +79,7 @@ _OPTICAL_KEYS = [match_key(brand) for brand in norms.OPTICAL_BRANDS]
 def output_name(substation: str | None, sheet: str) -> str:
     """«<ПС>. Кабельные материалы.xlsx»; для не основного листа — «… (<лист>)»; без ПС — без префикса."""
     title = OUTPUT_TITLE if sheet == DEFAULT_SHEET else f"{OUTPUT_TITLE} ({sheet})"
-    return f"{substation}. {title}.xlsx" if substation else f"{title}.xlsx"
+    return safe_name(f"{substation}. {title}.xlsx" if substation else f"{title}.xlsx")
 
 
 def _format_length(length: float) -> str:
