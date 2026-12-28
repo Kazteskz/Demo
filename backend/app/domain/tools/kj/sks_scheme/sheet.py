@@ -8,9 +8,10 @@ from collections.abc import Sequence
 
 from app.core.issues import Issue, Severity
 from app.domain.kj.table import HEADER_SCAN_ROWS, Rows, cable_rows, cell, locate_columns
-from app.domain.kj.text import clean, normalize
+from app.domain.kj.text import clean, normalize, upper_patch
 from app.domain.tools.kj.sks_scheme.groups import MountGroups
 from app.domain.tools.kj.sks_scheme.journal import (
+    Continuations,
     Journal,
     JournalCable,
     cable_number,
@@ -48,8 +49,9 @@ _HINT = "Проверьте шапку таблицы: заголовки дол
 
 
 def from_journal(cable: JournalCable) -> Cable:
-    """Кабель журнала в виде для схем."""
-    return Cable(cable.number, cable.brand, cable.cores, cable.source, cable.target, cable.note)
+    """Кабель журнала в виде для схем; Patch в адресах — заглавными."""
+    source, target = upper_patch(cable.source), upper_patch(cable.target)
+    return Cable(cable.number, cable.brand, cable.cores, source, target, cable.note)
 
 
 def _optional_columns(header: Rows) -> dict[str, int]:
@@ -83,11 +85,17 @@ def read_sheet(rows: Rows, sheet: str, rules: MountGroups) -> tuple[Journal | No
         return clean(cell(row, columns[key])) if key in columns else ""
 
     cables: list[tuple[str, JournalCable]] = []
+    numbered: list[JournalCable] = []
+    rest: Continuations | None = None
     unit = ""
     for index in range(first, len(rows)):
         row = rows[index]
         unit = normalize(value(row, "unit")) or unit  # объединённая ячейка: значение — в первой строке
         number = cable_number(value(row, "number"))
+        if not number and rest:
+            link, link_issues = rest.add(value(row, "from"), value(row, "to"))
+            cables += [(unit, link)] if link else []
+            issues += link_issues
         if not number or not (value(row, "from") or value(row, "to") or value(row, "brand")):
             continue  # строка-продолжение или заголовок группы в столбце номера
         cable = JournalCable(
@@ -114,6 +122,8 @@ def read_sheet(rows: Rows, sheet: str, rules: MountGroups) -> tuple[Journal | No
             if isinstance(length, str)
         ]
         cables.append((unit, cable))
+        numbered.append(cable)
+        rest = Continuations(cable)
     if all(is_dismantled(c.note) for _, c in cables):
         issues.append(
             Issue(
@@ -126,4 +136,4 @@ def read_sheet(rows: Rows, sheet: str, rules: MountGroups) -> tuple[Journal | No
         )
         return None, issues
     groups, group_issues = group_by_units(cables, rules)
-    return Journal(groups), issues + duplicate_issues([c for _, c in cables]) + group_issues
+    return Journal(groups), issues + duplicate_issues(numbered) + group_issues

@@ -1,10 +1,12 @@
 """Общие фикстуры: временная папка данных вместо data/ и генерация тестовых КЖ."""
 
+import re
 from collections.abc import Iterator, Sequence
 from pathlib import Path
 
 import pytest
 import xlsxwriter
+from openpyxl import load_workbook
 
 from app.core.config import get_settings
 
@@ -31,6 +33,12 @@ def data_dir(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[Path]:
     get_settings.cache_clear()
     yield tmp_path / "data"
     get_settings.cache_clear()
+
+
+def wrong_patch(path: Path) -> list[str]:
+    """Ячейки и формулы книги, где код оптического бокса записан не «PATCH» (в результатах их нет)."""
+    texts = [str(v) for s in load_workbook(path) for row in s.iter_rows(values_only=True) for v in row if v]
+    return [t for t in texts if re.search(r"[+_][^\s-]*(?!PATCH)(?i:patch)", t)]
 
 
 def kj_rows(*cables: tuple[str, str, str]) -> list[list[object]]:

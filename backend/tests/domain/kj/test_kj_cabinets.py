@@ -91,3 +91,13 @@ def test_column_order_does_not_matter() -> None:
 def test_dictionary_columns_order_does_not_matter() -> None:
     cabinets, issues = logic.read_dictionary([["Название шкафа", "Номер шкафа"], ["ОПУ: АТ-1", "=D03+U1"]])
     assert (issues, list(cabinets)) == ([], ["=D03+U1"])
+
+
+def test_patch_in_dictionary_name_is_uppercase() -> None:
+    kj = {NEW: kj_rows(("=K1", "=X00+A_PATCH-C1", "=X00+W1-B1")), OLD: kj_rows()}
+    cabinets, _ = logic.read_dictionary(
+        dictionary(("=X00+A_PATCH", "ОПУ: Бокс +A_Patch"), ("=X00+W1", "ОПУ: СМиУ"))
+    )
+    layouts, _ = logic.plan(kj)
+    values = logic.fill_names(kj, layouts, cabinets).values[NEW].values()
+    assert "ОПУ: Бокс +A_PATCH\n=X00+A_PATCH" in values

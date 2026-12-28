@@ -9,7 +9,9 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from app.core.errors import AppError
+from app.core.form_book import map_text
 from app.core.issues import Issue, Severity, has_errors, tag_file
+from app.domain.kj.text import upper_patch
 from app.domain.tools.kj.a3_format.journal import DISMANTLED_TITLE, JournalRow
 from app.domain.tools.kj.dismantling import diff, pas, report, review
 from app.domain.tools.kj.dismantling.address import cabinet_key
@@ -197,13 +199,16 @@ class DismantlingTool(PreparedTool[DismantlingData]):
         path = out_dir / review.OUTPUT_NAME
         write_form_book(
             path,
-            review.build_book(
-                result,
-                events,
-                data.rules.titles(),
-                lambda ends: _describe(ends, data.directory, data.project.captions),
-                lambda number: data.rules.group_of(number) or data.rules.other,
-            ),
+            [
+                map_text(sheet, upper_patch)
+                for sheet in review.build_book(
+                    result,
+                    events,
+                    data.rules.titles(),
+                    lambda ends: _describe(ends, data.directory, data.project.captions),
+                    lambda number: data.rules.group_of(number) or data.rules.other,
+                )
+            ],
         )
         return Outputs([path], report.event_issues(events))
 

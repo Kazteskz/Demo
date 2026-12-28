@@ -30,6 +30,7 @@ from app.tools.survey.survey_book import (
 )
 from app.tools.survey.survey_merge import SurveyMergeTool
 from app.tools.survey.survey_split import XLSX_AND_CSV, SurveySplitTool
+from tests.conftest import wrong_patch
 
 DOCS = Path(__file__).resolve().parents[4] / "docs" / "генерация файлов обследования"
 PDF = DOCS / "Старый проект Боран SAS.pdf"
@@ -249,6 +250,7 @@ def test_book_with_files_and_en100_csv(tmp_path: Path) -> None:
     split = SurveySplitTool().run({"book": ToolFile(paths[0])}, out, {"en100_format": XLSX_AND_CSV})
     csv_path = out / "ПС Боран EN-100.csv"
     assert csv_path in split
+    assert [t for p in (*paths, *split) if p != csv_path for t in wrong_patch(p)] == []
     rows = read_csv(csv_path)
     assert len(rows) == 1 + 28 and "Ключ_4" not in rows[0]
     assert rows[1][rows[0].index("Присоединение")] == "=D02+U1"

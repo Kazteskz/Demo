@@ -10,6 +10,7 @@ from collections.abc import Sequence
 from dataclasses import dataclass, field
 
 from app.core.issues import Issue, Severity
+from app.domain.kj.text import upper_patch
 from app.domain.tools.kj.sks_scheme.directory import Directory, Match, MatchKind, code_key
 from app.domain.tools.kj.sks_scheme.schemes import UNASSIGNED_FILE, UNASSIGNED_NAME, SchemeRules
 
@@ -102,16 +103,16 @@ def with_name(address: str, directory: Directory) -> str:
     «Шкаф», см. cabinet_title), снизу адрес
     («ОПУ.ГЩУ: Шкаф СМиУ SICAM PAS\n=X00+W1-X110»). Шкафа нет в справочнике или адрес пустой — адрес как есть,
     но над голым адресом ячейки =K или =L — её помещение (Directory.room_of).
-    Прежнее название над адресом заменяется."""
+    Прежнее название над адресом заменяется, Patch — заглавными."""
     lines = [line.strip() for line in address.splitlines() if line.strip()]
     code = node_code(address)
     match = directory.find(code) if code else None
     if not lines or (match is None and len(lines) > 1):
-        return address
+        return upper_patch(address)
     title = ": ".join(
         part for part in (directory.room_of(code), cabinet_title(match) if match else "") if part
     )
-    return f"{title}\n{lines[-1]}" if title else lines[-1]
+    return upper_patch(f"{title}\n{lines[-1]}" if title else lines[-1])
 
 
 def natural_key(text: str) -> tuple[object, ...]:

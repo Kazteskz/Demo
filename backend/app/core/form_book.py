@@ -4,8 +4,8 @@
 Строки и столбцы — как в Excel: данные таблицы начинаются со строки FIRST_ROW (шапка — строка 1).
 """
 
-from collections.abc import Sequence
-from dataclasses import dataclass, field
+from collections.abc import Callable, Sequence
+from dataclasses import dataclass, field, replace
 from enum import StrEnum
 
 FIRST_ROW = 2  # первая строка данных под шапкой (нумерация Excel)
@@ -121,6 +121,31 @@ class PlainSheet:
     name: str
     cells: Sequence[PlainCell]
     widths: Sequence[float] = field(default_factory=lambda: (30, 90))
+
+
+def map_text(sheet: FormSheet | PlainSheet, change: Callable[[str], str]) -> FormSheet | PlainSheet:
+    """Лист, в котором change применён ко всем текстам: ячейкам, формулам и их значениям, спискам выбора и
+    сводкам. Имя листа, шапка и числа не меняются."""
+
+    def cell(value: FormCell) -> FormCell:
+        if isinstance(value, Formula):
+            result = change(value.value) if isinstance(value.value, str) else value.value
+            return Formula(change(value.expr), result)
+        return change(value) if isinstance(value, str) else value
+
+    def column(item: FormColumn) -> FormColumn:
+        if item.choices is None or isinstance(item.choices, str):
+            return item
+        return replace(item, choices=[change(choice) for choice in item.choices])
+
+    if isinstance(sheet, PlainSheet):
+        return replace(sheet, cells=[replace(c, text=change(c.text)) for c in sheet.cells])
+    return replace(
+        sheet,
+        columns=[column(c) for c in sheet.columns],
+        rows=[[cell(v) for v in row] for row in sheet.rows],
+        summaries=[replace(s, rows=[[cell(v) for v in row] for row in s.rows]) for s in sheet.summaries],
+    )
 
 
 def column_letter(index: int) -> str:

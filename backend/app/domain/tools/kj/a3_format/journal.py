@@ -6,7 +6,7 @@ from dataclasses import dataclass
 from app.core.issues import Issue, Severity
 from app.domain.kj.checks import CellRef, check_length, parse_length
 from app.domain.kj.table import HEADER_SCAN_ROWS, Rows, cell, locate_columns, normalize_header
-from app.domain.kj.text import clean, normalize
+from app.domain.kj.text import clean, normalize, upper_patch
 
 DEFAULT_SHEET = "Вновь прокладываемый кабель"
 NEW_TITLE = "Кабельный журнал вновь прокладываемых кабелей и кабелей связи"
@@ -81,8 +81,11 @@ def _number(value: object) -> str:
 
 
 def _endpoint(value: object) -> str:
-    """«Откуда»/«Куда»: переносы строк (название и адрес) сохраняются, лишние пробелы убираются."""
-    return "\n".join(line for line in (normalize(part) for part in clean(value).split("\n")) if line)
+    """«Откуда»/«Куда»: переносы строк (название и адрес) сохраняются, лишние пробелы убираются,
+    Patch в кодах — заглавными."""
+    return upper_patch(
+        "\n".join(line for line in (normalize(part) for part in clean(value).split("\n")) if line)
+    )
 
 
 def document_title(sheet: str, notes: list[str]) -> tuple[str, bool]:

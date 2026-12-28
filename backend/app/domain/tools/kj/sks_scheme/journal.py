@@ -1,14 +1,15 @@
 """Этап 1 по docs/ТЗ_Автогенерация_СКС_из_КЖ.docx: таблицы кабельного журнала из PDF → строки КЖ.
 
 Берутся все кабели входного файла — новые, существующие, внутри шкафа, короткие, — каждый по первой строке.
-Строки-продолжения (пустой номер, «x» в жильности: дополнительные клеммы и порты) пропускаются. Кабели
-раскладываются по монтажным единицам (groups.MountGroups). Что из них идёт на схемы, решает links.analyze.
+Строки-продолжения (пустой номер, «x» в жильности) — дополнительные клеммы и порты — пропускаются, кроме тех,
+что соединяют другую пару шкафов (Continuations). Кабели раскладываются по монтажным единицам
+(groups.MountGroups). Что из них идёт на схемы, решает links.analyze.
 """
 
 import re
 from collections import Counter
 from collections.abc import Callable, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 from app.core.issues import Issue, Severity
 from app.domain.kj.text import INVISIBLE_RE, add_brackets, strip_brackets
@@ -180,6 +181,43 @@ def duplicate_issues(cables: Sequence[JournalCable]) -> list[Issue]:
     ]
 
 
+class Continuations:
+    """Строки-продолжения кабеля: ищет среди них соединения, которых нет в его первой строке.
+
+    В EPLAN под одним номером бывает два соединения: «=X00+W1-B3 → =X00+W1-B31», а продолжением — «=X00+W4 →
+    =D40+U1». Такое выводится отдельной строкой с тем же номером, иначе провод пропал бы со схемы.
+    """
+
+    def __init__(self, cable: JournalCable) -> None:
+        self._cable = cable
+        self._pairs = {frozenset(cabinet_keys(cable.source, cable.target))}
+
+    def add(self, source: str, target: str) -> tuple[JournalCable | None, list[Issue]]:
+        """Соединение другой пары шкафов и предупреждение о нём; те же шкафы — (None, []).
+
+        Новый шкаф только на одном конце, второй пуст — лишь предупреждение: с чем он соединён, не понять.
+        """
+        keys = cabinet_keys(source, target)
+        pair = frozenset(keys)
+        if pair in self._pairs or (len(keys) < 2 and pair <= frozenset().union(*self._pairs)):
+            return None, []
+        self._pairs.add(pair)
+        value = f"{self._cable.number} ({source or '?'} → {target or '?'})"
+        if len(keys) < 2:
+            message = (
+                "В строке-продолжении кабеля указан ещё один шкаф, но только с одного конца: на схему это "
+                "соединение не попадёт. Укажите в КЖ оба конца."
+            )
+            return None, [_issue(Severity.WARNING, "kj.branch", message, value)]
+        message = (
+            "Под одним номером в КЖ ещё одно соединение, между другими шкафами (в строке-продолжении): в "
+            "Excel и на схему оно попадёт с тем же номером, без длины. Если это другой кабель, дайте ему "
+            "свой номер."
+        )
+        link = replace(self._cable, source=source, target=target, used="", length=None, fact=None)
+        return link, [_issue(Severity.WARNING, "kj.second_link", message, value)]
+
+
 def read_cables(pages: Sequence[PageTables]) -> tuple[list[JournalCable], list[Issue]]:
     """Кабели всех страниц по порядку и проблемы.
 
@@ -202,6 +240,8 @@ def read_cables(pages: Sequence[PageTables]) -> tuple[list[JournalCable], list[I
     cables: list[JournalCable] = []
     issues: list[Issue] = []
     found_table = False
+    numbered: list[JournalCable] = []
+    rest: Continuations | None = None  # продолжение бывает и на следующей странице
     for page in pages:
         for table in page.tables:
             layout = _layout(table)
@@ -211,8 +251,13 @@ def read_cables(pages: Sequence[PageTables]) -> tuple[list[JournalCable], list[I
             columns, start = layout
             for row in table[start:]:
                 number = cable_number(_cell(row, columns, "number"))
-                if not number:
-                    continue  # строка-продолжение или пустая разлинованная строка
+                if not number:  # строка-продолжение или пустая разлинованная строка
+                    if rest:
+                        ends = (clean_text(_cell(row, columns, key)) for key in ("from", "to"))
+                        link, link_issues = rest.add(*ends)
+                        cables += [link] if link else []
+                        issues += link_issues
+                    continue
                 cores = clean_text(_cell(row, columns, "cores"))
                 cable = JournalCable(
                     number=number,
@@ -237,6 +282,8 @@ def read_cables(pages: Sequence[PageTables]) -> tuple[list[JournalCable], list[I
                             )
                         )
                 cables.append(cable)
+                numbered.append(cable)
+                rest = Continuations(cable)
 
     if not found_table:
         issues.append(
@@ -255,7 +302,7 @@ def read_cables(pages: Sequence[PageTables]) -> tuple[list[JournalCable], list[I
                 "В кабельном журнале нет ни одного кабеля: строить нечего.",
             )
         )
-    issues += duplicate_issues(cables)
+    issues += duplicate_issues(numbered)
     return cables, issues
 
 

@@ -144,3 +144,11 @@ def test_fit_size_keeps_whole_text() -> None:
     assert fit_size("коротко", 200, 28, 12, measure, wrap=True) == 12
     size = fit_size("ОПУ: Шкаф центрального координатора №1\n=D00+W1-A599", 170, 28, 12, measure, wrap=True)
     assert 6 <= size < 12
+
+
+def test_patch_is_uppercase_in_endpoints() -> None:
+    row = list(cable("Кольцо"))
+    row[5] = "ОПУ: Бокс +A_Patch\n=X00+A_Patch-C1"
+    journal, _ = parse([*OUTPUT_HEADER, row], NEW)
+    assert journal is not None and isinstance(journal.rows[1], CableRow)
+    assert journal.rows[1].source == "ОПУ: Бокс +A_PATCH\n=X00+A_PATCH-C1"

@@ -3,6 +3,7 @@
 import pytest
 
 from app.domain.tools.kj.sks_scheme.directory import (
+    Directory,
     DirectoryEntry,
     Match,
     MatchKind,
@@ -12,6 +13,7 @@ from app.domain.tools.kj.sks_scheme.directory import (
 )
 from app.domain.tools.kj.sks_scheme.drawing import Polyline
 from app.domain.tools.kj.sks_scheme.groups import parse_groups
+from app.domain.tools.kj.sks_scheme.journal import JournalCable
 from app.domain.tools.kj.sks_scheme.layout import build
 from app.domain.tools.kj.sks_scheme.links import (
     Cable,
@@ -25,7 +27,7 @@ from app.domain.tools.kj.sks_scheme.links import (
 )
 from app.domain.tools.kj.sks_scheme.report import build_report
 from app.domain.tools.kj.sks_scheme.schemes import UNASSIGNED_NAME, parse_schemes
-from app.domain.tools.kj.sks_scheme.sheet import read_sheet
+from app.domain.tools.kj.sks_scheme.sheet import from_journal, read_sheet
 
 CABINETS = [
     ["№", "Помещение", "Присоединение", "Полное наименование \nв проекте PAS"],
@@ -366,3 +368,26 @@ def test_old_directory_formats_are_rejected(name: str) -> None:
     assert d is None
     assert [(i.code, i.severity) for i in problems] == [("table.missing_column", "error")]
     assert "«Полное наименование в проекте PAS»" in problems[0].message
+
+
+def test_patch_is_uppercase_on_scheme_and_in_journal() -> None:
+    found = from_journal(
+        JournalCable("=D00-W1*", "Patch Cord", "", "", "=X00+W1-X1", "=X00+A_Patch-C1", 1, None, "")
+    )
+    assert (found.brand, found.target) == ("Patch Cord", "=X00+A_PATCH-C1")
+    assert with_name("=X00+A_Patch-C1", Directory()) == "=X00+A_PATCH-C1"
+
+
+def test_sheet_second_link_in_continuation() -> None:
+    header = ["Монт. единица", "Номер кабеля", "Тип кабеля", "Жильность", "Откуда", "Куда"]
+    rows = [
+        header,
+        ["Сеть", "(=D00-WB100*)", "LiYCY", "2x0,34", "=X00+W1-B3", "=X00+W1-B31"],
+        ["", "", "", "x", "=X00+W4-A700", "=D40+U1-P1"],
+    ]
+    journal, problems = read_sheet(rows, "КЖ", GROUPS)
+    assert journal is not None
+    assert [(n, [c.target for c in cs]) for n, cs in journal.groups] == [
+        ("Сеть", ["=X00+W1-B31", "=D40+U1-P1"])
+    ]
+    assert [i.code for i in problems] == ["kj.second_link"]

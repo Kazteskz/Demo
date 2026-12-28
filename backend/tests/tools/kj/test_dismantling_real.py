@@ -11,6 +11,7 @@ from app.domain.tools.kj.dismantling.address import cabinet_key, cable_key
 from app.infra.excel import read_workbook
 from app.tools.base import Outputs, ToolFile
 from app.tools.kj.dismantling import DismantlingJournalTool, DismantlingTool, load_rules
+from tests.conftest import wrong_patch
 
 DOCS = Path(__file__).resolve().parents[4] / "docs"
 FILES = DOCS / "Кж демонтаж"
@@ -90,6 +91,7 @@ def test_journal_sheets(review_book: Outputs, tmp_path: Path) -> None:
     params |= {"code": "Тест-КЖ.1", "date": "2026-12-17", "year": 2026}
     outputs = tool.run({"review": ToolFile(review_book[0])}, tmp_path, params)
     assert [p.name for p in outputs] == ["Тест-КЖ.1.xlsx", "Тест-КЖ.1.pdf"]
+    assert wrong_patch(review_book[0]) == wrong_patch(outputs[0]) == []
     book = load_workbook(outputs[0])
     assert len(book.sheetnames) == 6
     marked = [r for r in _rows(review_book[0], "01_Демонтаж") if "уточн" in f"{r['Тип']} {r['Сечение']}"]

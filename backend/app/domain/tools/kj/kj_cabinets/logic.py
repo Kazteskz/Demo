@@ -14,6 +14,7 @@ from app.core.issues import Issue, Severity, tag_file
 from app.domain.kj.checks import CellRef, check_endpoint, check_endpoints
 from app.domain.kj.endpoint import parse_endpoint
 from app.domain.kj.table import COLUMN_TITLES, Rows, TableLayout, cable_rows, cell, locate_columns
+from app.domain.kj.text import upper_patch
 
 KJ_SHEETS = ("Вновь прокладываемый кабель", "Демонтируемый кабель")
 DICT_SHEET = "Словарь"
@@ -230,5 +231,5 @@ def fill_names(
                     text = "" if raw is None else str(raw)
                     result.misses.append(Miss(sheet, index + 1, endpoint.cabinet if endpoint else "", text))
                 else:
-                    values[(index, col)] = f"{cabinet.name}\n{cabinet.number}"
+                    values[(index, col)] = upper_patch(f"{cabinet.name}\n{cabinet.number}")
     return result

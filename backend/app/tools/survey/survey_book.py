@@ -12,10 +12,9 @@ from app.domain.tools.survey.survey_book.extract import Project, extract
 from app.domain.tools.survey.survey_book.page import Kind, Page, Segment, Word, build_page
 from app.domain.tools.survey.survey_book.rules import SurveyRules
 from app.domain.tools.survey.survey_split.split import form_values, read_book
-from app.infra.excel import write_form_book
 from app.infra.pdf import PdfReadError, read_pdf_layout
 from app.tools.base import Params, Prepared, PreparedTool, ToolFile, ToolInfo, ToolInput, ToolParam
-from app.tools.survey.common import load_rules, with_en100, write_split
+from app.tools.survey.common import load_rules, with_en100, write_book, write_split
 
 EN100_TEMPLATE = "Справочник_EN100.xlsx"
 BOOK_ONLY = "Только книга"
@@ -243,7 +242,7 @@ class SurveyBookTool(PreparedTool[SurveyData]):
         substation = str(params.get("substation") or data.project.substation or "").strip() or "Без названия"
         sheets = book.build_book(data.project, data.rules, substation)
         path = out_dir / book.output_name(substation)
-        write_form_book(path, sheets)
+        write_book(path, sheets)
         if params.get("output") != BOOK_AND_FILES:
             return [path]
         survey, _ = read_book(form_values(sheets))

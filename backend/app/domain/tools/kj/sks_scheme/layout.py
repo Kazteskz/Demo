@@ -25,7 +25,7 @@ from dataclasses import dataclass, field
 from itertools import pairwise
 from typing import Literal
 
-from app.domain.kj.text import add_brackets
+from app.domain.kj.text import add_brackets, upper_patch
 from app.domain.tools.kj.sks_scheme.drawing import (
     CABLES_EXIST,
     CABLES_NEW,
@@ -40,7 +40,14 @@ from app.domain.tools.kj.sks_scheme.drawing import (
     bounds,
     moved,
 )
-from app.domain.tools.kj.sks_scheme.links import Bundle, Cable, Node, Scheme, is_existing, natural_key
+from app.domain.tools.kj.sks_scheme.links import (
+    Bundle,
+    Cable,
+    Node,
+    Scheme,
+    is_existing,
+    natural_key,
+)
 from app.domain.tools.kj.sks_scheme.pack import Variant, fit
 from app.domain.tools.kj.sks_scheme.text_fit import lines_height, min_width, text_width, wrap
 
@@ -199,7 +206,7 @@ class _Content:
 
 def _content(node: Node, big: bool) -> _Content:
     """Надписи шкафа; нет в справочнике — только код, у ячеек =K и =L — ещё помещение."""
-    name = node.match.entry.name if node.match else ""
+    name = upper_patch(node.match.entry.name) if node.match else ""
     return _Content((node.room, name, node.code), BIG_TEXT_H if big else TEXT_H)
 
 

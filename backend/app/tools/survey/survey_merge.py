@@ -8,6 +8,7 @@ from pathlib import Path
 
 from app.core.filenames import safe_name
 from app.core.issues import Issue, Severity
+from app.domain.kj.text import upper_patch
 from app.domain.tools.survey.survey_merge.merge import Table, check, read_tables, substation
 from app.infra.excel import WorkbookReadError, read_csv, read_workbook, write_table
 from app.tools.base import Params, Prepared, PreparedTool, ToolFile, ToolInfo, ToolInput
@@ -106,7 +107,15 @@ class SurveyMergeTool(PreparedTool[MergeData]):
     ) -> list[Path]:
         """Лог сверки: строка на расхождение; нет расхождений — одна строка «Расхождений не найдено»."""
         rows: list[list[str | int | float]] = [
-            [n, i.message, i.file or "", i.sheet or "", i.row or "", i.column or "", i.value or ""]
+            [
+                n,
+                upper_patch(i.message),
+                i.file or "",
+                i.sheet or "",
+                i.row or "",
+                i.column or "",
+                upper_patch(i.value or ""),
+            ]
             for n, i in enumerate(data.findings, start=1)
         ]
         checked = ", ".join(sorted({f"{t.file} / {t.sheet}" for t in data.tables}))

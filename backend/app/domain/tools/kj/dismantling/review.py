@@ -12,7 +12,7 @@ from app.core.form_book import Fill, FormCell, FormColumn, FormSheet, Formula
 from app.core.issues import Issue, Severity
 from app.domain.kj.checks import CellRef, check_length, parse_length
 from app.domain.kj.table import Rows, cell, locate_columns
-from app.domain.kj.text import add_brackets, clean, normalize
+from app.domain.kj.text import add_brackets, clean, normalize, upper_patch
 from app.domain.tools.kj.a3_format.journal import CableRow, JournalRow, UnitRow
 from app.domain.tools.kj.dismantling.address import cable_key
 from app.domain.tools.kj.dismantling.diff import Decision, Diff, Status
@@ -236,7 +236,7 @@ def _header(title: str) -> tuple[str]:
 
 def _cell_text(address: object, name: object) -> str:
     """«Откуда»/«Куда» журнала: название шкафа и под ним адрес."""
-    return "\n".join(part for part in (normalize(name), normalize(address)) if part)
+    return upper_patch("\n".join(part for part in (normalize(name), normalize(address)) if part))
 
 
 def _without_mark(value: object) -> str:

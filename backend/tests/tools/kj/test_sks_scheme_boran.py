@@ -37,4 +37,4 @@ def test_boran_directory() -> None:
     assert with_name("=E13+U1-X1", directory) == "ОПУ. РЩ: Шкаф АТ-2\n=E13+U1-X1"
     assert with_name("=K101+S1-X1", directory) == "КРУ: Шкаф СВ-10\n=K101+S1-X1"
     assert with_name("=W00+N1-X1", directory) == "ОПУ. РЩ: Шкаф ЩПТ ЗУ-1\n=W00+N1-X1"
-    assert with_name("=X00+A_PATCH-C1", directory) == "ОПУ: Оптический бокс +A_Patch\n=X00+A_PATCH-C1"
+    assert with_name("=X00+A_PATCH-C1", directory) == "ОПУ: Оптический бокс +A_PATCH\n=X00+A_PATCH-C1"

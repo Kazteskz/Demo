@@ -67,7 +67,7 @@ def test_all_cables_by_first_row() -> None:
         [
             page(
                 row("(=D00-W275*)"),
-                continuation("=X00+W1-X300", "=W00+N1-X41"),
+                continuation("=X00+W1-X300", "=W00+N2-X41"),
                 row("(=D00-WDB101)"),
                 continuation(),
             )
@@ -82,6 +82,33 @@ def test_all_cables_by_first_row() -> None:
         "=W00+N2-X1",
         15,
     )
+
+
+def test_continuation_between_other_cabinets_is_second_link() -> None:
+    # ПС Куат: под номером WB100 — перемычка внутри шкафа и провод между другими шкафами, на другой странице
+    cables, issues = read_cables(
+        [
+            page(row("(=D00-WB100*)", "=X00+W1-B3-P2", "=X00+W1-B31")),
+            page(
+                continuation("=X00+W4-A700-X6", "=D40+U1-P1"),
+                continuation("=D40+U1-P2", "=X00+W4-A700-X7"),  # та же пара шкафов
+                number=2,
+            ),
+        ]
+    )
+    assert [(c.number, c.source, c.target, c.length) for c in cables] == [
+        ("=D00-WB100*", "=X00+W1-B3-P2", "=X00+W1-B31", 15),
+        ("=D00-WB100*", "=X00+W4-A700-X6", "=D40+U1-P1", None),
+    ]
+    assert [(i.code, i.value) for i in issues] == [
+        ("kj.second_link", "=D00-WB100* (=X00+W4-A700-X6 → =D40+U1-P1)")
+    ]
+
+
+def test_continuation_with_one_new_cabinet_only_warns() -> None:
+    cables, issues = read_cables([page(row("(=D00-W1*)"), continuation("", "=E06+U1-X9"), continuation())])
+    assert len(cables) == 1
+    assert [(i.code, i.value) for i in issues] == [("kj.branch", "=D00-W1* (? → =E06+U1-X9)")]
 
 
 def test_cable_split_between_pages() -> None:
