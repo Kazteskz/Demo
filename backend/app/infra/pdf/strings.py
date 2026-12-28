@@ -4,7 +4,7 @@
 склеиваются подряд идущие в файле. Поэтому наложенные ячейки таблиц не смешиваются.
 """
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 
 import pdfplumber
@@ -19,6 +19,8 @@ _GAP = 0.6  # наибольший промежуток между символ�
 _OVERLAP = 1.0  # насколько символ может зайти на предыдущий, пт
 _SHIFT = 0.5  # допуск базовой линии, пт
 _HEIGHT = 0.3  # допуск высоты символов, пт
+_CIRCLE = (2.0, 9.0)  # диаметр кружка клеммы, пт
+_ROUND = 0.3  # насколько ширина кружка может отличаться от высоты, пт
 
 
 @dataclass(frozen=True)
@@ -34,14 +36,34 @@ class PdfString:
 
 
 @dataclass(frozen=True)
+class PdfCircle:
+    """Маленький незакрашенный кружок (клемма на схеме): центр и радиус в пунктах."""
+
+    x: float
+    y: float
+    radius: float
+
+
+@dataclass(frozen=True)
+class PdfSlant:
+    """Наклонный отрезок с его настоящими концами: рамка PdfLine не говорит, в какую сторону наклон."""
+
+    a: tuple[float, float]
+    b: tuple[float, float]
+
+
+@dataclass(frozen=True)
 class PdfStringPage:
-    """Страница: номер (с 1), размер, строки и отрезки линий (стороны прямоугольников — тоже отрезки)."""
+    """Страница: номер (с 1), размер, строки, отрезки линий (стороны прямоугольников — тоже отрезки),
+    кружки клемм и наклонные отрезки (они есть и в lines)."""
 
     number: int
     width: float
     height: float
     strings: list[PdfString]
     lines: list[PdfLine]
+    circles: list[PdfCircle] = field(default_factory=list)
+    slants: list[PdfSlant] = field(default_factory=list)
 
 
 def _strings(page: Page) -> list[PdfString]:
@@ -100,6 +122,27 @@ def _lines(page: Page) -> list[PdfLine]:
     return lines
 
 
+def _circles(page: Page) -> list[PdfCircle]:
+    """Кружки клемм: незакрашенные кривые, у которых ширина равна высоте."""
+    result: list[PdfCircle] = []
+    for curve in page.curves:
+        x0, x1, top, bottom = (float(curve[key]) for key in ("x0", "x1", "top", "bottom"))
+        width, height = x1 - x0, bottom - top
+        if not curve["fill"] and _CIRCLE[0] <= width <= _CIRCLE[1] and abs(width - height) <= _ROUND:
+            result.append(PdfCircle((x0 + x1) / 2, (top + bottom) / 2, width / 2))
+    return result
+
+
+def _slants(page: Page) -> list[PdfSlant]:
+    """Наклонные сплошные отрезки."""
+    result: list[PdfSlant] = []
+    for line in page.lines:
+        (ax, ay), (bx, by) = line["pts"][0], line["pts"][-1]
+        if min(abs(ax - bx), abs(ay - by)) > _SHIFT and not dash_pattern(line):
+            result.append(PdfSlant((float(ax), float(ay)), (float(bx), float(by))))
+    return result
+
+
 def read_pdf_strings(path: Path) -> list[PdfStringPage]:
     """Все страницы PDF; страница закрывается сразу после разбора (память — см. read_pdf_layout)."""
     try:
@@ -107,7 +150,15 @@ def read_pdf_strings(path: Path) -> list[PdfStringPage]:
             result: list[PdfStringPage] = []
             for index, page in enumerate(pdf.pages, start=1):
                 result.append(
-                    PdfStringPage(index, float(page.width), float(page.height), _strings(page), _lines(page))
+                    PdfStringPage(
+                        index,
+                        float(page.width),
+                        float(page.height),
+                        _strings(page),
+                        _lines(page),
+                        _circles(page),
+                        _slants(page),
+                    )
                 )
                 page.close()
             return result

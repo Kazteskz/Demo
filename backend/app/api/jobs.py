@@ -100,7 +100,7 @@ def preview(job_id: str, filename: str) -> WorkbookPreview:
 
 @router.get("/jobs/{job_id}/files/{filename}/drawing", response_class=Response)
 def drawing(job_id: str, filename: str) -> Response:
-    """Готовый чертёж DXF картинкой SVG; без кэша — пересчёт перезаписывает файл."""
+    """Готовый чертёж DXF или листы EPLAN (.emp) картинкой SVG; без кэша — пересчёт перезаписывает файл."""
     return Response(
         jobs_service.output_drawing(job_id, filename),
         media_type="image/svg+xml",

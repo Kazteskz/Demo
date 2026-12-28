@@ -7,7 +7,7 @@ export function isPdf(filename: string): boolean {
 
 /** Чертёж DXF сервер переводит в картинку. */
 export function isDrawing(filename: string): boolean {
-  return /\.dxf$/i.test(filename);
+  return /\.(dxf|emp)$/i.test(filename);
 }
 
 /** Есть ли просмотр у файла: PDF, DXF, Excel, CSV — всё, что выдают инструменты. */

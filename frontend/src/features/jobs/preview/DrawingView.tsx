@@ -1,4 +1,4 @@
-/** Просмотр чертежа DXF: картинка с масштабом колесом и кнопками, перемещение — мышью. */
+/** Просмотр чертежа DXF или листов EPLAN: картинка с масштабом колесом и кнопками, перемещение — мышью. */
 import { ExpandOutlined, MinusOutlined, PlusOutlined } from '@ant-design/icons';
 import { Alert, Button, Space, Spin } from 'antd';
 import { useState } from 'react';
@@ -16,7 +16,7 @@ export function DrawingView({ src, name }: { src: string; name: string }) {
         type="error"
         showIcon
         title="Не удалось показать чертёж"
-        description="Скачайте файл и откройте его в AutoCAD."
+        description="Скачайте файл и откройте его в AutoCAD или EPLAN."
       />
     );
   }

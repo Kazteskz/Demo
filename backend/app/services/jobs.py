@@ -15,6 +15,7 @@ from app.core.errors import AppError, NotFoundError
 from app.core.issues import Issue, has_errors
 from app.core.sheet_preview import WorkbookPreview
 from app.infra.dxf import DxfReadError, dxf_to_svg
+from app.infra.eplan import EmpReadError, emp_to_svg
 from app.infra.excel import WorkbookReadError, read_preview, sheet_names
 from app.infra.images import SignatureError, read_signature
 from app.infra.storage.jobs import JobStorage, safe_filename
@@ -336,12 +337,14 @@ def output_preview(job_id: str, filename: str) -> WorkbookPreview:
 
 
 def output_drawing(job_id: str, filename: str) -> str:
-    """Готовый чертёж DXF как SVG для просмотра; не DXF или не читается — AppError."""
+    """Готовый чертёж DXF или листы EPLAN (.emp) как SVG; другой тип или не читается — AppError."""
     path = output_path(job_id, filename)
-    if path.suffix.lower() != ".dxf":
+    suffix = path.suffix.lower()
+    if suffix not in (".dxf", ".emp"):
         raise AppError("Файл нельзя показать чертежом. Скачайте его.")
     try:
-        return dxf_to_svg(path)
-    except DxfReadError:
+        return dxf_to_svg(path) if suffix == ".dxf" else emp_to_svg(path)
+    except (DxfReadError, EmpReadError):
         log.exception("Не открылся для просмотра чертёж задания %s", job_id)
-        raise AppError("Не удалось показать чертёж. Скачайте его и откройте в AutoCAD.") from None
+        program = "AutoCAD" if suffix == ".dxf" else "EPLAN"
+        raise AppError(f"Не удалось показать чертёж. Скачайте его и откройте в {program}.") from None

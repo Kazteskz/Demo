@@ -119,7 +119,6 @@ def _form_sheet(workbook: Workbook, form: FormSheet, formats: _Formats) -> None:
         else:
             sheet.write_string(0, col, column.title, formats.plain_header)
             fmt = formats.plain_text if column.text else formats.plain
-        group = formats.group[(column.fill if form.colored else None, column.text)]
         for row in range(top, last + 1):
             index = row - top
             value = form.rows[index][col] if index < len(form.rows) and col < len(form.rows[index]) else None
@@ -127,6 +126,7 @@ def _form_sheet(workbook: Workbook, form: FormSheet, formats: _Formats) -> None:
                 value = Formula(column.formula.format(r=row + 1))
             row_fill = form.row_fills[index] if index < len(form.row_fills) else None
             row_fmt = formats.cell[(row_fill, column.text)] if row_fill is not None else fmt
+            group = formats.group[(row_fill or (column.fill if form.colored else None), column.text)]
             _write(sheet, row, col, value, group if index in form.breaks else row_fmt)
         if column.choices is not None:
             source = column.choices if isinstance(column.choices, str) else list(column.choices)

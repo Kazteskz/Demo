@@ -13,13 +13,10 @@ const show = (name: string) =>
   );
 
 describe('OutputFile', () => {
-  it('чертёж DXF показывается картинкой', () => {
-    show('Схема.dxf');
+  it.each(['Схема.dxf', 'Листы.emp'])('чертёж %s показывается картинкой', (name) => {
+    show(name);
     fireEvent.click(screen.getByRole('button', { name: /Посмотреть/ }));
-    expect(screen.getByAltText('Схема.dxf')).toHaveAttribute(
-      'src',
-      expect.stringMatching(/\/drawing$/),
-    );
+    expect(screen.getByAltText(name)).toHaveAttribute('src', expect.stringMatching(/\/drawing$/));
   });
 
   it('PDF открывается в окне без скачивания', () => {

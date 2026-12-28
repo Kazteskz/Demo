@@ -197,7 +197,7 @@ def _frames(segments: Sequence[Segment], words: Sequence[Word]) -> list[Frame]:
 
 _REF_LOCATION_RE = re.compile(r"\+[A-Za-zА-Яа-я0-9_]*")
 _REF_FUNCTION_RE = re.compile(r"=[A-Z]\d{2}")
-_SUBSTATION_RE = re.compile(r"ПС[-\s0-9кВ]*\"([^\"]+)\"")
+SUBSTATION_RE = re.compile(r"ПС[-\s0-9кВ]*\"([^\"]+)\"")
 _INDEX_RE = re.compile(r"(?:КОЛЬЦО|ШИНА)\s*(?:N|№)?\s*(\d+)", re.IGNORECASE)
 
 
@@ -223,7 +223,7 @@ def _stamp(words: Sequence[Word]) -> Stamp:
         if numbers:
             sheet = min(numbers, key=lambda w: w.x0).text
     ref = f"{function}{location}" + (f"/{sheet}" if sheet else "") if function or location else ""
-    match = _SUBSTATION_RE.search(text)
+    match = SUBSTATION_RE.search(text)
     return Stamp(text, ref, match.group(1).strip() if match else None)
 
 
