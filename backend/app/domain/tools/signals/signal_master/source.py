@@ -164,10 +164,6 @@ def _read_signals(rows: Rows, source: Source) -> list[Issue]:
             if not values[title]:
                 add(Severity.WARNING, code, message, title, row, label)
                 reasons.append(message)
-        if values["Клемма"] == "?":
-            message = "Вместо номера полевой клеммы стоит «?»: так он и попадёт на схему."
-            add(Severity.WARNING, "unknown_pin", message, "Клемма", row, label)
-            reasons.append(message)
         source.signals.append(_signal(row, values, " ".join(dict.fromkeys(reasons))))
 
     places = Counter((s.cabinet, s.strip, s.pin) for s in source.signals)

@@ -142,6 +142,16 @@ class Wiring:
             result += [(p, other) for p, circle in ends if circle is None and _on(p, wire)]
         return result
 
+    def free_ends(self) -> list[tuple[Wire, Point]]:
+        """Концы проводов, которые ни с чем не соединены: ни с клеммой, ни с другим проводом."""
+        result: list[tuple[Wire, Point]] = []
+        for index, wire in enumerate(self.wires):
+            joints = self._joints(index)
+            for end, circle in zip((wire.a, wire.b), self._at[index], strict=True):
+                if circle is None and not any(_distance(point, end) <= 2 * _TOUCH for point, _ in joints):
+                    result.append((wire, end))
+        return result
+
     def _through(self, wire: Wire, end: Point, circle: Circle) -> list[tuple[Point, int]]:
         """Отрезки по другую сторону клеммы: точка входа и номер отрезка."""
         far = wire.other(end)

@@ -11,6 +11,8 @@ from app.domain.tools.signals.sas_signals.model import Channel, Kind
 from app.domain.tools.survey.survey_book.text import code_key
 
 _A8000_RE = re.compile(r"^DI-\d")  # модуль ввода SICAM A8000: «DI-8113»
+# «ТН 220кВ 1-СШ Потеря опер. тока управ.» — контроль питания управления ТН
+_CONTROL_SUPPLY_RE = re.compile(r"потер\w+ о[пи]\w+\.? тока упр", re.IGNORECASE)
 _WORD_RE = re.compile(r"\w+")
 # Подставляются в форму: приборы и шкафы старого SAS по ТЗ (5.1) и проекту ПС Боран
 # Решения инженера: шкафы ТН на ОРУ — ТН управляются из нового шкафа ТН, а не из центрального;
@@ -33,9 +35,19 @@ def _cabinet(module: str) -> str:
     return module.rpartition("-")[0]
 
 
+def racks_of(channels: Sequence[Channel]) -> set[str]:
+    """Шкафы старых контроллеров SAS: их клеммы — не полевые."""
+    return {_cabinet(c.module) for c in channels if not _A8000_RE.match(c.model)} - {""}
+
+
+def is_control_supply(text: str) -> bool:
+    """Сигнал «Потеря опер. тока управ.»."""
+    return bool(_CONTROL_SUPPLY_RE.search(text))
+
+
 def mark_staying(channels: Sequence[Channel]) -> None:
     """Заполнить stay по самой схеме: вход уже на A8000 или провод из шкафа старых контроллеров."""
-    racks = {_cabinet(c.module) for c in channels if not _A8000_RE.match(c.model)} - {""}
+    racks = racks_of(channels)
     for channel in channels:
         if channel.kind is not Kind.SIGNAL:
             continue
@@ -78,6 +90,9 @@ def mark_by_form(channels: Sequence[Channel], stop_words: str, cabinets: str) ->
             channel.stay = ""
         code = code_key(channel.cabinet)
         listed = any(code == mask if mask.startswith("=") else mask in code for mask in masks)
+        # Питание управления ТН остаётся в центральном шкафу (решение инженера), хотя его провод и приходит в
+        # шкаф ТН: эта клемма найдена на листе питания, по ссылке
+        listed = listed and not (channel.followed and is_control_supply(channel.text))
         if channel.kind is Kind.SIGNAL and not channel.stay and listed:
             channel.stay = Stay.CABINET
     mark_stop_words(channels, parse_stop_words(stop_words))

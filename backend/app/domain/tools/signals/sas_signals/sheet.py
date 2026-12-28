@@ -82,7 +82,7 @@ class _Reader:
             self._read_row()
         else:
             self._read_columns()
-        self.result.labels = len(self.labels)
+        self.result.labels, self.result.unit = len(self.labels), self.unit
         self._texts()
         for item in self.inputs:
             self._wire_number(item)
@@ -445,15 +445,6 @@ class _Reader:
                     gaps.append(max(top - wire.a[1], wire.a[1] - bottom, 0.0))
         return min(gaps)
 
-    def _touches(self, text: Text, wire: Wire) -> bool:
-        """Надпись стоит у провода: слева вплотную к вертикальному, над горизонтальным или на нём."""
-        if text.vertical:
-            low, high = sorted((wire.a[1], wire.b[1]))
-            return wire.vertical and abs(text.x1 - wire.a[0]) <= 0.6 * self.unit and low <= text.cy <= high
-        low, high = sorted((wire.a[0], wire.b[0]))
-        y = wire.a[1]
-        return wire.horizontal and low <= text.cx <= high and text.top <= y <= text.bottom + 0.8 * self.unit
-
     def _wire_number(self, item: _Input) -> None:
         """Номер провода: у нескольких номеров на пути — ближайший к полевому шкафу."""
         channel = item.channel
@@ -463,7 +454,7 @@ class _Reader:
             if text.vertical == self.in_row and self.layout.is_plain(text)
             if _WIRE_RE.fullmatch(text.text) and not _POTENTIAL_RE.fullmatch(text.text)
             for order, wire in enumerate(item.net.wires)
-            if self._touches(text, wire) and not self._is_pin(text)
+            if self.layout.touches(text, wire) and not self._is_pin(text)
         ]
         if not found:
             return
@@ -487,7 +478,7 @@ class _Reader:
         for text in self.page.texts:
             if not self.layout.is_plain(text) or not _POTENTIAL_RE.fullmatch(clean_code(text.text)):
                 continue
-            wire = next((w for w in self.layout.wiring.wires if self._touches(text, w)), None)
+            wire = next((w for w in self.layout.wiring.wires if self.layout.touches(text, w)), None)
             if wire is None:
                 continue
             net = self.layout.wiring.trace(wire, (text.cx if wire.horizontal else wire.a[0], text.cy))
@@ -525,9 +516,7 @@ class _Reader:
             else:
                 doubts.append(Doubt.NO_FIELD)
         if channel.cabinet and Doubt.NO_FIELD not in doubts:
-            if "?" in channel.terminal:
-                doubts.append(Doubt.UNKNOWN_PIN)
-            elif not channel.terminal:
+            if not channel.terminal:  # «?» из проекта остаётся как есть, без отметки (решение пользователя)
                 doubts.append(Doubt.NO_PIN)
             if channel.strip in {"", "-X"}:
                 doubts.append(Doubt.NO_STRIP)

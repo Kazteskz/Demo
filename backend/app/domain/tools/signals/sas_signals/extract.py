@@ -6,6 +6,7 @@ from collections.abc import Sequence
 from dataclasses import dataclass, field
 
 from app.domain.tools.kj.dismantling.page import Page
+from app.domain.tools.signals.sas_signals.links import LinkFollower
 from app.domain.tools.signals.sas_signals.model import Channel, Doubt, Kind, Lost, SignalPage, Supply
 from app.domain.tools.signals.sas_signals.sheet import is_input_sheet, read_sheet
 from app.domain.tools.signals.sas_signals.transfer import mark_staying
@@ -93,6 +94,7 @@ def extract(pages: Sequence[SignalPage]) -> SignalProject:
     """Все дискретные входы проекта. Каждая подпись входа — либо в channels, либо в lost."""
     project = SignalProject()
     names: Counter[str] = Counter()
+    units: dict[int, float] = {}
     for item in pages:
         stamp = _stamp(item.page)
         if match := SUBSTATION_RE.search(stamp):
@@ -103,6 +105,7 @@ def extract(pages: Sequence[SignalPage]) -> SignalProject:
             continue
         result = read_sheet(item)
         project.sheets += 1
+        units[item.page.number] = result.unit
         project.channels += result.channels
         project.lost += result.lost
         project.supplies += result.supplies
@@ -115,6 +118,7 @@ def extract(pages: Sequence[SignalPage]) -> SignalProject:
                     f"на листе {result.labels}, в таблице {found}, {item.page.label}",
                 )
             )
+    LinkFollower(pages, units).follow(project.channels)
     _check_terminals(project.of(Kind.SIGNAL))
     _cabinets_by_supply(project)
     mark_staying(project.channels)

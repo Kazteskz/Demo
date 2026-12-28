@@ -29,6 +29,12 @@ EXPECTED = {
     ("A405", "E1.0"): ("QS1 ОТКЛ", "=D40+S0_VT1", "-X4", "18", "P11-QS1"),
     ("A405", "E3.3"): ("Вызов в КРУН", "=K104+U1", "-X1", "141", "121"),
     ("A405", "E3.4"): ("ТСН-1 Q ОТКЛ", "=K104+U1", "-X2", "10", "115"),
+    # провод уходит на листы 33 и 34 (стр. 107, 108)
+    ("A405", "E3.2"): ("ТН 220кВ 1-СШ Потеря опер. тока управ.", "=D40+S0_VT1", "-X02", "5", "3601"),
+    ("A405", "E3.7"): ("ТН 220кВ 2-СШ Потеря опер. тока управ.", "=D40+S0_VT2", "-X02", "5", "4601"),
+    ("A407", "E0.1"): ("Потеря опер. тока управ.", "=E40+S0_VT1", "-X2", "5", "1601"),
+    ("A407", "E0.3"): ("Потеря опер. тока управ.", "=E40+S0_VT2", "-X2", "6", "2601"),
+    ("A415", "E0.2"): ("W1 готов", "=D00+W2", "-X6", "16", "READY1"),
     ("A406", "E0.0"): ("Неисправность OLM -A611", "=D00+W1", "-X998", "10", "601"),
     ("A406", "E0.4"): ("Неиспр конверт. -A700", "=K01+Q1", "-X104", "3", "303"),
     ("A406", "E1.7"): ("Неисправность -A634", "=D00+RR", "-A634", "F1", "627"),
@@ -77,20 +83,24 @@ def test_signals_match_drawings(book: dict[str, list[dict[str, object]]]) -> Non
 def test_doubtful_rows_are_marked(book: dict[str, list[dict[str, object]]]) -> None:
     rows = {(str(r["Контроллер"]).split("-")[1], r["Вход"]): r for r in book["Сигналы"]}
     for key, reason in {
-        ("A404", "E0.6"): "Номер клеммы в проекте не указан",
         ("A404", "E1.4"): "ряд зажимов",
         ("A404", "E0.2"): "на прибор",
-        ("A405", "E3.2"): "на другой лист",
+        ("A406", "E0.7"): "на другой лист",
         ("A407", "E3.4"): "размыкающего контакта 12",
     }.items():
         assert rows[key]["Проверить"] == "ДА" and reason in str(rows[key]["Что проверить"])
     assert rows["A404", "E3.4"]["Проверить"] == "НЕТ"
+    # питание управления ТН остаётся в центральном шкафу, хотя остальное из шкафов ТН не переносится
+    supply = [r for r in book["Сигналы"] if "Потеря опер. тока управ." in str(r["Сигнал"])]
+    assert [r["Переносить"] for r in supply] == ["ДА"] * 4
+    assert rows["A415", "E0.2"]["Переносить"] == "НЕТ"
+    assert (rows["A404", "E0.6"]["Клемма"], rows["A404", "E0.6"]["Проверить"]) == ("?", "НЕТ")
 
 
 def test_stop_words_come_from_form(prepared: Prepared[SignalProject], tmp_path: Path) -> None:
     tool, files = SasSignalsTool(), {"pdf": ToolFile(SAS)}
     assert prepared.data is not None
-    for words, count in (("OLM, OSM, ЦК1, ЦК2, W1, A634", 8), ("", 0)):
+    for words, count in (("OLM, OSM, ЦК1, ЦК2, W1, A634", 2), ("", 0)):
         params = {"substation": "Боран", "stop_words": words, "cabinets": ""}
         outputs = tool.produce(prepared.data, files, tmp_path, params)
         assert isinstance(outputs, Outputs) and len(outputs.issues) == count

@@ -124,6 +124,15 @@ class Layout:
         """Мелкая надпись: ссылка на другой лист."""
         return height(text) < 0.85 * self.unit
 
+    def touches(self, text: Text, wire: Wire) -> bool:
+        """Надпись стоит у провода: слева вплотную к вертикальному, над горизонтальным или на нём."""
+        if text.vertical:
+            low, high = sorted((wire.a[1], wire.b[1]))
+            return wire.vertical and abs(text.x1 - wire.a[0]) <= 0.6 * self.unit and low <= text.cy <= high
+        low, high = sorted((wire.a[0], wire.b[0]))
+        y = wire.a[1]
+        return wire.horizontal and low <= text.cx <= high and text.top <= y <= text.bottom + 0.8 * self.unit
+
     # --- шкафы и реле ---
 
     def _cabinets(self) -> list[Cabinet]:
@@ -253,12 +262,17 @@ class Layout:
 
     def _strip(self, circle: Circle) -> str:
         """Ряд зажимов: подписан у первой клеммы, у следующих (правее или ниже) подписи нет."""
+        name = self._strip_name(circle, small=False) or self._strip_name(circle, small=True)
+        return "-" + name.text.lstrip("-") if name else ""
+
+    def _strip_name(self, circle: Circle, *, small: bool) -> Text | None:
+        """Надпись ряда; small — набранная мелко, как номер клеммы: тогда только явное «-X02»."""
         cabinet = self.cabinet_at(circle.x, circle.y)
         names = [
             t
             for t in self.page.texts
             if not t.vertical
-            and self.is_large(t)
+            and (self.is_plain(t) and re.fullmatch(r"-X\d\w*", t.text) if small else self.is_large(t))
             and _NAME_RE.fullmatch(t.text)
             and self.cabinet_at(t.cx, t.cy) == cabinet
         ]
@@ -269,8 +283,7 @@ class Layout:
             for t in names
             if _STRIP_RE.fullmatch(t.text) and t.cy < circle.y and 0 <= circle.x - t.cx <= 6 * self.unit
         ]
-        name = max(row, key=lambda t: t.cx) if row else max(column, key=lambda t: t.cy, default=None)
-        return "-" + name.text.lstrip("-") if name else ""
+        return max(row, key=lambda t: t.cx) if row else max(column, key=lambda t: t.cy, default=None)
 
     def device_at(self, end: Point, skip: str) -> tuple[str, str] | None:
         """Вывод прибора у свободного конца провода: обозначение и вывод («-P101», «24»); skip — не прибор."""
@@ -299,6 +312,8 @@ class Layout:
     def link_at(self, end: Point, other: Point) -> str:
         """Ссылка на другой лист за концом провода («34.3/3601»); нет — пустая строка."""
         (x, y), down = end, end[1] > other[1]
+        if abs(end[1] - other[1]) <= 1:
+            return self._link_beside(end, end[0] > other[0])
         if abs(end[0] - other[0]) > 1:
             return ""
         flat = [
@@ -317,7 +332,29 @@ class Layout:
             and abs(t.cx - x) <= 0.8 * self.unit
             and 0 <= (t.top - y if down else y - t.bottom) <= 12 * self.unit
         ]
-        ordered = sorted(near, key=lambda t: -t.bottom) or sorted(flat, key=lambda t: t.top)
+        return self._link(sorted(near, key=lambda t: -t.bottom) or sorted(flat, key=lambda t: t.top))
+
+    def _link_beside(self, end: Point, right: bool) -> str:
+        """Ссылка у конца горизонтального провода: «3601/48.3» справа или «11.a.5/3601» слева."""
+        found = [
+            t
+            for t in self.page.texts
+            if not t.vertical
+            and self.is_small(t)
+            and abs(t.cy - end[1]) <= 0.8 * self.unit
+            and 0 <= (t.x0 - end[0] if right else end[0] - t.x1) <= 8 * self.unit
+        ]
+        # Дальше от провода бывает ссылка соседней цепи: надписи одной ссылки стоят вплотную
+        chain: list[Text] = []
+        for text in sorted(found, key=lambda t: t.x0 if right else -t.x1):
+            if chain and (text.x0 - chain[-1].x1 if right else chain[-1].x0 - text.x1) > self.unit:
+                break
+            chain.append(text)
+        return self._link(chain if right else chain[::-1])
+
+    @staticmethod
+    def _link(ordered: Sequence[Text]) -> str:
+        """Надписи ссылки одной строкой через «/»; это не ссылка — пустая строка."""
         parts = [t.text.replace(" ", "").strip("/") for t in ordered]
         text = "/".join(part for part in parts if part)
         return text if re.search(r"\d+\.\d", text) and "/" in text else ""

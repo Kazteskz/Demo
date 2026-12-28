@@ -166,6 +166,7 @@ def test_checked_table_is_read() -> None:
             _line("НЕТ", "ДА", "ОТКЛ F1", 23.0),
             _line("ДА", "да", "ОТКЛ Q2", "?"),
             _line("НЕТ", "ДА", "", "4", wire=""),
+            _line("НЕТ", "ДА", "ОТКЛ Q3", "?"),
             _line("НЕТ", "НЕТ", "Неисправность OLM", "5"),
             ["НЕТ", "", "ДА"],
         ],
@@ -173,13 +174,14 @@ def test_checked_table_is_read() -> None:
             ["Контроллер", "Вход", "Причина", "Лист проекта"],
             ["-A404", "E0.1", "Резерв: …", ""],
         ],
-        "Сводка": [["Контроллер", "Всего входов"], ["Итого", 6.0]],
+        "Сводка": [["Контроллер", "Всего входов"], ["Итого", 7.0]],
     }
     source, issues = read_source(sheets)
-    assert source is not None and (len(source.signals), len(source.kept), len(source.spare)) == (3, 1, 1)
+    assert source is not None and (len(source.signals), len(source.kept), len(source.spare)) == (4, 1, 1)
     assert source.signals[0].pin == "23" and not source.signals[0].doubt
+    assert source.signals[3].pin == "?" and not source.signals[3].doubt  # «?» — без предупреждения
     codes = [i.code.removeprefix("signal_master.") for i in issues]
-    assert codes == ["unchecked", "unknown_pin", "no_text", "no_wire", "balance"]
+    assert codes == ["unchecked", "no_text", "no_wire", "balance"]
     book = build_book(source, CabinetMap(), build_plan(source.signals, CabinetMap(), _settings()))
     assert all(len(row) == len(sheet.columns) for sheet in book for row in sheet.rows)
 
