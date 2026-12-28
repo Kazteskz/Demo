@@ -17,9 +17,8 @@ from app.domain.tools.kj.sks_scheme.sheet import from_journal, read_sheet
 from app.domain.tools.kj.sks_scheme.text_fit import LINE_STEP
 from app.infra.dxf import DxfGroup, DxfLayer, DxfPolyline, DxfText, write_dxf
 from app.infra.excel import TableSheet, write_grouped_table, write_tables
-from app.infra.pdf import PdfReadError, read_pdf_tables
 from app.tools.base import Params, Prepared, PreparedTool, ToolFile, ToolInfo, ToolInput
-from app.tools.kj.input import open_xlsx
+from app.tools.kj.input import open_kj_pdf, open_xlsx
 
 # Правила монтажных единиц и схем по умолчанию; инженер правит этот файл без программиста
 RULES_PATH = Path(__file__).with_name("sks_scheme_rules.json")
@@ -65,17 +64,10 @@ def load_rules(path: Path = RULES_PATH) -> tuple[Rules | None, list[Issue]]:
 
 def _read_pdf(path: Path, rules: Rules) -> tuple[journal.Journal | None, list[Issue]]:
     """Этап 1: журнал из PDF."""
-    try:
-        pages = read_pdf_tables(path)
-    except PdfReadError:
-        return None, [
-            _error(
-                "file.unreadable",
-                f"Не удалось открыть «{path.name}» как PDF. Проверьте, что файл не повреждён "
-                "и не защищён паролем.",
-            )
-        ]
-    return journal.build([journal.PageTables(p.number, p.has_text, p.tables) for p in pages], rules.groups)
+    pages, issues = open_kj_pdf(path)
+    if pages is None:
+        return None, issues
+    return journal.build(pages, rules.groups)
 
 
 def _read_kj(file: ToolFile, rules: Rules) -> tuple[journal.Journal | None, list[Issue]]:

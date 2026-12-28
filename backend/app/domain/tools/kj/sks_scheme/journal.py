@@ -71,7 +71,10 @@ class PageTables:
 
 @dataclass(frozen=True)
 class JournalCable:
-    """Кабель из PDF или Excel. Длина — число, None (пусто) или текст, если не число."""
+    """Кабель из PDF или Excel. Длина — число, None (пусто) или текст, если не число.
+
+    second — не отдельный кабель, а второе соединение под тем же номером (Continuations).
+    """
 
     number: str
     brand: str
@@ -82,6 +85,7 @@ class JournalCable:
     length: float | str | None
     fact: float | str | None
     note: str
+    second: bool = False
 
 
 @dataclass(frozen=True)
@@ -214,7 +218,9 @@ class Continuations:
             "Excel и на схему оно попадёт с тем же номером, без длины. Если это другой кабель, дайте ему "
             "свой номер."
         )
-        link = replace(self._cable, source=source, target=target, used="", length=None, fact=None)
+        link = replace(
+            self._cable, source=source, target=target, used="", length=None, fact=None, second=True
+        )
         return link, [_issue(Severity.WARNING, "kj.second_link", message, value)]
 
 

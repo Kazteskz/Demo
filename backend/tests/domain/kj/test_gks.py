@@ -2,6 +2,8 @@
 
 from app.domain.tools.kj.gks import logic
 from app.domain.tools.kj.gks.logic import SpecRow
+from app.domain.tools.kj.gks.pdf import read_pdf
+from app.domain.tools.kj.sks_scheme.journal import PageTables
 
 SHEET = logic.DEFAULT_SHEET
 HEADER: list[list[object]] = [
@@ -25,7 +27,7 @@ def build(rows: list[list[object]]) -> list[SpecRow]:
     layout, issues = logic.validate(rows, SHEET)
     assert [i for i in issues if i.severity == "error"] == []
     assert layout is not None
-    return logic.build(rows, layout)
+    return logic.build(logic.read_cables(rows, layout))
 
 
 def test_spec_groups_cables_and_counts_patch_cords() -> None:
@@ -75,4 +77,92 @@ def test_column_order_does_not_matter() -> None:
     layout, issues = logic.validate(shuffled, SHEET)
     assert issues == []
     assert layout is not None
-    assert logic.build(shuffled, layout) == build(rows)
+    assert logic.build(logic.read_cables(shuffled, layout)) == build(rows)
+
+
+def test_eplan_header_with_latin_lookalikes() -> None:
+    header: list[object] = ["Hoмep кaбeля", "Tип кaбeля", "Жильнocть X Ceчeниe", "Пpoeктнaя", "Пpимeчaниe"]
+    rows = [header, ["(=D00-W1*)", "NYCY", "3x1,5", 5, "Вновь прокладываемый кабель"]]
+    assert build(rows) == [SpecRow("NYCY 3x1,5", "", "", 5.0, 1)]
+
+
+def pdf_page(*rows: tuple[str, str, str, str, str, str, str]) -> list[PageTables]:
+    """Страница PDF: (номер, тип, жильность, откуда, куда, длина, примечание)."""
+    header = [
+        "Hoмep кaбeля",
+        "Tип кaбeля",
+        "Жильнocть X Ceчeниe",
+        "Oткyдa",
+        "Kyдa",
+        "Длинa (м)",
+        "Пpимeчaниe",
+    ]
+    return [PageTables(1, True, [[header, *(list(row) for row in rows)]])]
+
+
+A, B, NEW, OLD = "=X00+W1-X1", "=X00+W2-X1", "Вновь прокладываемый кабель", "Существующий кабель"
+
+
+def test_pdf_cables_counted_once() -> None:
+    cables, issues = read_pdf(
+        pdf_page(
+            ("(=D00-W1*)", "ОВК-HF-2Г", "2xFO", A, B, "7", NEW),
+            ("", "", "x", "=X00+W3-X1", "=X00+W4-X1", "", ""),  # второе соединение под тем же номером
+            ("(=D00-W2*)", "ОВК-HF-1Г", "2xFO", A, B, "1,5", NEW),
+            ("(=D00-W3*)", "NYCY", "3x1,5", A, B, "", NEW),
+            ("(=D00-W4)", "7XV5103", "2x0,14", A, B, "4", "Новый"),
+            ("(=D00-W5)", "NYCY", "3x1,5", A, B, "-", OLD),
+            ("(=D00-W6)", "NYCY", "3x1,5", A, B, "9", "Демонтируемый кабель"),
+        )
+    )
+    assert cables is not None
+    assert [(i.severity, i.code) for i in issues] == [
+        ("warning", "kj.second_link"),
+        ("warning", "gks.dismantled"),
+    ]
+    assert [(i.code, i.value) for i in logic.check_cables(cables)] == [
+        ("gks.no_length", "=D00-W3*"),
+        ("gks.unmarked", "=D00-W4 (Новый)"),
+    ]
+    assert [(r.cable_type, r.length, r.quantity) for r in logic.build(cables)] == [
+        ("ОВК-HF-1Г 1.5 м", 1.5, 2),
+        ("ОВК-HF-2Г 7 м", 7.0, 1),
+        ("7XV5103 2x0,14", 4.0, 1),
+        ("NYCY 3x1,5", 0.0, 1),
+    ]
+
+
+def test_other_project_cables_are_left_out() -> None:
+    other = "Новый каб.по проекту реконструкции КРУ-10кВ"
+    cables, issues = read_pdf(
+        pdf_page(
+            ("(=D00-W1*)", "NYCY", "3x1,5", A, B, "5", "Вновь прокладываемый по проекту"),
+            ("(=WCB101)", "", "2x0,14", A, B, "-", other),
+            ("(=D00-W2**)", "NYCY", "3x1,5", A, B, "50", other),
+        )
+    )
+    assert cables is not None and issues == []
+    assert [(i.code, i.value) for i in logic.check_cables(cables)] == [
+        ("gks.other_project", f"=WCB101 ({other})"),
+        ("gks.other_project", f"=D00-W2** ({other})"),
+    ]
+    assert logic.build(cables) == [SpecRow("NYCY 3x1,5", "", "", 5.0, 1)]
+
+
+def test_pdf_errors() -> None:
+    _, issues = read_pdf(
+        pdf_page(("(=W1*)", "NYCY", "3x1,5", A, B, "-", NEW), ("(=W2*)", "", "3x1,5", A, B, "5", NEW))
+    )
+    assert [(i.severity, i.code, i.value) for i in issues] == [
+        ("error", "length.not_number", "=W1*: -"),
+        ("error", "gks.no_brand", "=W2*"),
+    ]
+    assert [i.code for i in read_pdf([PageTables(1, False, [])])[1]] == ["pdf.no_text"]
+
+
+def test_dismantling_journal_is_counted_and_existing_only_is_error() -> None:
+    cables, issues = read_pdf(pdf_page(("(=W1)", "NYCY", "3x1,5", A, B, "5", "Демонтируемый кабель")))
+    assert cables is not None and issues == [] and len(logic.build(cables)) == 1
+    cables, _ = read_pdf(pdf_page(("(=W1)", "NYCY", "3x1,5", A, B, "5", OLD)))
+    assert cables is not None
+    assert [i.code for i in logic.check_cables(cables)] == ["gks.no_cables"]

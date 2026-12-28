@@ -1,4 +1,4 @@
-"""Общая проверка входного файла КЖ для всех инструментов: формат, читаемость, имя, нужный лист."""
+"""Общая проверка входного файла КЖ (Excel или PDF) для всех инструментов: формат, читаемость, имя, лист."""
 
 from dataclasses import dataclass
 from pathlib import Path
@@ -6,7 +6,9 @@ from pathlib import Path
 from app.core.issues import Issue, Severity
 from app.domain.kj.filename import KjFileName, parse_kj_filename
 from app.domain.kj.table import Rows
+from app.domain.tools.kj.sks_scheme.journal import PageTables
 from app.infra.excel import WorkbookReadError, read_workbook
+from app.infra.pdf import PdfReadError, read_pdf_tables
 
 
 @dataclass(frozen=True)
@@ -51,6 +53,21 @@ def open_xlsx(path: Path) -> tuple[dict[str, Rows] | None, list[Issue]]:
                 "и не защищён паролем.",
             )
         ]
+
+
+def open_kj_pdf(path: Path) -> tuple[list[PageTables] | None, list[Issue]]:
+    """Таблицы страниц КЖ в PDF из EPLAN; ошибка, если файл не читается."""
+    try:
+        pages = read_pdf_tables(path)
+    except PdfReadError:
+        return None, [
+            _error(
+                "file.unreadable",
+                f"Не удалось открыть «{path.name}» как PDF. Проверьте, что файл не повреждён "
+                "и не защищён паролем.",
+            )
+        ]
+    return [PageTables(p.number, p.has_text, p.tables) for p in pages], []
 
 
 DEFAULT_NAME_NOTE = "Результат получит имя по умолчанию."
