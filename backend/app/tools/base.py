@@ -75,7 +75,9 @@ class ToolInfo(BaseModel):
 
     section — раздел в шапке («kj» — КЖ, «estimate» — Смета, «survey» — Обследование,
     «signals» — Сигналы, «archive» — Архив: прежние инструменты, код — в папке kj);
-    params — поля перед запуском; accent — цвет выделения карточки на главной (None — обычная).
+    params — поля перед запуском; accent — цвет выделения карточки на главной (None — обычная);
+    chain — цепочка: результат одного инструмента идёт на вход следующего, на странице раздела у неё своя
+    строка (None — вне цепочек). Инструменты цепочки регистрируются подряд.
     """
 
     id: str
@@ -85,6 +87,7 @@ class ToolInfo(BaseModel):
     inputs: list[ToolInput]
     params: list[ToolParam] = []
     accent: Literal["teal", "yellow"] | None = None
+    chain: str | None = None
 
 
 type ParamValue = float | str

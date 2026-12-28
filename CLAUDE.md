@@ -105,7 +105,8 @@ scripts/       # сборка, запуск, служба, бэкап
 - Разделы шапки: `ToolInfo.section` — `kj` (страницы `/`, `/tools/<id>`), `estimate` («Смета»: `/estimate`,
   `/estimate/tools/<id>`), `survey` («Обследование»: `/survey`, `/survey/tools/<id>`), `signals` («Сигналы»:
   `/signals`, `/signals/tools/<id>`) или `archive` («Архив»: `/archive`, `/archive/tools/<id>`). Цвет карточки —
-  `ToolInfo.accent` (`teal`, `yellow`).
+  `ToolInfo.accent` (`teal`, `yellow`). У каждой цепочки инструментов (`ToolInfo.chain`: выход одного — вход следующего) на
+  странице раздела своя строка (решение пользователя); инструменты без цепочки — общей строкой.
 - Несколько файлов в одном поле: `ToolInput(multiple=True)` — поле формы повторяется, инструмент получает все пути
   в `ToolFile.paths`; на фронтенде проверка тогда запускается кнопкой, а не сама.
 - Необязательный файл: `ToolInput(optional=True)` — без файла ключа нет в `files` (`files.get(key)`), в форме

@@ -197,7 +197,7 @@ export interface paths {
         };
         /**
          * Drawing
-         * @description Готовый чертёж DXF картинкой SVG; без кэша — пересчёт перезаписывает файл.
+         * @description Готовый чертёж DXF или листы EPLAN (.emp) картинкой SVG; без кэша — пересчёт перезаписывает файл.
          */
         get: operations["drawing_api_jobs__job_id__files__filename__drawing_get"];
         put?: never;
@@ -513,7 +513,9 @@ export interface components {
          *
          *     section — раздел в шапке («kj» — КЖ, «estimate» — Смета, «survey» — Обследование,
          *     «signals» — Сигналы, «archive» — Архив: прежние инструменты, код — в папке kj);
-         *     params — поля перед запуском; accent — цвет выделения карточки на главной (None — обычная).
+         *     params — поля перед запуском; accent — цвет выделения карточки на главной (None — обычная);
+         *     chain — цепочка: результат одного инструмента идёт на вход следующего, на странице раздела у неё своя
+         *     строка (None — вне цепочек). Инструменты цепочки регистрируются подряд.
          */
         ToolInfo: {
             /** Id */
@@ -537,6 +539,8 @@ export interface components {
             params: components["schemas"]["ToolParam"][];
             /** Accent */
             accent?: ("teal" | "yellow") | null;
+            /** Chain */
+            chain?: string | null;
         };
         /**
          * ToolInput

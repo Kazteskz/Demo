@@ -11,7 +11,8 @@ export function SignalsPage() {
           Сигналы
         </Typography.Title>
         <Typography.Text type="secondary">
-          Английские и русские наименования сигналов по списку из Excel.
+          Перевод наименований сигналов и перенос сигналов из старого проекта SICAM SAS в новый
+          проект EPLAN.
         </Typography.Text>
       </div>
       <ToolsList section="signals" />

@@ -136,6 +136,7 @@ class DismantlingTool(PreparedTool[DismantlingData]):
         id="kj-dismantling",
         title="Демонтаж кабелей",
         accent="yellow",
+        chain="kj-dismantling",
         description="Какие кабели старого проекта SAS демонтируются: собирает их со всех листов старого "
         "проекта и вычитает те, что остаются в новом. Результат — таблица проверки: красные — демонтаж, "
         "жёлтые — решить вам. Проверенная таблица — вход для «Оформления А3 (демонтаж)».",
@@ -221,6 +222,7 @@ class DismantlingJournalTool(PreparedTool[list[JournalRow]]):
         id="kj-dismantling-a3",
         title="Оформление А3 (демонтаж)",
         accent="yellow",
+        chain="kj-dismantling",
         description="Журнал демонтируемых кабелей по ГОСТ: листы А3 с рамкой и штампом, кабели по группам. "
         "В журнал идут строки с «ДА» из проверенной таблицы «Демонтаж кабелей». Результат — Excel и PDF.",
         inputs=[

@@ -49,6 +49,8 @@ class SasSignalsTool(PreparedTool[SignalProject]):
     info = ToolInfo(
         id="sas-signals",
         section="signals",
+        accent="yellow",
+        chain="signals-sas",
         title="Сигналы из SAS",
         description="Собирает дискретные входы старого проекта SICAM SAS: название сигнала, полевой шкаф, "
         "клемма, провод, реле и вход контроллера. Строки, которые нужно проверить по схеме, — жёлтые, "

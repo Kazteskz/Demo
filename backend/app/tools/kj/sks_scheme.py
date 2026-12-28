@@ -179,6 +179,7 @@ class SksSchemeTool(PreparedTool[SchemeData]):
         id="sks-scheme",
         title="Создание КЖ и СКС схем",
         accent="teal",
+        chain="kj-scheme",
         description="Схемы кабельных связей по кабельному журналу: новые кабели (со «*») — сплошной линией, "
         "существующие — пунктиром. "
         "И полный КЖ в Excel: с названиями шкафов, по монтажным единицам. "

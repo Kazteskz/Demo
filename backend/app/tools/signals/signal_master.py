@@ -57,6 +57,8 @@ class SignalMasterTool(PreparedTool[MasterData]):
     info = ToolInfo(
         id="signal-master",
         section="signals",
+        accent="yellow",
+        chain="signals-sas",
         title="Мастер сигналов",
         description="Раскладывает проверенные сигналы старого проекта по модулям DI-8113 нового: 8 входов на "
         "лист, сигналы одного шкафа подряд, клеммы -X300, отводы питания -X1, кабели, резервы. Результат — "
