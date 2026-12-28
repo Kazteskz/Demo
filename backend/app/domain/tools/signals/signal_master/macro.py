@@ -37,7 +37,8 @@ _SHEET_LEFT, _FRAME_LEFT, _FRAME_RIGHT, _FRAME_LAST = 40.0, 23.0, 7.0, 40.0
 _TAP_FIRST, _TAP_NEXT = 16.0, 14.0  # отвод питания левее входа: у первого места листа и у остальных
 _NAME_CHAR = 1.6  # ширина знака в названии шкафа
 # Подпись рамки: смещение от её левого верхнего угла, а не от середины, — от ширины рамки не зависит
-_LABEL, _LABEL_CORNER = "0.83/-35", "0"
+_LABEL_X, _LABEL_Y, _LABEL_CORNER = 0.83, -35.0, "0"
+_NAME_LINE = 3.3  # высота строки названия: лишние строки EPLAN пишет ниже закреплённой точки
 _LABEL_PROPERTY = "20024"  # с этого свойства начинается столбик подписей рамки снизу вверх
 _SLOT_STEP = 32.0
 _STRIP_RE = re.compile(r"([A-Za-z]+)(\d+)?(?:\.(\d+))?")
@@ -272,7 +273,8 @@ def _wire(
 
 
 def _frame(proto: ET.Element, left: float, right: float, code: str, name: str) -> ET.Element:
-    """Рамка шкафа с кодом и названием; название переносится по ширине рамки."""
+    """Рамка шкафа с кодом и названием; название переносится по ширине рамки, подпись поднимается на
+    высоту лишних строк, чтобы не лечь на нижнюю линию."""
     result = _placed(proto, left, _FRAME_Y)
     size = f"{_number(right - left)}/0"
     result.set("A1632", size)
@@ -282,9 +284,10 @@ def _frame(proto: ET.Element, left: float, right: float, code: str, name: str) -
     for tag in ("P144", "P150"):
         _child(result, tag).attrib.clear()
         _child(result, tag).attrib.update(_location(code))
+    corner = f"{_number(_LABEL_X)}/{_number(_LABEL_Y + _NAME_LINE * (len(lines) - 1))}"
     for label in result.findall("S53x5"):
         if label.get("A501"):  # нижняя подпись, остальные стоят над ней
-            label.attrib.update({"A501": _LABEL, "A954": _LABEL_CORNER})
+            label.attrib.update({"A501": corner, "A954": _LABEL_CORNER})
     return result
 
 

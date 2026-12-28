@@ -1,6 +1,7 @@
 """Листы EPLAN (.emp) из раскладки: образец — листы 33–38 ПС Боран, выгруженные из EPLAN P8 2.4."""
 
 import re
+from dataclasses import replace
 from pathlib import Path
 from xml.etree import ElementTree as ET
 
@@ -121,6 +122,18 @@ def test_cables_cross_their_wires(sample: Sample) -> None:
         "(=D00-W212*) NYCY (14x2,5)": [*range(1, 12)],
         "(=D00-W213*) NYCY (5x2,5)": [*range(1, 5)],
     }
+
+
+@needs_sample
+def test_long_name_stays_inside_narrow_frame(sample: Sample) -> None:
+    signals = [
+        _signal(1, "=W00+N1"),
+        replace(_signal(2, "=D00+W12"), description="ОПУ. РЩ: Шкаф Sicam A8000"),
+    ]
+    content, _ = build_macro(sample, _plan(signals).slots, "Проба")
+    frames = _pages(content)[0].findall("O88")
+    corners = [[s.attrib["A501"] for s in f.findall("S53x5") if s.get("A501")] for f in frames]
+    assert corners == [["0.83/-35"], ["0.83/-31.7"]]
 
 
 @needs_sample

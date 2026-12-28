@@ -90,16 +90,18 @@ def test_doubtful_rows_are_marked(book: dict[str, list[dict[str, object]]]) -> N
 def test_stop_words_come_from_form(prepared: Prepared[SignalProject], tmp_path: Path) -> None:
     tool, files = SasSignalsTool(), {"pdf": ToolFile(SAS)}
     assert prepared.data is not None
-    for words, count in (("OLM, OSM, ЦК1, ЦК2, W1, A634", 9), ("", 0)):
+    for words, count in (("OLM, OSM, ЦК1, ЦК2, W1, A634", 8), ("", 0)):
         params = {"substation": "Боран", "stop_words": words, "cabinets": ""}
         outputs = tool.produce(prepared.data, files, tmp_path, params)
         assert isinstance(outputs, Outputs) and len(outputs.issues) == count
 
 
-def test_board_is_found_by_number_in_text(prepared: Prepared[SignalProject]) -> None:
+def test_cabinet_is_found_by_supply(prepared: Prepared[SignalProject]) -> None:
+    # лист =D00+COM/4: «шкаф управления N3» — это =D00+W3, а не щит постоянного тока =W00+N3
     assert prepared.data is not None
-    found = [c for c in prepared.data.channels if Doubt.BY_NUMBER in c.doubts]
-    assert [(c.text, c.cabinet) for c in found] == [("Шкаф упр. N3/ Контроль опер тока SF1", "=W00+N3")]
+    found = [c for c in prepared.data.channels if Doubt.BY_SUPPLY in c.doubts]
+    assert ("Шкаф упр. N3/ Контроль опер тока SF1", "=D00+W3") in [(c.text, c.cabinet) for c in found]
+    assert {c.cabinet for c in found} <= {"=D00+W1", "=D00+W2", "=D00+W3"}
 
 
 def test_unused_cabinets_stay(prepared: Prepared[SignalProject], tmp_path: Path) -> None:
@@ -107,8 +109,8 @@ def test_unused_cabinets_stay(prepared: Prepared[SignalProject], tmp_path: Path)
     params = {"substation": "Боран", "stop_words": ""}
     outputs = SasSignalsTool().produce(prepared.data, {"pdf": ToolFile(SAS)}, tmp_path, params)
     assert isinstance(outputs, Outputs)
-    # 32 из шкафов ТН и 3 из =D00+W3
-    assert [i.code for i in outputs.issues] == ["sas_signals.stay_cabinet"] * 35
+    # 32 из шкафов ТН и 4 из =D00+W3
+    assert [i.code for i in outputs.issues] == ["sas_signals.stay_cabinet"] * 36
 
 
 def test_every_input_is_accounted(book: dict[str, list[dict[str, object]]]) -> None:

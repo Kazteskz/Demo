@@ -14,8 +14,8 @@ from app.domain.tools.survey.survey_book.text import normalize_text
 
 _TITLE_RE = re.compile(r"(?:ЦИФРОВ|ДИСКРЕТН|АНАЛОГОВ)\w+ (?:ВХОД|ВЫХОД)\w*(?: -[AА]\d+)?", re.IGNORECASE)
 
-# «Шкаф упр. N3/ …» — щит постоянного тока N3; «п. №3», «Кольцо №1» и «ЦК N2» — не шкафы щитов
-_BOARD_RE = re.compile(r"Шкаф упр\w*\.?\s*[N№]\s*(\d{1,2})(?!\w)", re.IGNORECASE)
+# Цепь кончается питанием шкафа: «+COM/4.1/W3.1+» — питание W3.1+ шкафа +W3
+_SUPPLY_LINK_RE = re.compile(r"/W(\d+)\.\d+[+-]$")
 
 
 @dataclass
@@ -74,19 +74,19 @@ def _check_terminals(channels: Sequence[Channel]) -> None:
             channel.doubts.append(Doubt.SAME_TERMINAL)
 
 
-def _boards_by_number(project: SignalProject) -> None:
-    """Найти щит по номеру в названии сигнала, если по цепи шкаф не найден: «N3» → «=W00+N3».
+def _cabinets_by_supply(project: SignalProject) -> None:
+    """Найти шкаф сигнала, цепь которого уходит на питание другого шкафа: «…/W3.1+» → «=D00+W3».
 
     Код берётся из этого же проекта и только если шкаф с таким номером один."""
     known = {c.cabinet: c.description for c in project.channels if c.cabinet}
     for channel in project.of(Kind.SIGNAL):
-        match = None if channel.cabinet else _BOARD_RE.search(channel.text)
+        match = None if channel.cabinet else _SUPPLY_LINK_RE.search(channel.link)
         if match is None:
             continue
-        codes = [code for code in known if code.endswith(f"+N{match[1]}")]
+        codes = [code for code in known if code.endswith(f"+W{match[1]}")]
         if len(codes) == 1:
             channel.cabinet, channel.description = codes[0], known[codes[0]]
-            channel.doubts.append(Doubt.BY_NUMBER)
+            channel.doubts.append(Doubt.BY_SUPPLY)
 
 
 def extract(pages: Sequence[SignalPage]) -> SignalProject:
@@ -116,7 +116,7 @@ def extract(pages: Sequence[SignalPage]) -> SignalProject:
                 )
             )
     _check_terminals(project.of(Kind.SIGNAL))
-    _boards_by_number(project)
+    _cabinets_by_supply(project)
     mark_staying(project.channels)
     project.substation = names.most_common(1)[0][0] if names else None
     return project
