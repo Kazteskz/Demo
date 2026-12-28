@@ -74,17 +74,17 @@ class ToolInfo(BaseModel):
     """Описание инструмента, по которому фронтенд строит его страницу.
 
     section — раздел в шапке («kj» — КЖ, «estimate» — Смета, «survey» — Обследование,
-    «signals» — Сигналы);
+    «signals» — Сигналы, «archive» — Архив: прежние инструменты, код — в папке kj);
     params — поля перед запуском; accent — цвет выделения карточки на главной (None — обычная).
     """
 
     id: str
     title: str
     description: str
-    section: Literal["kj", "estimate", "survey", "signals"] = "kj"
+    section: Literal["kj", "estimate", "survey", "signals", "archive"] = "kj"
     inputs: list[ToolInput]
     params: list[ToolParam] = []
-    accent: Literal["teal"] | None = None
+    accent: Literal["teal", "yellow"] | None = None
 
 
 type ParamValue = float | str

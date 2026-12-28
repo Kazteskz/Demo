@@ -25,6 +25,7 @@ class KjCabinetsTool(PreparedTool[_Data]):
     info = ToolInfo(
         id="kj-cabinets",
         title="КЖ + шкафы",
+        section="archive",
         description="Дописывает в «Откуда» и «Куда» названия шкафов из Словаря (название и номер шкафа в две "
         "строки). Шкафы, которых нет в Словаре, выделяются жёлтым и попадают в файл ошибок.",
         inputs=[

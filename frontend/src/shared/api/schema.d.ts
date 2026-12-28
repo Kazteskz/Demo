@@ -512,7 +512,7 @@ export interface components {
          * @description Описание инструмента, по которому фронтенд строит его страницу.
          *
          *     section — раздел в шапке («kj» — КЖ, «estimate» — Смета, «survey» — Обследование,
-         *     «signals» — Сигналы);
+         *     «signals» — Сигналы, «archive» — Архив: прежние инструменты, код — в папке kj);
          *     params — поля перед запуском; accent — цвет выделения карточки на главной (None — обычная).
          */
         ToolInfo: {
@@ -527,7 +527,7 @@ export interface components {
              * @default kj
              * @enum {string}
              */
-            section: "kj" | "estimate" | "survey" | "signals";
+            section: "kj" | "estimate" | "survey" | "signals" | "archive";
             /** Inputs */
             inputs: components["schemas"]["ToolInput"][];
             /**
@@ -536,7 +536,7 @@ export interface components {
              */
             params: components["schemas"]["ToolParam"][];
             /** Accent */
-            accent?: "teal" | null;
+            accent?: ("teal" | "yellow") | null;
         };
         /**
          * ToolInput
