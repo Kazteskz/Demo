@@ -23,7 +23,7 @@ _SIZE_STEP = 0.5
 class GridCell:
     """Ячейка (row, col)–(last_row, last_col) включительно; больше одной — объединённая.
 
-    Число показывается округлённым до целого (половина — вверх), в Excel хранится точным.
+    Число показывается округлённым до decimals знаков (половина — вверх), в Excel хранится точным.
     Линии рамки — left, right, top, bottom; rotated — текст снизу вверх
     (valign="bottom" — начинается от нижнего края).
     """
@@ -44,6 +44,7 @@ class GridCell:
     right: Line = ""
     top: Line = ""
     bottom: Line = ""
+    decimals: int = 0
 
 
 @dataclass(frozen=True)

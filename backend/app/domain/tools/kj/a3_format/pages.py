@@ -116,14 +116,14 @@ def paginate(rows: Sequence[JournalRow]) -> list[list[JournalRow]]:
     return pages
 
 
-def _fitted(cell: GridCell, measure: Measure) -> GridCell:
+def fitted(cell: GridCell, measure: Measure, grid: GridFormat = GRID) -> GridCell:
     """Ячейка с кеглем, при котором её текст виден целиком; пустые и числовые — без изменений."""
     if not isinstance(cell.text, str) or not cell.text:
         return cell
     # Запас ширины — только тексту с переносом: если Excel перенесёт его иначе, адрес шкафа не будет виден
     scale = _PRINTED_PT_PER_PX * (_WRAP_RESERVE if cell.wrap else 1)
-    width = sum(GRID.columns[cell.col : cell.last_col + 1]) * scale
-    height = (cell.last_row - cell.row + 1) * GRID.row_height
+    width = sum(grid.columns[cell.col : cell.last_col + 1]) * scale
+    height = (cell.last_row - cell.row + 1) * grid.row_height
     if cell.rotated:
         width, height = height, width
     styled = cell.wrap and (cell.bold or cell.italic)
@@ -278,6 +278,13 @@ def _next_stamp(stamp: Stamp, number: int) -> list[GridCell]:
     ]
 
 
+def stamp_cells(stamp: Stamp, number: int, total: int, table_end: int) -> list[GridCell]:
+    """Всё на листе number, кроме таблицы: боковые графы, рамка под таблицей (от строки table_end) и штамп."""
+    if number == 1:
+        return [*_side(True), *_frame(table_end, 47), *_first_stamp(stamp, total)]
+    return [*_side(False), *_frame(table_end, 55), *_next_stamp(stamp, number)]
+
+
 def _signature(person: Person, index: int) -> GridImage | None:
     """Роспись в строке подписи index (с 0); None — без росписи."""
     if person.signature is None:
@@ -300,7 +307,7 @@ def _signature(person: Person, index: int) -> GridImage | None:
     return GridImage(person.signature, center_x - width / 2, center_y - height / 2, width, height)
 
 
-def _signatures(stamp: Stamp) -> list[GridImage]:
+def signatures(stamp: Stamp) -> list[GridImage]:
     """Росписи всех строк подписей."""
     images = (_signature(person, index) for index, person in enumerate(stamp.people))
     return [image for image in images if image is not None]
@@ -318,15 +325,15 @@ def build(rows: Sequence[JournalRow], stamp: Stamp, measure: Measure) -> list[Gr
         capacity = FIRST_PAGE_ROWS if first else NEXT_PAGE_ROWS
         padded: list[JournalRow | None] = [*page, *[None] * (capacity - len(page))]
         table_end = _HEADER_ROWS + capacity * 2
-        cells = [*_header(), *_side(first), *_frame(table_end, 47 if first else 55)]
+        cells = _header()
         for index, row in enumerate(padded):
             cells += _table_row(_HEADER_ROWS + index * 2, row)
-        cells += _first_stamp(stamp, len(pages)) if first else _next_stamp(stamp, number)
+        cells += stamp_cells(stamp, number, len(pages), table_end)
         sheets.append(
             GridSheet(
                 f"Лист {number}",
-                [_fitted(cell, measure) for cell in cells],
-                _signatures(stamp) if first else [],
+                [fitted(cell, measure) for cell in cells],
+                signatures(stamp) if first else [],
             )
         )
     return sheets

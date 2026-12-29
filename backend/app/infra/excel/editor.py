@@ -45,6 +45,21 @@ def edit_workbook(
         workbook.close()
 
 
+def filled_rows(path: Path, sheet: str, color: str, column: int) -> list[int]:
+    """Номера строк листа (с 1), где ячейка столбца column (с 1) залита цветом color («#RRGGBB»)."""
+    workbook = load_workbook(path)
+    try:
+        cells = (
+            (row[0].row, row[0].fill) for row in workbook[sheet].iter_rows(min_col=column, max_col=column)
+        )
+        rgb = color.removeprefix("#").upper()
+        return [
+            n for n, fill in cells if n and fill.fill_type == "solid" and str(fill.fgColor.rgb)[-6:] == rgb
+        ]
+    finally:
+        workbook.close()
+
+
 def highlight_cells(src: Path, dst: Path, cells: Mapping[str, Iterable[Coord]]) -> None:
     """Копия книги src в dst, где ячейки {лист: [(строка, столбец)]} (с 0) залиты жёлтым."""
     edit_workbook(src, dst, highlights=cells)

@@ -1,7 +1,7 @@
 """Единственное место работы с xlsx (и таблицами CSV): чтение, правка готовых книг, новые отчёты."""
 
-from app.infra.excel.editor import edit_workbook, highlight_cells
-from app.infra.excel.form import write_form_book
+from app.infra.excel.editor import edit_workbook, filled_rows, highlight_cells
+from app.infra.excel.form import COLORS, write_form_book
 from app.infra.excel.grid import write_grid
 from app.infra.excel.grouped import GroupCell, write_grouped_table
 from app.infra.excel.preview import read_preview
@@ -18,6 +18,7 @@ from app.infra.excel.report import Formula, ReportCell, write_report
 from app.infra.excel.writer import TableSheet, write_csv, write_table, write_tables
 
 __all__ = [
+    "COLORS",
     "CellRange",
     "Formula",
     "GroupCell",
@@ -26,6 +27,7 @@ __all__ = [
     "TableSheet",
     "WorkbookReadError",
     "edit_workbook",
+    "filled_rows",
     "highlight_cells",
     "merged_ranges",
     "read_csv",

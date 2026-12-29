@@ -25,13 +25,14 @@ _CAP_HEIGHT = 0.65  # высота прописных, в долях кегля
 _DESCENT = 0.45  # отступ строки от низа ячейки при valign="bottom", в долях кегля
 
 
-def _shown(value: str | float | None) -> str:
-    """Текст ячейки; число — целым, половина вверх, как показывает Excel с форматом «0»."""
+def _shown(value: str | float | None, decimals: int) -> str:
+    """Текст ячейки; число — с decimals знаками после запятой, половина вверх, как показывает Excel."""
     if value is None:
         return ""
     if isinstance(value, str):
         return value
-    return str(Decimal(str(value)).quantize(Decimal(1), ROUND_HALF_UP))
+    rounded = Decimal(str(value)).quantize(Decimal(1).scaleb(-decimals), ROUND_HALF_UP)
+    return str(rounded).replace(".", ",")
 
 
 def _line_runs(cells: Sequence[GridCell]) -> tuple[list[_Run], list[_Run]]:
@@ -97,7 +98,7 @@ class _Page:
 
     def text(self, cell: GridCell) -> None:
         """Текст ячейки по центру высоты, строки — с переносом, как рассчитан кегль."""
-        value = _shown(cell.text)
+        value = _shown(cell.text, cell.decimals)
         if not value:
             return
         width = self.x[cell.last_col + 1] - self.x[cell.col]

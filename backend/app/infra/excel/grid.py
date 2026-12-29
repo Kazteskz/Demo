@@ -23,7 +23,7 @@ def _png_size(path: Path) -> tuple[int, int]:
 
 
 def _properties(cell: GridCell) -> dict[str, str | float | bool]:
-    """Формат xlsxwriter для ячейки; числа показываются целыми, как в шаблоне."""
+    """Формат xlsxwriter для ячейки; числа показываются с cell.decimals знаками."""
     return {
         "font_name": FONT,
         "font_size": cell.size,
@@ -37,7 +37,7 @@ def _properties(cell: GridCell) -> dict[str, str | float | bool]:
         "right": _BORDER[cell.right],
         "top": _BORDER[cell.top],
         "bottom": _BORDER[cell.bottom],
-    } | ({"num_format": "0"} if isinstance(cell.text, int | float) else {})
+    } | ({"num_format": f"{0:.{cell.decimals}f}"} if isinstance(cell.text, int | float) else {})
 
 
 def write_grid(path: Path, grid: GridFormat, sheets: Sequence[GridSheet], images: Mapping[str, Path]) -> None:

@@ -2,13 +2,14 @@
 
 import tempfile
 import unicodedata
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from datetime import date
 from pathlib import Path
 
 from app.core.errors import AppError
 from app.core.filenames import FORBIDDEN
 from app.core.issues import Issue, Severity
+from app.core.print_grid import GridFormat, GridSheet
 from app.domain.tools.kj.a3_format.journal import (
     DEFAULT_SHEET,
     DISMANTLED_TITLE,
@@ -148,8 +149,14 @@ def file_name_issues(params: Params) -> list[Issue]:
     return [Issue(severity=Severity.WARNING, code="a3.file_name", message=message, value=value)]
 
 
-def write_sheets(rows: Sequence[JournalRow], title: str, params: Params, out_dir: Path) -> list[Path]:
-    """Листы А3 с журналом rows и названием документа title: «<шифр>.xlsx» и такой же PDF.
+def write_a3(
+    grid: GridFormat,
+    build_sheets: Callable[[Stamp], list[GridSheet]],
+    title: str,
+    params: Params,
+    out_dir: Path,
+) -> list[Path]:
+    """Листы А3 со штампом из формы: «<шифр>.xlsx» и такой же PDF. title — название документа.
 
     Загруженные росписи — во временной папке, рядом с результатом их не остаётся.
     """
@@ -165,10 +172,15 @@ def write_sheets(rows: Sequence[JournalRow], title: str, params: Params, out_dir
                 content, aspects[key] = read_signature(picture)
                 images[key] = Path(folder) / f"{key}.png"
                 images[key].write_bytes(content)
-        sheets = build(rows, make_stamp(params, title, aspects), text_width)
-        write_grid(xlsx, GRID, sheets, images)
-        write_grid_pdf(pdf, f"{params['code']}. {title}", GRID, sheets, images)
+        sheets = build_sheets(make_stamp(params, title, aspects))
+        write_grid(xlsx, grid, sheets, images)
+        write_grid_pdf(pdf, f"{params['code']}. {title}", grid, sheets, images)
     return [xlsx, pdf]
+
+
+def write_sheets(rows: Sequence[JournalRow], title: str, params: Params, out_dir: Path) -> list[Path]:
+    """Листы А3 с журналом rows и названием документа title: «<шифр>.xlsx» и такой же PDF."""
+    return write_a3(GRID, lambda stamp: build(rows, stamp, text_width), title, params, out_dir)
 
 
 class A3FormatTool(PreparedTool[Journal]):
