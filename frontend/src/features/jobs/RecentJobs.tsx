@@ -1,13 +1,63 @@
 /** Блок «Недавние задания» на главной: последние результаты этого браузера по всем разделам. */
-import { Button, Typography } from 'antd';
+import { Button, Table } from 'antd';
+import type { ColumnsType } from 'antd/es/table';
+import dayjs from 'dayjs';
+import { Link } from 'react-router';
+import { SECTIONS, toolPath } from '@/features/tools/sections';
 import { useAllTools } from '@/features/tools/useTools';
-import { RecentJobRow } from './RecentJobRow';
-import { clearRecentJobs, useRecentJobs } from './recentStore';
+import type { ToolInfo } from '@/shared/api/types';
+import { TableFrame } from '@/shared/ui/TableFrame';
+import { RecentDownload } from './RecentDownload';
+import { clearRecentJobs, useRecentJobs, type RecentJob } from './recentStore';
+
+interface Row {
+  job: RecentJob;
+  tool: ToolInfo;
+}
+
+const columns: ColumnsType<Row> = [
+  {
+    title: 'Инструмент',
+    width: 260,
+    render: (_, { job, tool }) => (
+      <Link
+        to={`${toolPath(tool)}?job=${encodeURIComponent(job.id)}`}
+        className="font-medium text-accent-text hover:underline"
+      >
+        {tool.title}
+      </Link>
+    ),
+  },
+  { title: 'Раздел', width: 130, render: (_, { tool }) => SECTIONS[tool.section].label },
+  {
+    title: 'Входные файлы',
+    render: (_, { job }) => (
+      <span className="break-words" title={job.files.join('\n')}>
+        {job.files[0]}
+        {job.files.length > 1 && ` и ещё ${job.files.length - 1}`}
+      </span>
+    ),
+  },
+  {
+    title: 'Выполнено',
+    width: 140,
+    align: 'right',
+    render: (_, { job }) => (
+      <span className="tabular-nums">{dayjs(job.at).format('DD.MM.YYYY HH:mm')}</span>
+    ),
+  },
+  {
+    title: 'Результат',
+    width: 140,
+    align: 'right',
+    render: (_, { job }) => <RecentDownload job={job} />,
+  },
+];
 
 /** Пока заданий нет или список инструментов не загружен — ничего; задания удалённых инструментов не показываются. */
 export function RecentJobs() {
   const { data: tools = [] } = useAllTools();
-  const rows = useRecentJobs().flatMap((job) => {
+  const rows = useRecentJobs().flatMap((job): Row[] => {
     const tool = tools.find((item) => item.id === job.toolId);
     return tool ? [{ job, tool }] : [];
   });
@@ -15,19 +65,22 @@ export function RecentJobs() {
 
   return (
     <section>
-      <div className="mb-3 flex items-center justify-between gap-4">
-        <Typography.Title level={5} className="!m-0">
-          Недавние задания
-        </Typography.Title>
+      <div className="mb-2 flex items-center justify-between gap-4">
+        <h2 className="m-0 text-sm font-semibold text-muted">Недавние задания</h2>
         <Button type="text" size="small" onClick={clearRecentJobs}>
           Очистить список
         </Button>
       </div>
-      <div className="divide-y divide-(--ant-color-border-secondary) rounded-lg border border-(--ant-color-border-secondary) bg-(--ant-color-bg-container)">
-        {rows.map(({ job, tool }) => (
-          <RecentJobRow key={job.id} job={job} tool={tool} />
-        ))}
-      </div>
+      <TableFrame>
+        <Table<Row>
+          size="small"
+          rowKey={({ job }) => job.id}
+          columns={columns}
+          dataSource={rows}
+          scroll={{ x: 800 }}
+          pagination={false}
+        />
+      </TableFrame>
     </section>
   );
 }

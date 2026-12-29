@@ -1,108 +1,87 @@
-/** Рабочая область инструмента: шаги «Загрузка → Проверка → Результат» поверх useJobFlow. */
-import { Alert, Button, Card, Spin, Steps } from 'antd';
+/** Страница инструмента поверх useJobFlow: слева файлы, параметры и запуск, справа отчёт проверки или результат. */
+import { Alert, Spin } from 'antd';
+import { SECTIONS } from '@/features/tools/sections';
 import { useNextTool } from '@/features/tools/useTools';
 import type { ToolInfo } from '@/shared/api/types';
-import { Agsk3Status } from './Agsk3Status';
-import { templateUrl } from './api';
+import { PageBar } from '@/shared/ui/PageBar';
+import { PanelSection } from '@/shared/ui/PanelSection';
+import { Workspace } from '@/shared/ui/Workspace';
 import { CheckReport } from './CheckReport';
-import { FileDrop } from './FileDrop';
+import { FlowSteps } from './FlowSteps';
 import { InputSummary } from './InputSummary';
+import { JobActions } from './JobActions';
+import { JobInputs } from './JobInputs';
 import { JobResult } from './JobResult';
 import { ParamsForm } from './ParamsForm';
-import { useJobFlow, type FlowStep } from './useJobFlow';
+import { UploadHint } from './UploadHint';
+import { useJobFlow, type JobFlow } from './useJobFlow';
 
-const STEP_INDEX: Record<FlowStep, number> = { upload: 0, check: 1, result: 2 };
+/** Что сейчас делает сервер; null — ничего. */
+function progress(flow: JobFlow): string | null {
+  if (flow.loading) return 'Загружаем задание…';
+  if (flow.running) return 'Формируем результат…';
+  if (flow.checking) return flow.step === 'upload' ? 'Проверяем файлы…' : 'Проверяем лист…';
+  return null;
+}
 
-/** Показывает шаги и содержимое текущего шага; ошибки сервера — над содержимым. */
+/** Параметры показываются, когда запуск возможен: значения по умолчанию сервер подбирает по файлам. */
 export function JobRunner({ tool }: { tool: ToolInfo }) {
   const flow = useJobFlow(tool);
   const { data: nextTool } = useNextTool(tool.id);
-  const paramsForm = tool.params.length > 0 && (
-    <ParamsForm
-      params={tool.params}
-      values={flow.params.values}
-      disabled={flow.running}
-      onChange={flow.params.setValue}
-    />
-  );
+  const { job, step } = flow;
+  const busy = progress(flow);
+  const section = SECTIONS[tool.section];
+  const hasParams = tool.params.length > 0;
 
   return (
-    <Card>
-      <Steps
-        className="!mb-8"
-        current={STEP_INDEX[flow.step]}
-        items={[{ title: 'Загрузка файла' }, { title: 'Проверка' }, { title: 'Результат' }]}
+    <>
+      <PageBar
+        title={tool.title}
+        parent={{ to: section.path, label: section.title }}
+        info={tool.description}
+        extra={<FlowSteps step={step} />}
       />
-      {flow.error && <Alert className="!mb-4" type="error" showIcon title={flow.error.message} />}
-      {flow.step === 'upload' && (
-        <Spin
-          spinning={flow.checking || flow.loading}
-          tip={flow.loading ? 'Загружаем задание…' : 'Проверяем файлы…'}
-        >
-          <div className="flex flex-col gap-4">
-            <div className={tool.inputs.length > 1 ? 'grid gap-4 md:grid-cols-2' : ''}>
-              {tool.inputs.map((input) => (
-                <div key={input.key} className="flex flex-col gap-3">
-                  <FileDrop
-                    input={input}
-                    files={flow.files[input.key] ?? []}
-                    disabled={flow.checking}
-                    templateHref={input.template ? templateUrl(tool.id, input.key) : undefined}
-                    onSelect={(files) => flow.selectFiles(input.key, files)}
-                    onRemove={(name) => flow.removeFile(input.key, name)}
-                  />
-                  {input.catalogue === 'agsk3' && <Agsk3Status />}
-                </div>
-              ))}
-            </div>
-            {flow.manualCheck && (
-              <div>
-                <Button
-                  type="primary"
-                  size="large"
-                  disabled={!flow.canCheck}
-                  loading={flow.checking}
-                  onClick={flow.check}
-                >
-                  Проверить
-                </Button>
-              </div>
+      <Workspace
+        side={
+          <>
+            <PanelSection title="Входные файлы">
+              {job ? (
+                <InputSummary
+                  tool={tool}
+                  job={job}
+                  disabled={flow.checking || flow.running}
+                  onSelectSheet={flow.selectSheet}
+                />
+              ) : (
+                <JobInputs tool={tool} flow={flow} />
+              )}
+            </PanelSection>
+            {hasParams && job && (job.status === 'ready' || job.status === 'done') && (
+              <PanelSection title="Параметры">
+                <ParamsForm
+                  params={tool.params}
+                  values={flow.params.values}
+                  disabled={flow.running}
+                  onChange={flow.params.setValue}
+                />
+              </PanelSection>
             )}
-          </div>
-        </Spin>
-      )}
-      {flow.step === 'check' && flow.job && (
-        <Spin spinning={flow.checking} tip="Проверяем лист…">
-          <div className="flex flex-col gap-4">
-            <InputSummary
-              tool={tool}
-              job={flow.job}
-              disabled={flow.checking || flow.running}
-              onSelectSheet={flow.selectSheet}
-            />
-            <CheckReport
-              job={flow.job}
-              params={flow.job.status === 'ready' ? paramsForm : null}
-              runDisabled={!flow.params.complete}
-              running={flow.running}
-              onRun={flow.start}
-              onReset={flow.reset}
-            />
-          </div>
-        </Spin>
-      )}
-      {flow.step === 'result' && flow.job && (
-        <JobResult
-          job={flow.job}
-          nextTool={nextTool}
-          editable={tool.editable}
-          params={paramsForm}
-          canRerun={flow.params.complete && flow.params.changedSince(flow.job)}
-          running={flow.running}
-          onRerun={flow.start}
-          onReset={flow.reset}
-        />
-      )}
-    </Card>
+          </>
+        }
+        actions={<JobActions flow={flow} hasParams={hasParams} />}
+      >
+        {flow.error && <Alert className="mb-4" type="error" showIcon title={flow.error.message} />}
+        {step === 'upload' ? (
+          <UploadHint text={tool.description} busy={busy} />
+        ) : (
+          <Spin spinning={busy !== null} description={busy}>
+            {step === 'check' && job && <CheckReport key={job.id} job={job} />}
+            {step === 'result' && job && (
+              <JobResult job={job} nextTool={nextTool} editable={tool.editable} />
+            )}
+          </Spin>
+        )}
+      </Workspace>
+    </>
   );
 }

@@ -19,7 +19,7 @@ export function ParamInput({ param, value, onChange }: Props) {
     return (
       <DatePicker
         aria-label={param.title}
-        className="!w-full"
+        className="w-full"
         format="DD.MM.YYYY"
         allowClear={!param.required}
         value={value ? dayjs(String(value), ISO_DATE) : null}
@@ -31,7 +31,7 @@ export function ParamInput({ param, value, onChange }: Props) {
     return (
       <Radio.Group
         aria-label={param.title}
-        className="!flex flex-col gap-2"
+        className="flex flex-col gap-1.5"
         options={param.options}
         value={value}
         onChange={(event) => onChange(String(event.target.value))}
@@ -55,7 +55,7 @@ export function ParamInput({ param, value, onChange }: Props) {
   return (
     <InputNumber
       aria-label={param.title}
-      className="!w-full"
+      className="w-full"
       value={typeof value === 'number' ? value : null}
       min={param.min ?? undefined}
       max={param.max ?? undefined}

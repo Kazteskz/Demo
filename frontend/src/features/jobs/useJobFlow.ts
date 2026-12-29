@@ -153,3 +153,6 @@ export function useJobFlow(tool: ToolInfo) {
         : null),
   };
 }
+
+/** Состояние и действия сценария инструмента. */
+export type JobFlow = ReturnType<typeof useJobFlow>;

@@ -13,7 +13,7 @@ export function RowsCell({ rows }: { rows: number[] }) {
 
   return (
     <>
-      <div>{formatRows(open ? rows : rows.slice(0, VISIBLE))}</div>
+      <div className="tabular-nums">{formatRows(open ? rows : rows.slice(0, VISIBLE))}</div>
       {rows.length > VISIBLE && (
         <MoreToggle hidden={rows.length - VISIBLE} open={open} onToggle={() => setOpen(!open)} />
       )}

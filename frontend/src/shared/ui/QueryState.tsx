@@ -19,7 +19,7 @@ export function QueryState<T>({ query, empty, children }: Props<T>) {
   if (query.isPending) {
     return (
       <div className="flex justify-center py-16">
-        <Spin size="large" />
+        <Spin />
       </div>
     );
   }
@@ -36,8 +36,8 @@ export function QueryState<T>({ query, empty, children }: Props<T>) {
   const { data } = query;
   if (data === undefined || (Array.isArray(data) && data.length === 0)) {
     return (
-      <div className="rounded-lg border border-dashed border-(--ant-color-border) bg-(--ant-color-bg-container) py-12">
-        <Empty description={empty} />
+      <div className="rounded-lg border border-line bg-surface py-10">
+        <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description={empty} />
       </div>
     );
   }

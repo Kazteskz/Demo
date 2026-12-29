@@ -1,6 +1,6 @@
 /** Готовый файл задания строкой: значок, имя, просмотр (и правка таблицы) без скачивания, скачивание. */
 import { DownloadOutlined, EyeOutlined } from '@ant-design/icons';
-import { Button, Typography } from 'antd';
+import { Button } from 'antd';
 import { useState } from 'react';
 import { downloadUrl } from './api';
 import { FileIcon } from './FileIcon';
@@ -10,21 +10,19 @@ import { PreviewModal } from './preview/PreviewModal';
 interface Props {
   jobId: string;
   name: string;
+  /** «Скачать» — главное действие экрана (файл один). */
+  primary?: boolean;
   /** Таблицу можно править в окне просмотра. */
   editable?: boolean;
 }
 
 /** «Посмотреть» — только у файлов, которые приложение умеет показать (canPreview). */
-export function OutputFile({ jobId, name, editable }: Props) {
+export function OutputFile({ jobId, name, primary, editable }: Props) {
   const [open, setOpen] = useState(false);
   return (
-    <div className="flex flex-wrap items-center gap-x-4 gap-y-2 px-4 py-3">
-      <span className="text-2xl">
-        <FileIcon name={name} />
-      </span>
-      <Typography.Text strong className="min-w-48 flex-1 break-words">
-        {name}
-      </Typography.Text>
+    <div className="flex flex-wrap items-center gap-x-3 gap-y-2 px-4 py-2.5">
+      <FileIcon name={name} />
+      <span className="min-w-48 flex-1 font-medium break-words">{name}</span>
       <div className="flex gap-2">
         {canPreview(name) && (
           <Button
@@ -36,7 +34,7 @@ export function OutputFile({ jobId, name, editable }: Props) {
           </Button>
         )}
         <Button
-          type="primary"
+          type={primary ? 'primary' : 'default'}
           icon={<DownloadOutlined />}
           href={downloadUrl(jobId, name)}
           download={name}

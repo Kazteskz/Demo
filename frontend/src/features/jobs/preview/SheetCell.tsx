@@ -45,11 +45,13 @@ interface Props {
   styles: CellStyle[];
   gridlines: boolean;
   query?: string;
+  /** Отступ закреплённого столбца, пикселей; не задан — ячейка прокручивается вместе с листом. */
+  left?: number;
 }
 
 /** Ячейка таблицы; длинный текст без переноса обрезается по столбцу и виден целиком при наведении.
  * В режиме правки (EditContext) двойной щелчок открывает ввод, изменённая ячейка обведена. */
-export function SheetCell({ row, placed, styles, gridlines, query }: Props) {
+export function SheetCell({ row, placed, styles, gridlines, query, left }: Props) {
   const editing = use(EditContext);
   const [open, setOpen] = useState(false);
   const { col, cell, colSpan, rowSpan } = placed;
@@ -65,8 +67,8 @@ export function SheetCell({ row, placed, styles, gridlines, query }: Props) {
       title={text || undefined}
       className={`overflow-hidden border-r border-b px-1 py-0.5 leading-tight text-black/88 break-words ${
         editable ? 'cursor-cell' : ''
-      } ${changed === undefined ? '' : 'ring-2 ring-blue-500 ring-inset'}`}
-      style={cssOf(style, gridlines)}
+      } ${changed === undefined ? '' : 'ring-2 ring-accent ring-inset'} ${left === undefined ? '' : 'sticky z-1'}`}
+      style={{ ...cssOf(style, gridlines), left }}
       onDoubleClick={editable ? () => setOpen(true) : undefined}
     >
       {editing && editable && open ? (
@@ -82,7 +84,7 @@ export function SheetCell({ row, placed, styles, gridlines, query }: Props) {
         />
       ) : cell?.pending ? (
         <span
-          className="text-gray-400"
+          className="text-black/45"
           title="Формула: готового значения в файле нет, Excel посчитает его при открытии"
         >
           ƒ

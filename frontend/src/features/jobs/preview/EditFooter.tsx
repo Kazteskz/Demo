@@ -1,5 +1,5 @@
 /** Кнопки окна во время правки таблицы: подсказка, отмена и сохранение. */
-import { Button, Popconfirm, Typography } from 'antd';
+import { Button, Popconfirm } from 'antd';
 import type { TableEdits } from './useTableEdits';
 
 /** Отмена спрашивает, только если есть что терять. */
@@ -11,10 +11,10 @@ export function EditFooter({ table }: { table: TableEdits }) {
   );
   return (
     <div className="flex flex-wrap items-center justify-end gap-3">
-      <Typography.Text type="secondary" className="mr-auto text-left">
+      <span className="mr-auto text-left text-muted">
         Двойной щелчок — изменить ячейку, Enter — принять, Esc — отменить. Формулы и шапка не
         меняются.
-      </Typography.Text>
+      </span>
       {table.count ? (
         <Popconfirm
           title="Отменить несохранённые правки?"

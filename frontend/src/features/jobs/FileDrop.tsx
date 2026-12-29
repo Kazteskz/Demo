@@ -1,9 +1,9 @@
 /** Поле загрузки входного файла инструмента (перетаскивание или выбор); у входа multiple — нескольких;
  * у входа с шаблоном — ссылка на шаблон. */
-import { DownloadOutlined, InboxOutlined } from '@ant-design/icons';
-import { Button, Tag, Typography, Upload } from 'antd';
+import { DownloadOutlined, UploadOutlined } from '@ant-design/icons';
+import { Upload } from 'antd';
 import type { ToolInput } from '@/shared/api/types';
-import { FileIcon } from './FileIcon';
+import { FileRow } from './FileRow';
 
 interface Props {
   input: ToolInput;
@@ -17,23 +17,39 @@ interface Props {
 
 /**
  * Принимает файлы с расширением из input.accept; они не отправляются сами — их забирает onSelect
- * (одним списком на каждый выбор). У входа multiple или optional под полем — выбранные файлы, каждый
- * можно убрать. У необязательного входа к названию добавляется «(необязательно)».
- * Под полем — «Скачать шаблон», если передан templateHref.
+ * (одним списком на каждый выбор). Выбранные файлы — строками над полем, каждый можно убрать; новый файл
+ * заменяет прежний, а у входа multiple — добавляется. У необязательного входа к названию добавляется
+ * «(необязательно)». «Скачать шаблон» — если передан templateHref.
  */
 export function FileDrop({ input, files, disabled, templateHref, onSelect, onRemove }: Props) {
-  const single = !input.multiple ? files[0] : undefined;
   const title = input.optional ? `${input.title} (необязательно)` : input.title;
-  const hint = input.multiple
-    ? files.length
-      ? `Выбрано файлов: ${files.length}. Перетащите ещё, чтобы добавить`
-      : input.description
-    : single
-      ? `${input.title}: перетащите другой файл, чтобы заменить`
-      : input.description;
+  const action = !files.length
+    ? input.multiple
+      ? 'Выберите файлы или перетащите их сюда'
+      : 'Выберите файл или перетащите его сюда'
+    : input.multiple
+      ? 'Добавить файлы'
+      : 'Заменить файл';
 
   return (
-    <div className="flex flex-col gap-3">
+    <div className="flex flex-col gap-1.5">
+      <div className="flex items-baseline justify-between gap-3">
+        <span className="font-medium">{title}</span>
+        {templateHref && (
+          <a href={templateHref} download className="shrink-0 text-xs text-accent-text">
+            <DownloadOutlined /> Скачать шаблон
+          </a>
+        )}
+      </div>
+      {files.map((file) => (
+        <FileRow
+          key={file.name}
+          name={file.name}
+          size={file.size}
+          disabled={disabled}
+          onRemove={() => onRemove(file.name)}
+        />
+      ))}
       <Upload.Dragger
         accept={input.accept.join(',')}
         multiple={input.multiple}
@@ -45,44 +61,15 @@ export function FileDrop({ input, files, disabled, templateHref, onSelect, onRem
           return false;
         }}
       >
-        <p className="ant-upload-drag-icon">
-          {single ? <FileIcon name={single.name} /> : <InboxOutlined />}
-        </p>
-        <Typography.Text strong className="block">
-          {single ? single.name : title}
-        </Typography.Text>
-        <Typography.Text type="secondary" className="block px-6 text-sm">
-          {hint}
-        </Typography.Text>
+        <span className={`flex items-center justify-center gap-2 ${files.length ? '' : 'py-2'}`}>
+          <span aria-hidden className="text-accent-text">
+            <UploadOutlined />
+          </span>
+          {action}
+          <span className="text-xs text-muted">{input.accept.join(', ')}</span>
+        </span>
       </Upload.Dragger>
-      {templateHref && (
-        <div>
-          <Button
-            type="link"
-            icon={<DownloadOutlined />}
-            href={templateHref}
-            download
-            className="!px-0"
-          >
-            Скачать шаблон
-          </Button>
-        </div>
-      )}
-      {(input.multiple || input.optional) && files.length > 0 && (
-        <div className="flex flex-wrap gap-2">
-          {files.map((file) => (
-            <Tag
-              key={file.name}
-              icon={<FileIcon name={file.name} />}
-              closable={!disabled}
-              onClose={() => onRemove(file.name)}
-              className="!m-0"
-            >
-              {file.name}
-            </Tag>
-          ))}
-        </div>
-      )}
+      {input.description && <p className="m-0 text-xs text-muted">{input.description}</p>}
     </div>
   );
 }

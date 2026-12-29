@@ -1,6 +1,6 @@
 /** Строка под полем АГСК-3: какой выпуск в программе, вышел ли новый, кнопка обновления. */
 import { CloudDownloadOutlined, ReloadOutlined } from '@ant-design/icons';
-import { Alert, Button, Typography } from 'antd';
+import { Alert, Button } from 'antd';
 import { useAgsk3 } from './useAgsk3';
 
 /** «2026-10-29» → «29.10.2026». */
@@ -17,7 +17,7 @@ export function Agsk3Status() {
   return (
     <div className="flex flex-col gap-2">
       {status && (
-        <Typography.Text type="secondary" className="text-sm">
+        <p className="m-0 text-xs text-muted">
           В программе — выпуск на {formatDate(status.released)}
           {!fresh && !problem && status.latest && ', новее на сайте нет'}.{' '}
           {status.codes_released !== status.released &&
@@ -25,21 +25,21 @@ export function Agsk3Status() {
           <a href={status.source_url} target="_blank" rel="noreferrer">
             Сайт с выпусками
           </a>
-        </Typography.Text>
+        </p>
       )}
       {problem && !updating && <Alert type="warning" showIcon title={problem} />}
       {fresh && !updating && (
         <Alert type="warning" showIcon title={`Вышел новый выпуск АГСК-3: на ${fresh}`} />
       )}
       {updating && (
-        <Typography.Text className="text-sm">
+        <p className="m-0 text-xs">
           Скачиваем новый выпуск. Большой файл — это несколько минут, страницу можно закрыть.
-        </Typography.Text>
+        </p>
       )}
       <div>
         {fresh || updating ? (
           <Button
-            type="primary"
+            size="small"
             icon={<CloudDownloadOutlined />}
             loading={updating}
             disabled={checking}
@@ -48,7 +48,7 @@ export function Agsk3Status() {
             Скачать и обновить
           </Button>
         ) : (
-          <Button icon={<ReloadOutlined />} loading={checking} onClick={refresh}>
+          <Button size="small" icon={<ReloadOutlined />} loading={checking} onClick={refresh}>
             Проверить обновление
           </Button>
         )}

@@ -1,0 +1,55 @@
+/** Тесты боковой панели: активный инструмент, сворачивание раздела и всей панели. */
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { fireEvent, render, screen } from '@testing-library/react';
+import { MemoryRouter } from 'react-router';
+import { beforeEach, describe, expect, it } from 'vitest';
+import type { ToolInfo } from '@/shared/api/types';
+import { Sidebar } from './Sidebar';
+
+const tools = [
+  { id: 'gks', title: 'ГКС', section: 'kj' },
+  { id: 'ks-materials', title: 'КС материалы', section: 'kj' },
+  { id: 'sks-cable', title: 'Кабель СКС', section: 'archive' },
+] as ToolInfo[];
+
+/** Рендерит панель на странице address; список инструментов уже в кэше. */
+function renderSidebar(address: string) {
+  const client = new QueryClient({ defaultOptions: { queries: { staleTime: Infinity } } });
+  client.setQueryData(['tools'], tools);
+  client.setQueryData(['meta'], { name: 'Приложение', status: 'ok' });
+  render(
+    <MemoryRouter initialEntries={[address]}>
+      <QueryClientProvider client={client}>
+        <Sidebar />
+      </QueryClientProvider>
+    </MemoryRouter>,
+  );
+}
+
+describe('Sidebar', () => {
+  beforeEach(() => {
+    localStorage.clear();
+    localStorage.setItem('sidebarCollapsed', 'false');
+  });
+
+  it('отмечает открытый инструмент; «Архив» закрыт', () => {
+    renderSidebar('/tools/gks');
+    expect(screen.getByRole('link', { name: 'ГКС' })).toHaveAttribute('aria-current', 'page');
+    expect(screen.getByRole('link', { name: 'Кабель СКС' })).toHaveClass('hidden');
+    fireEvent.click(screen.getByRole('button', { name: 'Развернуть раздел «Архив»' }));
+    expect(screen.getByRole('link', { name: 'Кабель СКС' })).not.toHaveClass('hidden');
+  });
+
+  it('в закрытом разделе остаётся виден открытый инструмент', () => {
+    renderSidebar('/archive/tools/sks-cable');
+    expect(screen.getByRole('link', { name: 'Кабель СКС' })).not.toHaveClass('hidden');
+  });
+
+  it('сворачивается до значков разделов и запоминает это', () => {
+    renderSidebar('/');
+    fireEvent.click(screen.getByRole('button', { name: 'Свернуть панель' }));
+    expect(screen.queryByText('ГКС')).not.toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Смета' })).toHaveAttribute('href', '/estimate');
+    expect(localStorage.getItem('sidebarCollapsed')).toBe('true');
+  });
+});

@@ -1,6 +1,6 @@
-/** Тесты поля загрузки: ссылка на шаблон только у входа с шаблоном, пометка необязательного входа. */
-import { render, screen } from '@testing-library/react';
-import { describe, expect, it } from 'vitest';
+/** Тесты поля загрузки: ссылка на шаблон только у входа с шаблоном, пометка необязательного входа, выбранный файл. */
+import { fireEvent, render, screen } from '@testing-library/react';
+import { describe, expect, it, vi } from 'vitest';
 import type { ToolInput } from '@/shared/api/types';
 import { FileDrop } from './FileDrop';
 
@@ -43,5 +43,22 @@ describe('FileDrop', () => {
   it('у необязательного входа — пометка в заголовке', () => {
     renderDrop(undefined, { ...input, optional: true });
     expect(screen.getByText('Справочник шкафов (необязательно)')).toBeInTheDocument();
+  });
+
+  it('выбранный файл — с размером, его можно убрать или заменить', () => {
+    const onRemove = vi.fn();
+    render(
+      <FileDrop
+        input={input}
+        files={[new File(['x'.repeat(2048)], 'Шкафы.xlsx')]}
+        disabled={false}
+        onSelect={() => {}}
+        onRemove={onRemove}
+      />,
+    );
+    expect(screen.getByText('2 КБ')).toBeInTheDocument();
+    expect(screen.getByText('Заменить файл')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Убрать «Шкафы.xlsx»' }));
+    expect(onRemove).toHaveBeenCalledWith('Шкафы.xlsx');
   });
 });

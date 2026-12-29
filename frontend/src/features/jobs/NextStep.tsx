@@ -1,7 +1,7 @@
 /** Переход к следующему инструменту цепочки с экрана результата. */
 import { ArrowRightOutlined } from '@ant-design/icons';
 import { useMutation } from '@tanstack/react-query';
-import { Alert, Button, Typography } from 'antd';
+import { Alert, Button } from 'antd';
 import { useNavigate } from 'react-router';
 import { toolPath } from '@/features/tools/sections';
 import type { Job, ToolInfo } from '@/shared/api/types';
@@ -18,13 +18,13 @@ export function NextStep({ job, tool }: { job: Job; tool: ToolInfo }) {
     onSuccess: (state) => navigate(toolPath(tool), { state }),
   });
   return (
-    <div className="flex flex-col gap-3 rounded-lg bg-(--ant-color-fill-quaternary) p-4">
+    <div className="flex flex-col gap-3 px-4 py-2.5">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <Typography.Text type="secondary" className="min-w-0 flex-1 basis-80">
+        <span className="min-w-0 flex-1 basis-80 text-muted">
           {file
             ? `Проверьте таблицу. Дальше перейдёт «${file.name}»; если правили её в Excel, замените там файл.`
             : 'Скачайте результат, проверьте его и загрузите на следующем шаге.'}
-        </Typography.Text>
+        </span>
         <Button
           icon={<ArrowRightOutlined />}
           iconPlacement="end"

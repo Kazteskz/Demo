@@ -1,27 +1,31 @@
-/** Один лист в просмотре: строка поиска со счётчиком найденных строк и таблица. */
+/** Один лист в просмотре: поиск со счётчиком найденных строк, закрепление столбцов и таблица. */
 import { SearchOutlined } from '@ant-design/icons';
 import { Button, Empty, Input } from 'antd';
 import type { SheetPreview } from '@/shared/api/types';
+import { FreezeSelect } from './FreezeSelect';
 import { SheetTable } from './SheetTable';
 import { useSheetView } from './useSheetView';
 
 /** Поиск и фильтры действуют в пределах листа; у длинного листа — предупреждение, что показан не весь. */
 export function SheetView({ sheet }: { sheet: SheetPreview }) {
   const view = useSheetView(sheet);
-  if (sheet.rows.length === 0) return <Empty className="py-16" description="Лист пустой" />;
+  if (sheet.rows.length === 0)
+    return (
+      <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} className="py-16" description="Лист пустой" />
+    );
   return (
     <div className="flex h-full flex-col gap-3">
       <div className="flex flex-wrap items-center gap-3">
         <Input
           allowClear
-          className="!w-80"
-          prefix={<SearchOutlined className="text-gray-400" />}
+          className="w-80"
+          prefix={<SearchOutlined />}
           placeholder="Поиск по листу"
           aria-label="Поиск по листу"
           value={view.search}
           onChange={(e) => view.setSearch(e.target.value)}
         />
-        <span className="text-gray-500 dark:text-slate-400">
+        <span className="text-muted">
           {view.filtered ? `Найдено строк: ${view.found} из ${view.total}` : `Строк: ${view.total}`}
         </span>
         {view.filtered && (
@@ -29,8 +33,9 @@ export function SheetView({ sheet }: { sheet: SheetPreview }) {
             Сбросить
           </Button>
         )}
+        <FreezeSelect columns={sheet.columns} value={view.frozen} onChange={view.setFrozen} />
         {sheet.truncated && (
-          <span className="text-amber-600 dark:text-amber-400">
+          <span className="text-warning">
             Лист большой, показана только его часть. Целиком — в скачанном файле.
           </span>
         )}

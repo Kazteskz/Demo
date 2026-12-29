@@ -27,7 +27,7 @@ function doneJob(run_issues: Issue[] = []): Job {
 
 /** Рендерит результат с заданными предупреждениями запуска. */
 function renderResult(run_issues: Issue[]) {
-  return render(<JobResult job={doneJob(run_issues)} onReset={vi.fn()} />);
+  return render(<JobResult job={doneJob(run_issues)} />);
 }
 
 describe('JobResult', () => {
@@ -65,7 +65,7 @@ describe('JobResult', () => {
       <QueryClientProvider client={new QueryClient()}>
         <MemoryRouter>
           <Routes>
-            <Route path="/" element={<JobResult job={job} nextTool={tool} onReset={vi.fn()} />} />
+            <Route path="/" element={<JobResult job={job} nextTool={tool} />} />
             <Route path="/signals/tools/signal-master" element={<NextPage />} />
           </Routes>
         </MemoryRouter>
@@ -89,12 +89,13 @@ describe('JobResult', () => {
     expect(getOutput).toHaveBeenCalledWith('1', copy);
   });
 
-  it('пересчёт после правки спрашивает подтверждение', async () => {
-    const onRerun = vi.fn();
-    const job = { ...doneJob(), edited: { '1-2.xlsx': '1-2 (правка).xlsx' } };
-    render(<JobResult job={job} params="поля" canRerun onRerun={onRerun} onReset={vi.fn()} />);
-    fireEvent.click(screen.getByRole('button', { name: 'Пересчитать' }));
-    expect(await screen.findByText('Ваши правки пропадут')).toBeInTheDocument();
-    expect(onRerun).not.toHaveBeenCalled();
+  it('предупреждения проверки входных файлов свёрнуты и раскрываются', () => {
+    const issues: Issue[] = [
+      { severity: 'warning', code: 'file.name', message: 'Имя не по шаблону' },
+    ];
+    render(<JobResult job={{ ...doneJob(), issues }} />);
+    expect(screen.queryByText('Имя не по шаблону')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /проверки входных файлов \(1\)/ }));
+    expect(screen.getByText('Имя не по шаблону')).toBeInTheDocument();
   });
 });

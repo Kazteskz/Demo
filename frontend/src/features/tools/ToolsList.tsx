@@ -12,7 +12,7 @@ export function ToolsList({ section }: { section: ToolSection }) {
   return (
     <QueryState query={query} empty="Инструменты пока не подключены">
       {(tools) => (
-        <div className="flex flex-col gap-8">
+        <div className="flex flex-col gap-6">
           {toolRows(tools).map((row, _, rows) => (
             <ToolRow key={row[0]?.id} tools={row} titled={rows.length > 1} />
           ))}

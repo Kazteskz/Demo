@@ -1,4 +1,4 @@
-/** Кнопка выбора темы в шапке. */
+/** Кнопка выбора темы в боковой панели. */
 import { DesktopOutlined, MoonOutlined, SunOutlined } from '@ant-design/icons';
 import { Button, Dropdown } from 'antd';
 import { setThemeMode, THEME_MODES, useThemeMode } from './themeMode';
@@ -15,7 +15,7 @@ export function ThemeSwitch() {
   return (
     <Dropdown
       trigger={['click']}
-      placement="bottomRight"
+      placement="topLeft"
       menu={{
         selectable: true,
         selectedKeys: [mode],

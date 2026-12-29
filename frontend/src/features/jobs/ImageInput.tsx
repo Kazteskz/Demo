@@ -54,7 +54,7 @@ export function ImageInput({ label, value, onChange }: Props) {
           <img
             src={value}
             alt={label}
-            className="h-8 max-w-24 rounded border border-gray-200 bg-white dark:border-slate-700 object-contain"
+            className="h-7.5 max-w-24 rounded border border-line bg-white object-contain"
           />
           <Button
             type="text"

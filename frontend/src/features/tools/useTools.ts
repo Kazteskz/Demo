@@ -15,7 +15,7 @@ export function useAllTools() {
   return useQuery(toolsQuery);
 }
 
-/** Инструменты раздела шапки («КЖ», «Смета», «Обследование», «Сигналы», «Архив») в порядке регистрации на бэкенде. */
+/** Инструменты раздела («КЖ», «Смета», «Обследование», «Сигналы», «Архив») в порядке регистрации на бэкенде. */
 export function useTools(section: ToolSection) {
   return useQuery({ ...toolsQuery, select: (tools) => tools.filter((t) => t.section === section) });
 }

@@ -1,4 +1,4 @@
-/** Значок инструмента (ToolInfo.icon) на цветной плитке. */
+/** Значок инструмента (ToolInfo.icon) на нейтральной плитке: цвет в интерфейсе — только акцент и статусы. */
 import {
   ApiOutlined,
   AppstoreOutlined,
@@ -37,20 +37,13 @@ const ICONS: Record<ToolInfo['icon'], ComponentType> = {
   modules: ApiOutlined,
 };
 
-/** Цвета плитки для ToolInfo.accent; без него — синяя. */
-const COLORS = {
-  blue: 'bg-blue-100 text-blue-700 dark:bg-blue-500/15 dark:text-blue-300',
-  teal: 'bg-teal-100 text-teal-700 dark:bg-teal-500/15 dark:text-teal-300',
-  yellow: 'bg-amber-100 text-amber-700 dark:bg-amber-500/15 dark:text-amber-300',
-} as const;
-
 /** Плитка со значком; для программ чтения с экрана скрыта: рядом всегда есть название. */
-export function ToolIcon({ tool }: { tool: Pick<ToolInfo, 'icon' | 'accent'> }) {
+export function ToolIcon({ tool }: { tool: Pick<ToolInfo, 'icon'> }) {
   const Icon = ICONS[tool.icon];
   return (
     <span
       aria-hidden
-      className={`grid size-11 shrink-0 place-items-center rounded-xl text-xl ${COLORS[tool.accent ?? 'blue']}`}
+      className="grid size-8 shrink-0 place-items-center rounded-md border border-line bg-canvas text-base text-muted"
     >
       <Icon />
     </span>

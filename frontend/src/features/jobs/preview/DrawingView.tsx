@@ -31,7 +31,7 @@ export function DrawingView({ src, name }: { src: string; name: string }) {
       </Space.Compact>
       <div
         ref={viewRef}
-        className="relative min-h-0 flex-1 cursor-grab touch-none overflow-hidden border border-gray-200 bg-white dark:border-slate-700 active:cursor-grabbing"
+        className="relative min-h-0 flex-1 cursor-grab touch-none overflow-hidden rounded-md border border-line bg-white active:cursor-grabbing"
         onPointerDown={onPointerDown}
         onPointerMove={onPointerMove}
       >
@@ -46,7 +46,7 @@ export function DrawingView({ src, name }: { src: string; name: string }) {
           }
           onError={() => setFailed(true)}
         />
-        {!place && <Spin size="large" className="!absolute top-1/2 left-1/2" />}
+        {!place && <Spin className="absolute top-1/2 left-1/2" />}
       </div>
     </div>
   );

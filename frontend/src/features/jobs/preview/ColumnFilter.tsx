@@ -10,7 +10,7 @@ interface Props {
   onChange: (values: string[]) => void;
 }
 
-/** Значок синий, когда фильтр включён; в списке значений есть поиск, пустые ячейки — «(пусто)». */
+/** Значок акцентного цвета, когда фильтр включён; в списке значений есть поиск, пустые ячейки — «(пусто)». */
 export function ColumnFilter({ letter, options, selected, onChange }: Props) {
   return (
     <Popover
@@ -39,13 +39,9 @@ export function ColumnFilter({ letter, options, selected, onChange }: Props) {
         size="small"
         aria-label={`Фильтр столбца ${letter}`}
         icon={
-          <FilterFilled
-            className={
-              selected.length
-                ? '!text-blue-600 dark:!text-blue-400'
-                : '!text-gray-300 dark:!text-slate-500'
-            }
-          />
+          <span className={selected.length ? 'text-accent-text' : 'text-line-strong'}>
+            <FilterFilled />
+          </span>
         }
       />
     </Popover>

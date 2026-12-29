@@ -1,4 +1,4 @@
-/** Состояние просмотра листа: поиск, фильтры столбцов и постепенный показ строк при прокрутке. */
+/** Состояние просмотра листа: поиск, фильтры и закрепление столбцов, постепенный показ строк при прокрутке. */
 import { useDeferredValue, useMemo, useState, type UIEvent } from 'react';
 import type { SheetPreview } from '@/shared/api/types';
 import { filterRows, indexSheet, placeRows, type ColumnFilters } from './sheetRows';
@@ -11,6 +11,7 @@ export function useSheetView(sheet: SheetPreview) {
   const [search, setSearchValue] = useState('');
   const [filters, setFilters] = useState<ColumnFilters>({});
   const [limit, setLimit] = useState(PAGE);
+  const [frozen, setFrozen] = useState(0);
   const query = useDeferredValue(search);
 
   const index = useMemo(() => indexSheet(sheet), [sheet]);
@@ -39,6 +40,9 @@ export function useSheetView(sheet: SheetPreview) {
     query: query.trim(),
     search,
     filters,
+    /** Сколько первых столбцов остаётся на месте при прокрутке вбок. */
+    frozen,
+    setFrozen,
     found: found.length,
     total: sheet.rows.filter((r) => r.number > sheet.header_row).length,
     filtered: query.trim() !== '' || Object.values(filters).some((v) => v.length > 0),

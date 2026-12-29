@@ -1,6 +1,6 @@
 /*
  * Глобальные стили. Порядок слоёв важен: базовые стили Tailwind (base) не ломают antd,
- * а утилиты Tailwind (utilities) могут переопределять стили компонентов antd.
+ * а утилиты Tailwind (utilities) могут переопределять стили компонентов antd без !important.
  */
 @layer theme, base, antd, components, utilities;
 @import 'tailwindcss';
@@ -8,14 +8,46 @@
 /* Классы dark: — по выбранной теме (app/themeMode.ts), а не по настройке системы */
 @custom-variant dark (&:where([data-theme='dark'], [data-theme='dark'] *));
 
+/*
+ * Имена токенов antd (app/theme.ts) для Tailwind: bg-surface, border-line, text-muted … Цвета меняются вместе
+ * с темой, поэтому пара dark: им не нужна. inline — переменные antd видны только внутри его компонентов, не в :root.
+ */
+@theme inline {
+  --color-canvas: var(--ant-color-bg-layout);
+  --color-surface: var(--ant-color-bg-container);
+  --color-hover: var(--ant-color-fill-tertiary);
+  --color-line: var(--ant-color-border-secondary);
+  --color-line-strong: var(--ant-color-border);
+  --color-ink: var(--ant-color-text);
+  --color-muted: var(--ant-color-text-description);
+  --color-accent: var(--ant-color-primary);
+  --color-accent-text: var(--ant-color-link);
+  --color-accent-soft: var(--ant-color-primary-bg);
+  --color-success: var(--ant-color-success);
+  --color-warning: var(--ant-color-warning);
+  --color-danger: var(--ant-color-error);
+
+  --text-xs: 12px;
+  --text-sm: 13px;
+  --text-base: 14px;
+  --text-lg: 16px;
+}
+
 @layer base {
   :root {
     color-scheme: light;
+    background-color: #f6f7f9; /* colorBgLayout из app/theme.ts */
   }
 
   /* Фон до загрузки antd, а также полосы прокрутки и встроенные элементы браузера */
   :root[data-theme='dark'] {
     color-scheme: dark;
-    background-color: #12151a; /* colorBgBase из app/theme.ts */
+    background-color: #0f1115; /* colorBgLayout из app/theme.ts */
+  }
+
+  /* Рамка фокуса у собственных ссылок и кнопок — как у antd */
+  :where(a, button):focus-visible {
+    outline: 2px solid var(--ant-color-primary);
+    outline-offset: 1px;
   }
 }

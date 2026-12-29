@@ -10,13 +10,7 @@ interface Props {
 /** hidden — сколько значений скрыто в свёрнутом виде; open — список раскрыт. */
 export function MoreToggle({ hidden, open, onToggle }: Props) {
   return (
-    <Button
-      type="link"
-      size="small"
-      className="!h-auto !p-0"
-      aria-expanded={open}
-      onClick={onToggle}
-    >
+    <Button type="link" size="small" className="h-auto p-0" aria-expanded={open} onClick={onToggle}>
       {open ? 'Свернуть' : `и ещё ${hidden}`}
     </Button>
   );
