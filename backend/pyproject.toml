@@ -14,6 +14,7 @@ dependencies = [
     "xlsxwriter>=3.2",
     "pandas>=2.2",
     "pdfplumber>=0.11.11",
+    "pypdfium2>=4.30",
     "ezdxf>=1.4.5",
     "reportlab>=5.1.3",
     "pillow>=13.0.0",
@@ -70,6 +71,7 @@ forbidden_modules = [
     "xlsxwriter",
     "pdfplumber",
     "pdfminer",
+    "pypdfium2",
     "reportlab",
     "PIL",
     "ezdxf",
@@ -89,7 +91,7 @@ allow_indirect_imports = true
 name = "PDF, DXF и картинки — только в infra.pdf, infra.dxf и infra.images"
 type = "forbidden"
 source_modules = ["app.api", "app.services", "app.tools", "app.core"]
-forbidden_modules = ["pdfplumber", "pdfminer", "reportlab", "PIL", "ezdxf"]
+forbidden_modules = ["pdfplumber", "pdfminer", "pypdfium2", "reportlab", "PIL", "ezdxf"]
 allow_indirect_imports = true
 
 [[tool.importlinter.contracts]]

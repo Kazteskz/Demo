@@ -5,6 +5,7 @@ from app.infra.pdf.grid import write_grid_pdf
 from app.infra.pdf.layout import PdfLayoutPage, PdfLine, PdfWord, read_pdf_layout
 from app.infra.pdf.reader import PdfPage, PdfReadError, read_pdf_tables
 from app.infra.pdf.strings import PdfCircle, PdfSlant, PdfString, PdfStringPage, read_pdf_strings
+from app.infra.pdf.text import read_pdf_text
 
 __all__ = [
     "PdfCircle",
@@ -19,6 +20,7 @@ __all__ = [
     "read_pdf_layout",
     "read_pdf_strings",
     "read_pdf_tables",
+    "read_pdf_text",
     "text_width",
     "write_grid_pdf",
 ]

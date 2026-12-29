@@ -7,7 +7,7 @@ from pathlib import Path
 from fastapi import FastAPI, Request
 from fastapi.responses import FileResponse, JSONResponse
 
-from app.api import jobs, meta, tools
+from app.api import agsk3, jobs, meta, tools
 from app.core.config import get_settings
 from app.core.errors import AppError, NotFoundError
 from app.tools.catalog import register_all
@@ -32,6 +32,7 @@ def create_app() -> FastAPI:
     app.include_router(meta.router)
     app.include_router(tools.router)
     app.include_router(jobs.router)
+    app.include_router(agsk3.router)
 
     @app.exception_handler(AppError)
     async def handle_app_error(_: Request, exc: AppError) -> JSONResponse:

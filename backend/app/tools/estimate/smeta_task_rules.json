@@ -1,0 +1,43 @@
+{
+ "cabinets": {"=X00+W1": "SICAM PAS", "=X00+W2": "SICAM SCC", "=X00+W3": "Incident Explorer"},
+ "tn": {
+  "code": "^=[A-Z]40\\+U2$",
+  "name": "Шкаф мониторинга, управления и оперативной блокировки ТН-{voltage}кВ I и II с.ш.",
+  "voltage": {"B": "500", "D": "220", "E": "110", "H": "35", "K": "10", "L": "6"}
+ },
+ "equipment": [
+  {"match": "DLC-DLC", "mark": "DLC-DLC-MM"},
+  {"match": "ST-ST-MM", "mark": "ST-ST-MM"},
+  {"match": "PRINTER|принтер", "mark": "ColorLaserJet CP5225dn"},
+  {"match": "SOCKET STRIP|блок розеток", "mark": "E530"},
+  {"match": "^монитор", "mark": "DHI-LM25-B200BS"},
+  {"match": "DVI-D", "mark": "93951"},
+  {"match": "USB2\\.0-repeater|удлинитель USB", "mark": "EX294768RUS"},
+  {"match": "мышь", "mark": "Мышь", "hide_mark": true},
+  {"match": "клавиатура", "mark": "Клавиатура", "hide_mark": true},
+  {"match": "notebook|ноутбук", "mark": "LOQ 15IRX9", "expect": "LOQ"},
+  {"match": "UPORT 1150", "mark": "UPORT 1150"},
+  {"match": "EN100_61850_OPTIC", "mark": "EN100_61850_OPTIC"},
+  {"match": "FO_820nm_IEC_103", "mark": "FO_820nm_IEC_103"},
+  {"match": "BExS120", "mark": "BExS120DFAC230AB1A1R"},
+  {"match": "монтажный набор для ревуна", "mark": "Монтаж. набор сирены", "hide_mark": true},
+  {"match": "915900139", "mark": "915900139"},
+  {"match": "9524B", "mark": "9524B"},
+  {"match": "915900043", "mark": "915900043"},
+  {"match": "C961C-025", "mark": "C961C#BVM5 (C961C-025)"},
+  {"match": "C961C-165", "mark": "C961C#DRBK (C961C-165)"},
+  {"match": "крепление для GNS", "mark": "Монтаж. набор антенны", "hide_mark": true},
+  {"match": "4\\.9201\\.00\\.001", "mark": "4.9201.00.001"},
+  {"match": "509427", "mark": "509427"},
+  {"match": "крепление для метеостанции", "mark": "Монтаж. набор метеостанции", "hide_mark": true},
+  {"match": "DAB-W", "mark": "DAB-W"},
+  {"match": "ROLP-W", "mark": "ROLP-W"},
+  {"match": "ПР-3", "mark": "ПР-3"}
+ ],
+ "dismantled": [
+  {"match": "^6MD4302", "name": "Кабель контрольный 6MD4302 40x0,14", "code": "552-103-0100", "maker": "Siemens"},
+  {"match": "^6XV1850", "name": "Кабель локальной сети STP", "code": "552-103-0100", "maker": "Siemens"},
+  {"match": "^6XV8100", "name": "Оптический кабель", "code": "552-103-0200", "maker": "Siemens"},
+  {"match": "^LiYCY", "name": "Кабель медный", "code": "552-103-0100"}
+ ]
+}

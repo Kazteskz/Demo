@@ -26,6 +26,11 @@ class Settings(BaseSettings):
         return self.data_dir / "jobs"
 
     @property
+    def catalogues_dir(self) -> Path:
+        """Папка справочников, скачанных программой: data/catalogues/."""
+        return self.data_dir / "catalogues"
+
+    @property
     def database_url(self) -> str:
         """Адрес SQLite-базы data/app.db для SQLAlchemy."""
         return f"sqlite:///{self.data_dir / 'app.db'}"

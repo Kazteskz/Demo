@@ -19,3 +19,9 @@ class NotFoundError(AppError):
     """Запрошенный объект (инструмент, задание) не существует — HTTP 404."""
 
     status_code = 404
+
+
+class ExternalError(AppError):
+    """Внешний сайт недоступен или прислал не то — HTTP 502."""
+
+    status_code = 502

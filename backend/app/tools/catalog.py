@@ -1,6 +1,7 @@
 """Список всех инструментов приложения: регистрируются здесь, порядок — порядок карточек на главной."""
 
 from app.tools.estimate.cost_breakdown import CostBreakdownTool
+from app.tools.estimate.smeta_task import SmetaTaskTool
 from app.tools.kj.a3_format import A3FormatTool
 from app.tools.kj.dismantling import DismantlingJournalTool, DismantlingTool
 from app.tools.kj.gks import GksTool
@@ -31,6 +32,7 @@ def register_all() -> None:
     register(KjCabinetsTool())
     register(GksTool())
     register(KsMaterialsTool())
+    register(SmetaTaskTool())
     register(CostBreakdownTool())
     register(SurveyBookTool())
     register(SurveySplitTool())

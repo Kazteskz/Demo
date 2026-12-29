@@ -19,7 +19,8 @@ class ToolInput(BaseModel):
     default_sheet — лист, выбранный сразу после загрузки (если он есть в файле);
     multiple — в поле можно загрузить несколько файлов (выбор листа для них не предусмотрен);
     optional — файл можно не загружать: тогда ключа нет в files у check/run;
-    template — имя шаблона для скачивания (файл в tools/<раздел>/templates/), None — шаблона нет.
+    template — имя шаблона для скачивания (файл в tools/<раздел>/templates/), None — шаблона нет;
+    catalogue — справочник, который программа обновляет с сайта: под полем — его выпуск и кнопка обновления.
     """
 
     key: str
@@ -31,6 +32,7 @@ class ToolInput(BaseModel):
     multiple: bool = False
     optional: bool = False
     template: str | None = None
+    catalogue: Literal["agsk3"] | None = None
 
 
 class ToolParam(BaseModel):

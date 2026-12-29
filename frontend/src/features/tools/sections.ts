@@ -20,7 +20,7 @@ export const SECTIONS: Record<ToolSection, Section> = {
     path: '/estimate',
     label: 'Смета',
     title: 'Смета',
-    description: 'Обработка локальных смет: раскладка затрат по статьям.',
+    description: 'Задание сметчику из PDF проекта и раскладка затрат локальных смет по статьям.',
   },
   survey: {
     path: '/survey',

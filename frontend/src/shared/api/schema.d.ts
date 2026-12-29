@@ -208,10 +208,90 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/agsk3": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Status
+         * @description Выпуск в программе и на сайте; сайт спрашивается раз в сутки, refresh=true — сейчас.
+         */
+        get: operations["get_status_api_agsk3_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/agsk3/update": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Update
+         * @description Начинает загрузку нового выпуска; ход — в GET (updating). Сайт недоступен — 502.
+         */
+        post: operations["update_api_agsk3_update_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /**
+         * AgskStatus
+         * @description Выпуск АГСК-3 в программе и на сайте.
+         *
+         *     released — самый новый выпуск (группы), codes_released — последний полный (коды);
+         *     latest — дата нового выпуска на сайте (None — сайт не проверен); updating — новый выпуск скачивается;
+         *     error — почему не удалась последняя проверка или загрузка.
+         */
+        AgskStatus: {
+            /**
+             * Released
+             * Format: date
+             */
+            released: string;
+            /**
+             * Codes Released
+             * Format: date
+             */
+            codes_released: string;
+            /** Groups */
+            groups: number;
+            /** Latest */
+            latest: string | null;
+            /** Update Available */
+            update_available: boolean;
+            /** Updating */
+            updating: boolean;
+            /**
+             * Checked At
+             * Format: date-time
+             */
+            checked_at: string;
+            /** Error */
+            error: string | null;
+            /**
+             * Source Url
+             * @default https://sana2015.kz/agsk3/
+             */
+            source_url: string;
+        };
         /**
          * AppMeta
          * @description Название приложения и статус сервера.
@@ -556,7 +636,8 @@ export interface components {
          *     default_sheet — лист, выбранный сразу после загрузки (если он есть в файле);
          *     multiple — в поле можно загрузить несколько файлов (выбор листа для них не предусмотрен);
          *     optional — файл можно не загружать: тогда ключа нет в files у check/run;
-         *     template — имя шаблона для скачивания (файл в tools/<раздел>/templates/), None — шаблона нет.
+         *     template — имя шаблона для скачивания (файл в tools/<раздел>/templates/), None — шаблона нет;
+         *     catalogue — справочник, который программа обновляет с сайта: под полем — его выпуск и кнопка обновления.
          */
         ToolInput: {
             /** Key */
@@ -594,6 +675,8 @@ export interface components {
             optional: boolean;
             /** Template */
             template?: string | null;
+            /** Catalogue */
+            catalogue?: "agsk3" | null;
         };
         /**
          * ToolParam
@@ -985,6 +1068,57 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_status_api_agsk3_get: {
+        parameters: {
+            query?: {
+                refresh?: boolean;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AgskStatus"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    update_api_agsk3_update_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AgskStatus"];
                 };
             };
         };

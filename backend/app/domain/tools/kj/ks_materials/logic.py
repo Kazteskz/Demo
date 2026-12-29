@@ -39,7 +39,7 @@ SECTION_CABLES = "Кабельная продукция"
 SECTION_MATERIALS = "Монтажные изделия и материалы"
 
 _SH_RE = re.compile(r"\+SH", re.IGNORECASE)
-_SINGLE_FIBER_RE = re.compile(r"-\s*1Г\s*-")  # в match_key: тире уже приведены к дефису
+_SINGLE_FIBER_RE = re.compile(r"-\s*1Г\b")  # в match_key: тире уже приведены к дефису
 _CORES_RE = re.compile(r"^\s*(\d+(?:[.,]\d+)?)\s*[xXхХ]")
 
 
@@ -58,13 +58,14 @@ class SpecLine:
 
 
 @dataclass(frozen=True)
-class _KjCable:
-    """Учитываемый кабель КЖ: строка Excel, ключ для Словаря (как показать и как сравнивать), длина.
+class KjCable:
+    """Учитываемый кабель КЖ: строка Excel (None — КЖ из PDF), ключ для Словаря (как показать и как
+    сравнивать), длина.
 
     optical — номер марки в norms.OPTICAL_BRANDS (порядок вывода патч-кордов) или None для остального кабеля.
     """
 
-    row: int
+    row: int | None
     label: str
     key: str
     optical: int | None
@@ -87,35 +88,40 @@ def _format_length(length: float) -> str:
     return str(float(length))
 
 
-def _kj_cables(rows: Rows, layout: GksLayout) -> list[_KjCable]:
+def make_cable(brand: str, cores: str, length: float, row: int | None = None) -> KjCable:
+    """Кабель по марке, жильности и длине (м): ключ Словаря, признаки патч-корда и STP."""
+    cores = cores.replace(".", ",")
+    brand_key = match_key(brand)
+    optical = _OPTICAL_KEYS.index(brand_key) if brand_key in _OPTICAL_KEYS else None
+    label = (
+        f"{brand} {_format_length(length)} м"
+        if optical is not None
+        else _SH_RE.sub("", f"{brand} {cores}").strip()
+    )
+    return KjCable(
+        row=row,
+        label=label,
+        key=match_key(label),
+        optical=optical,
+        length=length,
+        cores=_SH_RE.sub("", cores),
+        stp=brand_key == match_key(norms.STP_BRAND),
+    )
+
+
+def _kj_cables(rows: Rows, layout: GksLayout) -> list[KjCable]:
     """Учитываемые кабели листа (без существующих); вызывается после проверки длин."""
-    table = layout.table
-    result: list[_KjCable] = []
-    for index, row in cable_rows(rows, table):
-        if is_existing(row, layout):
-            continue
-        brand = clean(cell(row, table.columns["brand"]))
-        cores = clean(cell(row, table.columns["cores"])).replace(".", ",")
-        length = parse_length(cell(row, table.columns["length"])) or 0.0
-        brand_key = match_key(brand)
-        optical = _OPTICAL_KEYS.index(brand_key) if brand_key in _OPTICAL_KEYS else None
-        label = (
-            f"{brand} {_format_length(length)} м"
-            if optical is not None
-            else _SH_RE.sub("", f"{brand} {cores}").strip()
+    columns = layout.table.columns
+    return [
+        make_cable(
+            clean(cell(row, columns["brand"])),
+            clean(cell(row, columns["cores"])),
+            parse_length(cell(row, columns["length"])) or 0.0,
+            index + 1,
         )
-        result.append(
-            _KjCable(
-                row=index + 1,
-                label=label,
-                key=match_key(label),
-                optical=optical,
-                length=length,
-                cores=_SH_RE.sub("", cores),
-                stp=brand_key == match_key(norms.STP_BRAND),
-            )
-        )
-    return result
+        for index, row in cable_rows(rows, layout.table)
+        if not is_existing(row, layout)
+    ]
 
 
 def used_keys(rows: Rows, layout: GksLayout) -> set[str]:
@@ -123,7 +129,7 @@ def used_keys(rows: Rows, layout: GksLayout) -> set[str]:
     return {cable.key for cable in _kj_cables(rows, layout)}
 
 
-def _kj_issue(severity: Severity, code: str, message: str, sheet: str, cable: _KjCable) -> Issue:
+def _kj_issue(severity: Severity, code: str, message: str, sheet: str | None, cable: KjCable) -> Issue:
     """Проблема кабеля КЖ: строка и столбец «Марка кабеля», значение — ключ для Словаря."""
     return Issue(
         severity=severity,
@@ -138,13 +144,18 @@ def _kj_issue(severity: Severity, code: str, message: str, sheet: str, cable: _K
 
 
 def check_cables(rows: Rows, layout: GksLayout, sheet: str, dictionary: Dictionary) -> list[Issue]:
-    """Сверка кабелей КЖ со Словарём, по проблеме на строку КЖ.
+    """Сверка кабелей листа КЖ со Словарём (check_cable_list)."""
+    return check_cable_list(_kj_cables(rows, layout), sheet, dictionary)
+
+
+def check_cable_list(cables: Sequence[KjCable], sheet: str | None, dictionary: Dictionary) -> list[Issue]:
+    """Сверка кабелей КЖ со Словарём, по проблеме на кабель.
 
     Нет в Словаре, код «удалить», жильность не разобрать, пустой код — предупреждения;
     кабель с повтором в Словаре — ошибка.
     """
     issues: list[Issue] = []
-    for cable in _kj_cables(rows, layout):
+    for cable in cables:
         entry = dictionary.cables.get(cable.key)
         if cable.key in dictionary.conflicts:
             first, second = dictionary.conflicts[cable.key]
@@ -245,7 +256,7 @@ def _cable_line(label: str, entry: CableEntry | None, quantity: float) -> SpecLi
     return SpecLine(entry.name, entry.mark.replace("X", "x"), entry.code, entry.unit, quantity)
 
 
-def _optical_lines(cables: list[_KjCable], dictionary: Dictionary) -> list[SpecLine]:
+def _optical_lines(cables: Sequence[KjCable], dictionary: Dictionary) -> list[SpecLine]:
     """Патч-корды поштучно: марки в порядке OPTICAL_BRANDS, внутри — по длине; одноволоконные — вдвое."""
     counts: dict[str, tuple[int, float, str, int]] = {}
     for cable in cables:
@@ -255,12 +266,13 @@ def _optical_lines(cables: list[_KjCable], dictionary: Dictionary) -> list[SpecL
     lines: list[SpecLine] = []
     for key, (_, _, label, count) in sorted(counts.items(), key=lambda item: item[1][:2]):
         entry = dictionary.cables.get(key)
-        double = entry is not None and _SINGLE_FIBER_RE.search(match_key(entry.name))
+        # Кабеля нет в Словаре — одноволоконный ли он, видно по самой марке
+        double = _SINGLE_FIBER_RE.search(match_key(entry.name if entry else label))
         lines.append(_cable_line(label, entry, count * 2 if double else count))
     return lines
 
 
-def _copper_lines(cables: list[_KjCable], dictionary: Dictionary) -> list[SpecLine]:
+def _copper_lines(cables: Sequence[KjCable], dictionary: Dictionary) -> list[SpecLine]:
     """Остальной кабель: длины суммируются по «<марка> <жильность>», по алфавиту."""
     totals: dict[str, tuple[str, float]] = {}
     for cable in cables:
@@ -282,7 +294,7 @@ def _material_lines(totals: dict[str, float], dictionary: Dictionary) -> list[Sp
     return lines
 
 
-def _materials(cables: list[_KjCable], dictionary: Dictionary) -> list[SpecLine]:
+def material_lines(cables: Sequence[KjCable], dictionary: Dictionary) -> list[SpecLine]:
     """Наконечники, термоусадка и маркировочная трубка по медным кабелям (кроме STP), найденным в Словаре."""
     lugs: dict[str, float] = {}
     shrinks: dict[str, float] = {}
@@ -315,7 +327,7 @@ def _materials(cables: list[_KjCable], dictionary: Dictionary) -> list[SpecLine]
     )
 
 
-def _fixed_lines(cables: list[_KjCable]) -> list[SpecLine]:
+def fixed_lines(cables: Sequence[KjCable]) -> list[SpecLine]:
     """Бирки, разъёмы RJ45, стяжки, изолента и труба — по числу и длине всех учитываемых кабелей."""
     length = sum(cable.length for cable in cables)
     tags_raw = (len(cables) * norms.TAGS_PER_CABLE + length / norms.TAG_EVERY_M) * norms.TAG_RESERVE
@@ -333,23 +345,27 @@ def _fixed_lines(cables: list[_KjCable]) -> list[SpecLine]:
     ]
 
 
+def product_lines(cables: Sequence[KjCable], dictionary: Dictionary) -> list[SpecLine]:
+    """Кабельная продукция: оптика, затем остальной кабель; с кодом «удалить» — не попадают."""
+    return [
+        line
+        for line in _optical_lines(cables, dictionary) + _copper_lines(cables, dictionary)
+        if match_key(line.code) != match_key(DELETE_CODE)
+    ]
+
+
 def build(rows: Rows, layout: GksLayout, dictionary: Dictionary) -> list[SpecLine]:
     """Таблица результата: раздел кабельной продукции (оптика, затем остальной кабель) и раздел материалов.
 
     Кабели с кодом «удалить» в кабельную продукцию не попадают. Вызывается только без ошибок проверки.
     """
     cables = _kj_cables(rows, layout)
-    products = [
-        line
-        for line in _optical_lines(cables, dictionary) + _copper_lines(cables, dictionary)
-        if match_key(line.code) != match_key(DELETE_CODE)
-    ]
     return [
         SpecLine(SECTION_CABLES, section=True),
-        *products,
+        *product_lines(cables, dictionary),
         SpecLine(SECTION_MATERIALS, section=True),
-        *_materials(cables, dictionary),
-        *_fixed_lines(cables),
+        *material_lines(cables, dictionary),
+        *fixed_lines(cables),
     ]
 
 

@@ -1,6 +1,7 @@
 /** Рабочая область инструмента: шаги «Загрузка → Проверка → Результат» поверх useJobFlow. */
 import { Alert, Button, Card, Spin, Steps } from 'antd';
 import type { ToolInfo } from '@/shared/api/types';
+import { Agsk3Status } from './Agsk3Status';
 import { templateUrl } from './api';
 import { CheckReport } from './CheckReport';
 import { FileDrop } from './FileDrop';
@@ -39,15 +40,17 @@ export function JobRunner({ tool }: { tool: ToolInfo }) {
           <div className="flex flex-col gap-4">
             <div className={tool.inputs.length > 1 ? 'grid gap-4 md:grid-cols-2' : ''}>
               {tool.inputs.map((input) => (
-                <FileDrop
-                  key={input.key}
-                  input={input}
-                  files={flow.files[input.key] ?? []}
-                  disabled={flow.checking}
-                  templateHref={input.template ? templateUrl(tool.id, input.key) : undefined}
-                  onSelect={(files) => flow.selectFiles(input.key, files)}
-                  onRemove={(name) => flow.removeFile(input.key, name)}
-                />
+                <div key={input.key} className="flex flex-col gap-3">
+                  <FileDrop
+                    input={input}
+                    files={flow.files[input.key] ?? []}
+                    disabled={flow.checking}
+                    templateHref={input.template ? templateUrl(tool.id, input.key) : undefined}
+                    onSelect={(files) => flow.selectFiles(input.key, files)}
+                    onRemove={(name) => flow.removeFile(input.key, name)}
+                  />
+                  {input.catalogue === 'agsk3' && <Agsk3Status />}
+                </div>
               ))}
             </div>
             {flow.manualCheck && (

@@ -8,6 +8,7 @@ export type ToolInput = Schemas['ToolInput'];
 export type ToolParam = Schemas['ToolParam'];
 export type ToolSection = ToolInfo['section'];
 export type AppMeta = Schemas['AppMeta'];
+export type AgskStatus = Schemas['AgskStatus'];
 export type Job = Schemas['Job'];
 export type JobStatus = Schemas['JobStatus'];
 export type Issue = Schemas['Issue'];
