@@ -35,7 +35,7 @@ export function NavSectionIcon({ section, tools, active }: Props) {
       <Link
         to={path}
         aria-label={label}
-        className={`grid size-9 place-items-center rounded-md text-base ${
+        className={`grid h-9 w-full shrink-0 place-items-center rounded-md text-base ${
           active ? 'bg-accent-soft text-accent-text' : 'text-muted hover:bg-hover hover:text-ink'
         }`}
       >
