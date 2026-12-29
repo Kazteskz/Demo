@@ -10,7 +10,8 @@ const PT = 96 / 72;
 const MIN_FILTER_WIDTH = 50; // в более узком столбце значок фильтра не помещается рядом с буквой
 const STICKY_HEADER_ROWS = 5; // более высокая шапка закрыла бы экран: она прокручивается вместе со строками
 
-const service = 'border-r border-b border-gray-200 bg-gray-100 text-xs font-normal text-gray-500';
+const service =
+  'border-r border-b border-gray-200 bg-gray-100 text-xs font-normal text-gray-500 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-400';
 
 interface RowsProps {
   rows: PlacedRow[];
@@ -42,7 +43,7 @@ export function SheetTable({ sheet, view }: { sheet: SheetPreview; view: SheetVi
   const stickyHeader = view.header.length <= STICKY_HEADER_ROWS;
   return (
     <div
-      className="min-h-0 flex-1 overflow-auto border border-gray-200 bg-gray-50"
+      className="min-h-0 flex-1 overflow-auto border border-gray-200 bg-gray-50 dark:border-slate-700 dark:bg-slate-900"
       onScroll={view.onScroll}
     >
       <table className="table-fixed border-separate border-spacing-0" style={{ width }}>

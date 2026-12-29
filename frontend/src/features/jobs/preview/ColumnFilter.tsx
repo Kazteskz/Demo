@@ -38,7 +38,15 @@ export function ColumnFilter({ letter, options, selected, onChange }: Props) {
         type="text"
         size="small"
         aria-label={`Фильтр столбца ${letter}`}
-        icon={<FilterFilled className={selected.length ? '!text-blue-600' : '!text-gray-300'} />}
+        icon={
+          <FilterFilled
+            className={
+              selected.length
+                ? '!text-blue-600 dark:!text-blue-400'
+                : '!text-gray-300 dark:!text-slate-500'
+            }
+          />
+        }
       />
     </Popover>
   );

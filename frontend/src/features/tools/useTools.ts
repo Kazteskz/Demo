@@ -14,12 +14,6 @@ export function useTools(section: ToolSection) {
   return useQuery({ ...toolsQuery, select: (tools) => tools.filter((t) => t.section === section) });
 }
 
-/** Адрес страницы инструмента: инструменты остальных разделов живут под адресом своего раздела
- * (/estimate, /survey, /signals, /archive), чтобы в шапке горел их раздел; «КЖ» — под корнем. */
-export function toolPath(tool: Pick<ToolInfo, 'id' | 'section'>): string {
-  return tool.section === 'kj' ? `/tools/${tool.id}` : `/${tool.section}/tools/${tool.id}`;
-}
-
 /** Один инструмент по id из общего списка; data = undefined, если такого нет. */
 export function useTool(toolId: string) {
   return useQuery({ ...toolsQuery, select: (tools) => tools.find((tool) => tool.id === toolId) });

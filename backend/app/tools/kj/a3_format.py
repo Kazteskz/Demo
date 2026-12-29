@@ -177,8 +177,10 @@ class A3FormatTool(PreparedTool[Journal]):
     info = ToolInfo(
         id="a3-format",
         title="Оформление А3",
+        summary="Листы А3 с рамкой и штампом в Excel и PDF",
+        icon="sheet",
         accent="teal",
-        chain="kj-scheme",
+        chain="Новый КЖ и схемы",
         description="Раскладывает КЖ по листам А3 с рамкой и штампом: на первом листе большой, дальше малые. "
         "В журнал попадают только вновь прокладываемые кабели (или только демонтируемые — по названию "
         "документа). Результат — Excel и PDF.",

@@ -6,7 +6,7 @@ import { usePanZoom } from './usePanZoom';
 
 const STEP = 1.5;
 
-/** Открывается целиком в окне; чертёж не загрузился — сообщение вместо картинки. */
+/** Открывается целиком в окне, фон белый и в тёмной теме (линии чертежа тёмные); чертёж не загрузился — сообщение вместо картинки. */
 export function DrawingView({ src, name }: { src: string; name: string }) {
   const [failed, setFailed] = useState(false);
   const { viewRef, place, onLoad, reset, zoom, onPointerDown, onPointerMove } = usePanZoom();
@@ -31,7 +31,7 @@ export function DrawingView({ src, name }: { src: string; name: string }) {
       </Space.Compact>
       <div
         ref={viewRef}
-        className="relative min-h-0 flex-1 cursor-grab touch-none overflow-hidden border border-gray-200 bg-white active:cursor-grabbing"
+        className="relative min-h-0 flex-1 cursor-grab touch-none overflow-hidden border border-gray-200 bg-white dark:border-slate-700 active:cursor-grabbing"
         onPointerDown={onPointerDown}
         onPointerMove={onPointerMove}
       >

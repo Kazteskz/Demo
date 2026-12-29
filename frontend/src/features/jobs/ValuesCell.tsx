@@ -14,7 +14,7 @@ export function ValuesCell({ values }: { values: string[] }) {
     <>
       <div className="max-h-96 overflow-y-auto">
         {(open ? values : values.slice(0, VISIBLE)).map((value) => (
-          <div key={value} className="rounded px-2 py-0.5 odd:bg-blue-50 even:bg-white">
+          <div key={value} className="rounded px-2 py-0.5 odd:bg-blue-50 dark:odd:bg-blue-950">
             {value}
           </div>
         ))}

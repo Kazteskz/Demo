@@ -170,8 +170,10 @@ class SksSchemeTool(PreparedTool[SchemeData]):
     info = ToolInfo(
         id="sks-scheme",
         title="Создание КЖ и СКС схем",
+        summary="КЖ из PDF в Excel и схемы кабельных связей в DXF",
+        icon="scheme",
         accent="teal",
-        chain="kj-scheme",
+        chain="Новый КЖ и схемы",
         description="Схемы кабельных связей по кабельному журналу: новые кабели (со «*») — сплошной линией, "
         "существующие — пунктиром. "
         "И полный КЖ в Excel: с названиями шкафов, по монтажным единицам. "

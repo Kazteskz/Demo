@@ -1,4 +1,4 @@
-/** Подготовка окружения Vitest: матчеры jest-dom, очистка DOM, заглушка matchMedia для antd. */
+/** Подготовка окружения Vitest: матчеры jest-dom, очистка DOM, заглушки matchMedia и ResizeObserver для antd. */
 import '@testing-library/jest-dom/vitest';
 import { cleanup } from '@testing-library/react';
 import { afterEach } from 'vitest';
@@ -19,3 +19,10 @@ Object.defineProperty(window, 'matchMedia', {
     dispatchEvent: () => false,
   }),
 });
+
+// Выпадающие меню antd следят за размерами через ResizeObserver, его в jsdom тоже нет
+globalThis.ResizeObserver ??= class {
+  observe() {}
+  unobserve() {}
+  disconnect() {}
+};

@@ -19,6 +19,11 @@ export async function createJob(toolId: string, files: Record<string, File[]>): 
   );
 }
 
+/** Текущее состояние задания. */
+export async function getJob(jobId: string): Promise<Job> {
+  return unwrap(await api.GET('/api/jobs/{job_id}', { params: { path: { job_id: jobId } } }));
+}
+
 /** Запускает обработку проверенного задания с параметрами (ToolParam.key → значение). */
 export async function runJob(
   jobId: string,

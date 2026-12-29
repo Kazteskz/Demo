@@ -16,20 +16,30 @@ function defaults(tool: ToolInfo): ParamValues {
 }
 
 /**
- * values — текущие значения полей; complete — все обязательные поля заполнены (можно запускать);
+ * values — текущие значения полей: введённое пользователем, иначе параметры посчитанного задания job, иначе
+ * подобранное по его файлам, иначе умолчания; complete — все обязательные поля заполнены (можно запускать);
  * changedSince(job) — значения отличаются от тех, с которыми задание уже посчитано.
  */
-export function useJobParams(tool: ToolInfo) {
-  const [values, setValues] = useState<ParamValues>(() => defaults(tool));
+export function useJobParams(tool: ToolInfo, job: Job | undefined) {
+  const [edits, setEdits] = useState<ParamValues>({});
+  const values: ParamValues = {
+    ...defaults(tool),
+    ...job?.defaults,
+    ...(job?.status === 'done' ? job.params : undefined),
+    ...edits,
+  };
 
   /** Меняет значение одного параметра; null — поле очищено. */
   function setValue(key: string, value: ParamValue | null) {
-    setValues((prev) => ({ ...prev, [key]: value }));
+    setEdits((prev) => ({ ...prev, [key]: value }));
   }
 
-  /** Подставляет значения, подобранные сервером по файлам задания (например, название документа по листу). */
-  function suggest(job: Job) {
-    setValues((prev) => ({ ...prev, ...job.defaults }));
+  /** Задание проверено заново: подобранное сервером по файлам (например, название документа по листу)
+   * важнее введённого раньше. */
+  function suggest(checked: Job) {
+    setEdits((prev) =>
+      Object.fromEntries(Object.entries(prev).filter(([key]) => !(key in checked.defaults))),
+    );
   }
 
   const complete = tool.params.every((p) => !p.required || !isEmpty(values[p.key]));
@@ -42,8 +52,8 @@ export function useJobParams(tool: ToolInfo) {
   }
 
   /** Отличаются ли значения от параметров последнего расчёта задания. */
-  function changedSince(job: Job): boolean {
-    return tool.params.some((p) => values[p.key] !== job.params[p.key]);
+  function changedSince(done: Job): boolean {
+    return tool.params.some((p) => values[p.key] !== done.params[p.key]);
   }
 
   return { values, setValue, suggest, complete, filled, changedSince };

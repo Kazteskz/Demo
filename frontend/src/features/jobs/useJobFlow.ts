@@ -1,8 +1,9 @@
 /** Состояние сценария инструмента: выбор файлов → проверка → [смена листа] → запуск с параметрами → результат. */
-import { useMutation } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
+import { useSearchParams } from 'react-router';
 import type { Job, ToolInfo } from '@/shared/api/types';
-import { createJob, runJob, selectSheets } from './api';
+import { createJob, getJob, runJob, selectSheets } from './api';
 import { useJobParams, type ParamValue } from './useJobParams';
 
 export type FlowStep = 'upload' | 'check' | 'result';
@@ -14,7 +15,8 @@ function mergeFiles(current: File[], added: File[]): File[] {
 }
 
 /**
- * Хранит выбранные файлы, параметры запуска и последнее состояние задания с сервера; error — ошибка
+ * Хранит выбранные файлы и параметры запуска. Номер задания — в адресе (?job=…): страницу можно обновить,
+ * отправить ссылкой, а «Назад» в браузере возвращает к загрузке. Состояние задания — в кэше запросов; error — ошибка
  * последнего действия. Если у инструмента нет входа с несколькими файлами и необязательного входа,
  * проверка запускается сама, как только выбраны все входы; иначе — кнопкой (manualCheck), чтобы успеть
  * добавить все файлы. Необязательный вход (optional) для проверки не нужен.
@@ -22,27 +24,37 @@ function mergeFiles(current: File[], added: File[]): File[] {
  */
 export function useJobFlow(tool: ToolInfo) {
   const [files, setFiles] = useState<Record<string, File[]>>({});
-  const [job, setJob] = useState<Job | undefined>();
-  const params = useJobParams(tool);
-  /** Задание проверено: показать его и заполнить форму подобранными по файлам значениями. */
-  function checked(next: Job) {
-    setJob(next);
-    params.suggest(next);
+  const [search, setSearch] = useSearchParams();
+  const client = useQueryClient();
+  const jobId = search.get('job');
+  const loaded = useQuery({
+    queryKey: ['job', jobId],
+    queryFn: () => getJob(jobId!),
+    enabled: jobId !== null,
+    staleTime: Infinity, // меняется только нашими действиями, их ответы кладёт в кэш save
+  });
+  const foreign = loaded.data !== undefined && loaded.data.tool_id !== tool.id;
+  const job = jobId !== null && !foreign ? loaded.data : undefined;
+  const params = useJobParams(tool, job);
+
+  /** Запоминает новое состояние задания. */
+  function save(next: Job) {
+    client.setQueryData(['job', next.id], next);
   }
 
   const create = useMutation({
     mutationFn: (all: Record<string, File[]>) => createJob(tool.id, all),
-    onSuccess: checked,
+    onSuccess: save,
   });
   const sheet = useMutation({
     mutationFn: ({ jobId, key, name }: { jobId: string; key: string; name: string }) =>
       selectSheets(jobId, { [key]: name }),
-    onSuccess: checked,
+    onSuccess: save,
   });
   const run = useMutation({
     mutationFn: ({ jobId, values }: { jobId: string; values: Record<string, ParamValue> }) =>
       runJob(jobId, values),
-    onSuccess: setJob,
+    onSuccess: save,
   });
 
   const step: FlowStep = !job ? 'upload' : job.status === 'done' ? 'result' : 'check';
@@ -61,7 +73,14 @@ export function useJobFlow(tool: ToolInfo) {
   function check(all: Record<string, File[]> = files) {
     if (!allSelected(all)) return;
     clearErrors();
-    create.mutate(all);
+    create.mutate(all, {
+      // Здесь, а не в useMutation: если пользователь уже ушёл со страницы, адрес не меняется
+      onSuccess: (next) => {
+        params.suggest(next);
+        setFiles({});
+        setSearch({ job: next.id });
+      },
+    });
   }
 
   /** Выбор файлов входа key: обычный вход — замена файла, вход с несколькими файлами — добавление. */
@@ -81,7 +100,7 @@ export function useJobFlow(tool: ToolInfo) {
   function selectSheet(key: string, name: string) {
     if (!job) return;
     clearErrors();
-    sheet.mutate({ jobId: job.id, key, name });
+    sheet.mutate({ jobId: job.id, key, name }, { onSuccess: params.suggest });
   }
 
   /** Запускает обработку проверенного задания (или пересчёт готового) с текущими параметрами. */
@@ -94,7 +113,7 @@ export function useJobFlow(tool: ToolInfo) {
   /** Сбрасывает файлы и задание к началу, чтобы загрузить другие или исправленные файлы. */
   function reset() {
     setFiles({});
-    setJob(undefined);
+    setSearch({});
     clearErrors();
   }
 
@@ -111,8 +130,16 @@ export function useJobFlow(tool: ToolInfo) {
     selectSheet,
     reset,
     start,
+    loading: jobId !== null && loaded.isPending,
     checking: create.isPending || sheet.isPending,
     running: run.isPending,
-    error: create.error ?? sheet.error ?? run.error,
+    error:
+      create.error ??
+      sheet.error ??
+      run.error ??
+      (jobId !== null ? loaded.error : null) ??
+      (foreign
+        ? new Error('Ссылка ведёт на задание другого инструмента. Загрузите файлы заново.')
+        : null),
   };
 }

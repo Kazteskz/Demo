@@ -58,8 +58,10 @@ class SignalMasterTool(PreparedTool[MasterData]):
         id="signal-master",
         section="signals",
         accent="yellow",
-        chain="signals-sas",
+        chain="Перенос сигналов в EPLAN",
         title="Мастер сигналов",
+        summary="Раскладка проверенных сигналов по модулям DI-8113",
+        icon="modules",
         description="Раскладывает проверенные сигналы старого проекта по модулям DI-8113 нового: 8 входов на "
         "лист, сигналы одного шкафа подряд, клеммы -X300, отводы питания -X1, кабели, резервы. Результат — "
         "таблица, а с образцом листов — ещё и готовые листы схем для вставки в EPLAN.",

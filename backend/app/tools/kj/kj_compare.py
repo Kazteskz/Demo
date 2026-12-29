@@ -62,6 +62,8 @@ class KjCompareTool(PreparedTool[_Data]):
     info = ToolInfo(
         id="kj-compare",
         title="Проверка КЖ",
+        summary="Отличия новой редакции КЖ от старой",
+        icon="compare",
         section="archive",
         description="Сравнивает старую и новую редакции КЖ по номерам кабелей, шкафов и приборов: "
         "изменения в новом КЖ выделяются жёлтым, удалённые и новые кабели — отдельным списком.",

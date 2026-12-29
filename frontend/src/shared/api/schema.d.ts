@@ -507,21 +507,27 @@ export interface components {
              */
             truncated: boolean;
         };
+        /** @enum {string} */
+        ToolIcon: "scheme" | "sheet" | "remove" | "cable" | "compare" | "cabinet" | "list" | "materials" | "calculator" | "book" | "split" | "check" | "translate" | "signals" | "modules";
         /**
          * ToolInfo
          * @description Описание инструмента, по которому фронтенд строит его страницу.
          *
          *     section — раздел в шапке («kj» — КЖ, «estimate» — Смета, «survey» — Обследование,
          *     «signals» — Сигналы, «archive» — Архив: прежние инструменты, код — в папке kj);
-         *     params — поля перед запуском; accent — цвет выделения карточки на главной (None — обычная);
-         *     chain — цепочка: результат одного инструмента идёт на вход следующего, на странице раздела у неё своя
-         *     строка (None — вне цепочек). Инструменты цепочки регистрируются подряд.
+         *     params — поля перед запуском; accent — цвет значка карточки (None — синий);
+         *     summary — одна строка для карточки (полное description — на странице инструмента); icon — её значок;
+         *     chain — название цепочки: результат одного инструмента идёт на вход следующего, на странице раздела у неё
+         *     своя строка с этим заголовком (None — вне цепочек). Инструменты цепочки регистрируются подряд.
          */
         ToolInfo: {
             /** Id */
             id: string;
             /** Title */
             title: string;
+            /** Summary */
+            summary: string;
+            icon: components["schemas"]["ToolIcon"];
             /** Description */
             description: string;
             /**

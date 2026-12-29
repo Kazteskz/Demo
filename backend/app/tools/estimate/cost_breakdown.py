@@ -193,6 +193,8 @@ class CostBreakdownTool(PreparedTool[logic.Collected]):
     info = ToolInfo(
         id="cost-breakdown",
         title="Раскладка затрат",
+        summary="Затраты по локальным сметам и итоговый расчёт с НДС",
+        icon="calculator",
         description="Затраты по локальным сметам: оборудование, материалы, труд, машины, транспорт; "
         "затем общеплощадочные, сметная прибыль, непредвиденные, индекс, ПНР из сметного расчёта и НДС.",
         section="estimate",

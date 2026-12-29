@@ -1,5 +1,6 @@
 /** Итог выполненного задания: скачивание и просмотр готовых файлов и пересчёт с другими параметрами. */
-import { Alert, Button, Result } from 'antd';
+import { CheckCircleFilled } from '@ant-design/icons';
+import { Alert, Button, Typography } from 'antd';
 import type { ReactNode } from 'react';
 import type { Job } from '@/shared/api/types';
 import { groupIssues } from './groupIssues';
@@ -16,32 +17,27 @@ interface Props {
 }
 
 /**
- * Экран «готово» со ссылкой на каждый файл результата и кнопкой новой обработки; под ним — предупреждения
+ * Экран «готово»: кнопка новой обработки и список файлов результата; под ним — предупреждения
  * запуска (job.run_issues), если они есть. Если у инструмента
  * есть параметры (params), под ним — их поля и «Пересчитать», доступная после изменения значений.
  */
 export function JobResult({ job, params, canRerun, running, onRerun, onReset }: Props) {
   return (
     <div className="flex flex-col gap-4">
-      <Result
-        status="success"
-        title="Готово"
-        subTitle={
-          job.outputs.length === 1
-            ? 'Файл результата сформирован.'
-            : 'Файлы результата сформированы.'
-        }
-        extra={
-          <div className="flex flex-col items-center gap-3">
-            {job.outputs.map((name) => (
-              <OutputFile key={name} jobId={job.id} name={name} />
-            ))}
-            <Button type="link" onClick={onReset}>
-              Обработать другие файлы
-            </Button>
-          </div>
-        }
-      />
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <span className="flex items-center gap-3">
+          <CheckCircleFilled className="text-2xl !text-green-600 dark:!text-green-500" />
+          <Typography.Title level={4} className="!m-0">
+            Готово
+          </Typography.Title>
+        </span>
+        <Button onClick={onReset}>Обработать другие файлы</Button>
+      </div>
+      <div className="divide-y divide-(--ant-color-border-secondary) rounded-lg border border-(--ant-color-border-secondary)">
+        {job.outputs.map((name) => (
+          <OutputFile key={name} jobId={job.id} name={name} />
+        ))}
+      </div>
       {job.run_issues.length > 0 && (
         <div className="flex flex-col gap-4">
           <Alert type="warning" showIcon title="Проверьте предупреждения" />
@@ -49,7 +45,7 @@ export function JobResult({ job, params, canRerun, running, onRerun, onReset }: 
         </div>
       )}
       {params && (
-        <div className="flex flex-col gap-2 border-t border-gray-200 pt-6">
+        <div className="flex flex-col gap-2 border-t border-gray-200 pt-6 dark:border-slate-700">
           {params}
           <div>
             <Button size="large" disabled={!canRerun} loading={running} onClick={onRerun}>

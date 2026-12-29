@@ -94,6 +94,7 @@ scripts/       # сборка, запуск, служба, бэкап
   и `outputs`; `GET /api/jobs/{id}/files/{name}` — скачивание. Состояние — `data/jobs/<id>/job.json`, без БД;
   входные файлы — `data/jobs/<id>/input/<ToolInput.key>/`: имена у разных входов могут совпадать.
   Ошибки (`error`) блокируют запуск, предупреждения (`warning`) — нет.
+  На фронтенде номер задания — в адресе (`?job=<id>`, `useJobFlow`): страницу можно обновить и отправить ссылкой.
 - Просмотр результата («глаз» рядом с кнопкой скачивания, `features/jobs/preview`): PDF — тот же адрес файла
   с `?inline=true` в iframe; xlsx и CSV — `GET /api/jobs/{id}/files/{name}/preview` → `core/sheet_preview`
   (`infra/excel/preview.py`: текст по формату ячейки, заливки, рамки, объединения, до 5000 строк на лист) → своя
@@ -104,9 +105,11 @@ scripts/       # сборка, запуск, служба, бэкап
   новый тип файла — новый просмотр.
 - Разделы шапки: `ToolInfo.section` — `kj` (страницы `/`, `/tools/<id>`), `estimate` («Смета»: `/estimate`,
   `/estimate/tools/<id>`), `survey` («Обследование»: `/survey`, `/survey/tools/<id>`), `signals` («Сигналы»:
-  `/signals`, `/signals/tools/<id>`) или `archive` («Архив»: `/archive`, `/archive/tools/<id>`). Цвет карточки —
-  `ToolInfo.accent` (`teal`, `yellow`). У каждой цепочки инструментов (`ToolInfo.chain`: выход одного — вход следующего) на
-  странице раздела своя строка (решение пользователя); инструменты без цепочки — общей строкой.
+  `/signals`, `/signals/tools/<id>`) или `archive` («Архив»: `/archive`, `/archive/tools/<id>`). Разделы (адрес, тексты) —
+  `frontend/src/features/tools/sections.ts`. На карточке — значок (`ToolInfo.icon`, цвет — `accent`: `teal`, `yellow`) и одна строка
+  `summary`; полное `description` — на странице инструмента. У каждой цепочки инструментов (`ToolInfo.chain` — её название: выход
+  одного — вход следующего) на странице раздела своя строка (решение пользователя) с заголовком, шагами и стрелками;
+  инструменты без цепочки — общей строкой.
 - Несколько файлов в одном поле: `ToolInput(multiple=True)` — поле формы повторяется, инструмент получает все пути
   в `ToolFile.paths`; на фронтенде проверка тогда запускается кнопкой, а не сама.
 - Необязательный файл: `ToolInput(optional=True)` — без файла ключа нет в `files` (`files.get(key)`), в форме
@@ -136,6 +139,8 @@ scripts/       # сборка, запуск, служба, бэкап
 - Стили antd лежат в CSS-слое `antd` (`StyleProvider layer` в `app/App.tsx`, порядок слоёв в `src/index.css`):
   утилиты Tailwind перекрывают antd. Если класс не применяется к внутренностям компонента antd — `!` (`!bg-white`)
   или токены темы в `app/theme.ts`.
+- Тема — светлая, тёмная или как в системе (`app/themeMode.ts`, кнопка в шапке): antd перекрашивается сам, цветам Tailwind
+  нужна пара `dark:` (`text-gray-500 dark:text-slate-400`), а фон и рамки лучше брать из переменных antd (`bg-(--ant-color-bg-container)`). Листы Excel и чертежи в просмотре всегда на белом.
 - Один компонент на файл, до ~150 строк. Логика в хуках `useX`, разметка в компонентах.
 - Типы API генерируются из OpenAPI бэкенда (openapi-typescript), руками не пишутся.
 

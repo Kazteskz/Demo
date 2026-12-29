@@ -2,6 +2,7 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, renderHook, waitFor } from '@testing-library/react';
 import type { ReactNode } from 'react';
+import { MemoryRouter } from 'react-router';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Job, ToolInfo } from '@/shared/api/types';
 import * as api from './api';
@@ -19,6 +20,8 @@ const input = {
 const tool: ToolInfo = {
   id: 'kj-compare',
   title: 'Проверка КЖ',
+  summary: '',
+  icon: 'compare',
   description: '',
   section: 'kj',
   inputs: [
@@ -39,6 +42,8 @@ const param = {
 const estimateTool: ToolInfo = {
   id: 'cost-breakdown',
   title: 'Раскладка затрат',
+  summary: '',
+  icon: 'calculator',
   description: '',
   section: 'estimate',
   inputs: [{ ...input, key: 'estimates', title: 'Сметы', sheet_select: false, multiple: true }],
@@ -59,10 +64,15 @@ const bookTool: ToolInfo = {
 };
 
 /** Задание с заданным статусом. */
-function job(status: Job['status'], outputs: string[] = [], params: Job['params'] = {}): Job {
+function job(
+  status: Job['status'],
+  outputs: string[] = [],
+  params: Job['params'] = {},
+  tool_id = tool.id,
+): Job {
   return {
     id: 'j1',
-    tool_id: tool.id,
+    tool_id,
     status,
     created_at: '',
     inputs: {},
@@ -74,11 +84,19 @@ function job(status: Job['status'], outputs: string[] = [], params: Job['params'
   };
 }
 
-/** Хук внутри свежего QueryClient (без повторов запросов). */
-function renderFlow(current: ToolInfo = tool) {
-  const client = new QueryClient({ defaultOptions: { mutations: { retry: false } } });
+/** Задание «Раскладки затрат». */
+const estimateJob = (status: Job['status'], params: Job['params'] = {}) =>
+  job(status, [], params, estimateTool.id);
+
+/** Хук внутри свежего QueryClient (без повторов запросов) на странице с адресом address. */
+function renderFlow(current: ToolInfo = tool, address = '/') {
+  const client = new QueryClient({
+    defaultOptions: { mutations: { retry: false }, queries: { retry: false } },
+  });
   const wrapper = ({ children }: { children: ReactNode }) => (
-    <QueryClientProvider client={client}>{children}</QueryClientProvider>
+    <MemoryRouter initialEntries={[address]}>
+      <QueryClientProvider client={client}>{children}</QueryClientProvider>
+    </MemoryRouter>
   );
   return renderHook(() => useJobFlow(current), { wrapper });
 }
@@ -102,7 +120,7 @@ describe('useJobFlow', () => {
   });
 
   it('необязательный вход: проверка по кнопке и без него', async () => {
-    vi.mocked(api.createJob).mockResolvedValue(job('ready'));
+    vi.mocked(api.createJob).mockResolvedValue(job('ready', [], {}, bookTool.id));
     const { result } = renderFlow(bookTool);
     expect(result.current.manualCheck).toBe(true);
     expect(result.current.canCheck).toBe(false);
@@ -135,7 +153,7 @@ describe('useJobFlow', () => {
   });
 
   it('несколько файлов: добавляются пачками, проверка — по кнопке', async () => {
-    vi.mocked(api.createJob).mockResolvedValue(job('ready'));
+    vi.mocked(api.createJob).mockResolvedValue(estimateJob('ready'));
     const { result } = renderFlow(estimateTool);
 
     act(() => result.current.selectFiles('estimates', [file('a.xls'), file('b.xls')]));
@@ -150,8 +168,14 @@ describe('useJobFlow', () => {
   });
 
   it('подобранное по файлу значение попадает в форму и меняется вместе с листом', async () => {
-    vi.mocked(api.createJob).mockResolvedValue({ ...job('ready'), defaults: { vat: 12 } });
-    vi.mocked(api.selectSheets).mockResolvedValue({ ...job('ready'), defaults: { vat: 10 } });
+    vi.mocked(api.createJob).mockResolvedValue({
+      ...estimateJob('ready'),
+      defaults: { vat: 12 },
+    });
+    vi.mocked(api.selectSheets).mockResolvedValue({
+      ...estimateJob('ready'),
+      defaults: { vat: 10 },
+    });
     const { result } = renderFlow(estimateTool);
     act(() => result.current.selectFiles('estimates', [file('a.xls')]));
     act(() => result.current.check());
@@ -161,10 +185,8 @@ describe('useJobFlow', () => {
   });
 
   it('запуск только с заполненными параметрами; пересчёт после изменения', async () => {
-    vi.mocked(api.createJob).mockResolvedValue(job('ready'));
-    vi.mocked(api.runJob).mockResolvedValue(
-      job('done', ['out.xlsx'], { site_overhead: 8.4, vat: 16 }),
-    );
+    vi.mocked(api.createJob).mockResolvedValue(estimateJob('ready'));
+    vi.mocked(api.runJob).mockResolvedValue(estimateJob('done', { site_overhead: 8.4, vat: 16 }));
     const { result } = renderFlow(estimateTool);
     act(() => result.current.selectFiles('estimates', [file('a.xls')]));
     act(() => result.current.check());
@@ -182,5 +204,28 @@ describe('useJobFlow', () => {
 
     act(() => result.current.params.setValue('site_overhead', 7.3));
     expect(result.current.params.changedSince(result.current.job!)).toBe(true);
+  });
+
+  it('задание из адреса открывается с результатом и своими параметрами', async () => {
+    vi.mocked(api.getJob).mockResolvedValue(estimateJob('done', { site_overhead: 7, vat: 12 }));
+    const { result } = renderFlow(estimateTool, '/?job=j1');
+    expect(result.current.loading).toBe(true);
+    await waitFor(() => expect(result.current.step).toBe('result'));
+    expect(result.current.params.values).toEqual({ site_overhead: 7, vat: 12 });
+    expect(result.current.params.changedSince(result.current.job!)).toBe(false);
+
+    act(() => result.current.reset());
+    await waitFor(() => expect(result.current.step).toBe('upload'));
+  });
+
+  it('задания нет или оно другого инструмента — сообщение и загрузка файлов', async () => {
+    vi.mocked(api.getJob).mockRejectedValueOnce(new Error('Задание не найдено'));
+    const missing = renderFlow(tool, '/?job=j1').result;
+    await waitFor(() => expect(missing.current.error?.message).toBe('Задание не найдено'));
+
+    vi.mocked(api.getJob).mockResolvedValue(estimateJob('done'));
+    const foreign = renderFlow(tool, '/?job=j1').result;
+    await waitFor(() => expect(foreign.current.error?.message).toMatch(/другого инструмента/));
+    expect(foreign.current.step).toBe('upload');
   });
 });

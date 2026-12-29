@@ -1,8 +1,9 @@
 /** Поле загрузки входного файла инструмента (перетаскивание или выбор); у входа multiple — нескольких;
  * у входа с шаблоном — ссылка на шаблон. */
-import { DownloadOutlined, FileExcelOutlined, InboxOutlined } from '@ant-design/icons';
+import { DownloadOutlined, InboxOutlined } from '@ant-design/icons';
 import { Button, Tag, Typography, Upload } from 'antd';
 import type { ToolInput } from '@/shared/api/types';
+import { FileIcon } from './FileIcon';
 
 interface Props {
   input: ToolInput;
@@ -44,7 +45,9 @@ export function FileDrop({ input, files, disabled, templateHref, onSelect, onRem
           return false;
         }}
       >
-        <p className="ant-upload-drag-icon">{single ? <FileExcelOutlined /> : <InboxOutlined />}</p>
+        <p className="ant-upload-drag-icon">
+          {single ? <FileIcon name={single.name} /> : <InboxOutlined />}
+        </p>
         <Typography.Text strong className="block">
           {single ? single.name : title}
         </Typography.Text>
@@ -70,7 +73,7 @@ export function FileDrop({ input, files, disabled, templateHref, onSelect, onRem
           {files.map((file) => (
             <Tag
               key={file.name}
-              icon={<FileExcelOutlined />}
+              icon={<FileIcon name={file.name} />}
               closable={!disabled}
               onClose={() => onRemove(file.name)}
               className="!m-0"

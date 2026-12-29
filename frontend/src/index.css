@@ -4,3 +4,18 @@
  */
 @layer theme, base, antd, components, utilities;
 @import 'tailwindcss';
+
+/* Классы dark: — по выбранной теме (app/themeMode.ts), а не по настройке системы */
+@custom-variant dark (&:where([data-theme='dark'], [data-theme='dark'] *));
+
+@layer base {
+  :root {
+    color-scheme: light;
+  }
+
+  /* Фон до загрузки antd, а также полосы прокрутки и встроенные элементы браузера */
+  :root[data-theme='dark'] {
+    color-scheme: dark;
+    background-color: #12151a; /* colorBgBase из app/theme.ts */
+  }
+}

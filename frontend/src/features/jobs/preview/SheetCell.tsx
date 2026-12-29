@@ -5,7 +5,7 @@ import type { PlacedCell } from './sheetRows';
 
 const PT = 96 / 72; // пунктов в пикселях
 
-/** Оформление ячейки из файла: значения произвольные, классами Tailwind их не выразить. */
+/** Оформление ячейки из файла (лист белый и в тёмной теме, как в Excel): значения произвольные, классами Tailwind их не выразить. */
 function cssOf(style: CellStyle | undefined, gridlines: boolean): CSSProperties {
   const line = (solid?: boolean) => (solid ? '#595959' : gridlines ? '#e5e7eb' : 'transparent');
   return {
@@ -52,7 +52,7 @@ export function SheetCell({ placed: { cell, colSpan, rowSpan }, styles, gridline
       colSpan={colSpan}
       rowSpan={rowSpan}
       title={cell?.text || undefined}
-      className="overflow-hidden border-r border-b px-1 py-0.5 leading-tight break-words"
+      className="overflow-hidden border-r border-b px-1 py-0.5 leading-tight text-black/88 break-words"
       style={cssOf(style, gridlines)}
     >
       {cell?.pending ? (

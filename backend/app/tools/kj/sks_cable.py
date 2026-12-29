@@ -17,6 +17,8 @@ class SksCableTool(PreparedTool[_Data]):
     info = ToolInfo(
         id="sks-cable",
         title="Кабель СКС",
+        summary="Кабели между шкафами для схемы кабельных связей",
+        icon="cable",
         section="archive",
         description="Кабели между шкафами для схемы кабельных связей: без кабелей внутри шкафа, "
         "шкафы =X00+W1, W2, W3 — всегда в «Откуда», сортировка по номеру кабеля.",

@@ -1,28 +1,18 @@
-/** Разделы приложения в шапке: «КЖ», «Смета», «Обследование», «Сигналы» и «Архив». */
+/** Разделы приложения в шапке (features/tools/sections). */
 import { Menu } from 'antd';
 import { Link, useLocation } from 'react-router';
+import { SECTION_IDS, SECTIONS } from '@/features/tools/sections';
 
-/** Разделы со своим адресом; всё, что не под ними, — раздел «КЖ». */
-const SECTION_PATHS = {
-  estimate: '/estimate',
-  survey: '/survey',
-  signals: '/signals',
-  archive: '/archive',
-} as const;
+const items = SECTION_IDS.map((id) => ({
+  key: id,
+  label: <Link to={SECTIONS[id].path}>{SECTIONS[id].label}</Link>,
+}));
 
-const items = [
-  { key: 'kj', label: <Link to="/">КЖ</Link> },
-  { key: 'estimate', label: <Link to={SECTION_PATHS.estimate}>Смета</Link> },
-  { key: 'survey', label: <Link to={SECTION_PATHS.survey}>Обследование</Link> },
-  { key: 'signals', label: <Link to={SECTION_PATHS.signals}>Сигналы</Link> },
-  { key: 'archive', label: <Link to={SECTION_PATHS.archive}>Архив</Link> },
-];
-
-/** Горизонтальное меню разделов; активный раздел выбирается по текущему адресу. */
+/** Горизонтальное меню разделов; активный раздел — по текущему адресу, всё, что не под другими, — «КЖ». */
 export function HeaderNav() {
   const { pathname } = useLocation();
   const selected =
-    Object.entries(SECTION_PATHS).find(([, path]) => pathname.startsWith(path))?.[0] ?? 'kj';
+    SECTION_IDS.find((id) => id !== 'kj' && pathname.startsWith(SECTIONS[id].path)) ?? 'kj';
 
   return (
     <Menu

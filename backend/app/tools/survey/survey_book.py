@@ -137,6 +137,8 @@ class SurveyBookTool(PreparedTool[SurveyData]):
         id="survey-book",
         section="survey",
         title="Книга обследования",
+        summary="Книга Excel для выезда на ПС из старого проекта SAS",
+        icon="book",
         description="Перед выездом на ПС: из старого PDF-проекта SICAM SAS — шкафы, кольца PROFIBUS, шины "
         "DIGSI, сеть МЭК-103, датчики 7KG6000 и REG-DA в одной книге Excel. Серые столбцы — из PDF, жёлтые "
         "заполняются на объекте, зелёные — формулы. После обследования книгу режет "

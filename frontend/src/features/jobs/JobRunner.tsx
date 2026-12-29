@@ -32,7 +32,10 @@ export function JobRunner({ tool }: { tool: ToolInfo }) {
       />
       {flow.error && <Alert className="!mb-4" type="error" showIcon title={flow.error.message} />}
       {flow.step === 'upload' && (
-        <Spin spinning={flow.checking} tip="Проверяем файлы…">
+        <Spin
+          spinning={flow.checking || flow.loading}
+          tip={flow.loading ? 'Загружаем задание…' : 'Проверяем файлы…'}
+        >
           <div className="flex flex-col gap-4">
             <div className={tool.inputs.length > 1 ? 'grid gap-4 md:grid-cols-2' : ''}>
               {tool.inputs.map((input) => (

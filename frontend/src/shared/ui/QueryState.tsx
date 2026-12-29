@@ -36,7 +36,7 @@ export function QueryState<T>({ query, empty, children }: Props<T>) {
   const { data } = query;
   if (data === undefined || (Array.isArray(data) && data.length === 0)) {
     return (
-      <div className="rounded-lg border border-dashed border-gray-300 bg-white py-12">
+      <div className="rounded-lg border border-dashed border-(--ant-color-border) bg-(--ant-color-bg-container) py-12">
         <Empty description={empty} />
       </div>
     );

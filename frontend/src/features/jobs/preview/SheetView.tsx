@@ -21,7 +21,7 @@ export function SheetView({ sheet }: { sheet: SheetPreview }) {
           value={view.search}
           onChange={(e) => view.setSearch(e.target.value)}
         />
-        <span className="text-gray-500">
+        <span className="text-gray-500 dark:text-slate-400">
           {view.filtered ? `Найдено строк: ${view.found} из ${view.total}` : `Строк: ${view.total}`}
         </span>
         {view.filtered && (
@@ -30,7 +30,7 @@ export function SheetView({ sheet }: { sheet: SheetPreview }) {
           </Button>
         )}
         {sheet.truncated && (
-          <span className="text-amber-600">
+          <span className="text-amber-600 dark:text-amber-400">
             Лист большой, показана только его часть. Целиком — в скачанном файле.
           </span>
         )}

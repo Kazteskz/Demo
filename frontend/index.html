@@ -4,6 +4,14 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Инструменты КЖ</title>
+    <script>
+      // До загрузки приложения, чтобы тёмная тема не начиналась с белой вспышки (логика — src/app/themeMode.ts)
+      (() => {
+        const mode = localStorage.getItem('theme');
+        const system = mode !== 'light' && matchMedia('(prefers-color-scheme: dark)').matches;
+        document.documentElement.dataset.theme = mode === 'dark' || system ? 'dark' : 'light';
+      })();
+    </script>
   </head>
   <body>
     <div id="root"></div>

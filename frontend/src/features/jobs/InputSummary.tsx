@@ -1,7 +1,7 @@
 /** Загруженные файлы задания и выбор листа для тех входов, где он предусмотрен. */
-import { FileExcelOutlined } from '@ant-design/icons';
 import { Select, Typography } from 'antd';
 import type { Job, ToolInfo } from '@/shared/api/types';
+import { FileIcon } from './FileIcon';
 
 interface Props {
   tool: ToolInfo;
@@ -14,14 +14,16 @@ interface Props {
  * если он нужен. */
 export function InputSummary({ tool, job, disabled, onSelectSheet }: Props) {
   return (
-    <div className="flex flex-col gap-3 rounded-lg bg-gray-50 p-4">
+    <div className="flex flex-col gap-3 rounded-lg bg-(--ant-color-fill-quaternary) p-4">
       {tool.inputs.map((input) => {
         const item = job.inputs[input.key];
         if (!item) return null;
         return (
           <div key={input.key} className="flex flex-wrap items-center gap-x-6 gap-y-2">
             <span className="flex min-w-0 items-center gap-2">
-              <FileExcelOutlined className="text-lg !text-green-600" />
+              <span className="text-lg">
+                <FileIcon name={item.filename} />
+              </span>
               {tool.inputs.length > 1 && (
                 <Typography.Text type="secondary">{input.title}:</Typography.Text>
               )}

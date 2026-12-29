@@ -1,7 +1,7 @@
 /** Карточки инструментов одного раздела, полученных с бэкенда: у каждой цепочки своя строка. */
 import type { ToolSection } from '@/shared/api/types';
 import { QueryState } from '@/shared/ui/QueryState';
-import { ToolCard } from './ToolCard';
+import { ToolRow } from './ToolRow';
 import { toolRows } from './toolRows';
 import { useTools } from './useTools';
 
@@ -12,13 +12,9 @@ export function ToolsList({ section }: { section: ToolSection }) {
   return (
     <QueryState query={query} empty="Инструменты пока не подключены">
       {(tools) => (
-        <div className="flex flex-col gap-4">
-          {toolRows(tools).map((row) => (
-            <div key={row[0]?.id} className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
-              {row.map((tool) => (
-                <ToolCard key={tool.id} tool={tool} />
-              ))}
-            </div>
+        <div className="flex flex-col gap-8">
+          {toolRows(tools).map((row, _, rows) => (
+            <ToolRow key={row[0]?.id} tools={row} titled={rows.length > 1} />
           ))}
         </div>
       )}

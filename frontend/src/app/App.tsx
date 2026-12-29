@@ -7,7 +7,8 @@ import dayjs from 'dayjs';
 import 'dayjs/locale/ru';
 import { RouterProvider } from 'react-router';
 import { router } from './router';
-import { theme } from './theme';
+import { appTheme } from './theme';
+import { useThemeMode } from './themeMode';
 
 // Названия месяцев и начало недели в календаре antd
 dayjs.locale('ru');
@@ -19,9 +20,10 @@ const queryClient = new QueryClient({
 
 /** Подключает провайдеры и роутер. StyleProvider кладёт стили antd в CSS-слой antd (см. index.css). */
 export function App() {
+  const { dark } = useThemeMode();
   return (
     <StyleProvider layer>
-      <ConfigProvider locale={ruRU} theme={theme}>
+      <ConfigProvider locale={ruRU} theme={appTheme(dark)}>
         <AntApp>
           <QueryClientProvider client={queryClient}>
             <RouterProvider router={router} />
