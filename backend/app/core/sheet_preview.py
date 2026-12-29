@@ -1,9 +1,9 @@
 """Модель предпросмотра книги: видимые листы с текстом ячеек, форматом и объединениями. Читает infra/excel,
-показывает фронтенд. Строки и столбцы нумеруются с 1, как в Excel."""
+показывает фронтенд; там же — правка ячейки. Строки и столбцы нумеруются с 1, как в Excel."""
 
 from typing import Literal
 
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 
 class CellStyle(BaseModel):
@@ -60,8 +60,22 @@ class MergedRange(BaseModel):
     right: int
 
 
+class ChoiceRange(MergedRange):
+    """Область с выпадающим списком: допустимые значения ячеек."""
+
+    values: list[str]
+
+
+class CellPlace(BaseModel):
+    """Адрес ячейки."""
+
+    row: int
+    col: int
+
+
 class SheetPreview(BaseModel):
-    """Лист книги. header_row — последняя строка шапки (0 — шапки нет); truncated — показан не весь лист."""
+    """Лист книги. header_row — последняя строка шапки (0 — шапки нет); truncated — показан не весь лист;
+    formulas — ячейки с формулами: править их нельзя."""
 
     name: str
     columns: list[PreviewColumn]
@@ -71,9 +85,21 @@ class SheetPreview(BaseModel):
     header_row: int
     gridlines: bool = True
     truncated: bool = False
+    choices: list[ChoiceRange] = []
+    formulas: list[CellPlace] = []
 
 
 class WorkbookPreview(BaseModel):
     """Видимые листы книги в порядке вкладок."""
 
     sheets: list[SheetPreview]
+
+
+class CellEdit(BaseModel):
+    """Правка одной ячейки. old — текст, который видел пользователь: не совпал — файл успел измениться."""
+
+    sheet: str
+    row: int = Field(ge=1, le=1_048_576)
+    col: int = Field(ge=1, le=16_384)
+    old: str
+    text: str = Field(max_length=32_767)  # предел Excel

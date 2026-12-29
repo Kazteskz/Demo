@@ -14,7 +14,9 @@ from openpyxl.workbook import Workbook
 from openpyxl.worksheet.worksheet import Worksheet
 
 from app.core.sheet_preview import (
+    CellPlace,
     CellStyle,
+    ChoiceRange,
     MergedRange,
     PreviewCell,
     PreviewColumn,
@@ -36,7 +38,7 @@ _VALIGN = {"top": "top", "center": "middle", "justify": "middle", "distributed":
 type _Cells = dict[int, dict[int, Cell | MergedCell]]
 
 
-def _load(path: Path, data_only: bool) -> Workbook:
+def load_book(path: Path, data_only: bool) -> Workbook:
     """Открывает книгу openpyxl; не открылась — WorkbookReadError."""
     try:
         with warnings.catch_warnings():  # предупреждения о непонятных openpyxl расширениях Excel
@@ -48,7 +50,7 @@ def _load(path: Path, data_only: bool) -> Workbook:
 
 def _formula_cells(path: Path) -> dict[str, set[tuple[int, int]]]:
     """Координаты формул по листам: в книге со значениями непосчитанная формула выглядит пустой."""
-    workbook = _load(path, data_only=False)
+    workbook = load_book(path, data_only=False)
     try:
         return {
             sheet.title: {key for key, cell in sheet._cells.items() if cell.data_type == "f"}
@@ -130,6 +132,22 @@ def _header_row(sheet: Worksheet, cells: _Cells, merges: list[MergedRange]) -> i
         if count > 1 and count * 2 > widest:
             return max([row, *(m.bottom for m in merges if m.top == row and m.bottom <= _HEADER_SEARCH)])
     return 0
+
+
+def _choices(sheet: Worksheet) -> list[ChoiceRange]:
+    """Выпадающие списки с перечисленными значениями («ДА,НЕТ»); списки-ссылки на диапазон не нужны."""
+    return [
+        ChoiceRange(
+            top=area.min_row,
+            left=area.min_col,
+            bottom=area.max_row,
+            right=area.max_col,
+            values=rule.formula1[1:-1].split(","),
+        )
+        for rule in sheet.data_validations.dataValidation
+        if rule.type == "list" and rule.formula1 and rule.formula1.startswith('"')
+        for area in rule.sqref.ranges
+    ]
 
 
 class _Styles:
@@ -224,6 +242,8 @@ def _sheet(sheet: Worksheet, formulas: set[tuple[int, int]], theme: list[str]) -
         header_row=_header_row(sheet, cells, merges),
         gridlines=sheet.sheet_view.showGridLines is not False,
         truncated=len(numbers) > MAX_ROWS or last_col > MAX_COLUMNS,
+        choices=_choices(sheet),
+        formulas=[CellPlace(row=row, col=col) for row, col in sorted(formulas)],
     )
 
 
@@ -261,7 +281,7 @@ def read_preview(path: Path) -> WorkbookPreview:
     if path.suffix.lower() == ".csv":
         return _csv_preview(path)
     formulas = _formula_cells(path)
-    workbook = _load(path, data_only=True)
+    workbook = load_book(path, data_only=True)
     try:
         theme = theme_colors(workbook.loaded_theme)
         return WorkbookPreview(

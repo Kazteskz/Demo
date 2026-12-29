@@ -27,6 +27,7 @@ function Rows({ rows, sheet, query }: RowsProps) {
       {row.cells.map((placed) => (
         <SheetCell
           key={placed.col}
+          row={row.number}
           placed={placed}
           styles={sheet.styles}
           gridlines={sheet.gridlines}

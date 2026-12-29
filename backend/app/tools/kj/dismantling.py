@@ -139,6 +139,7 @@ class DismantlingTool(PreparedTool[DismantlingData]):
         icon="remove",
         accent="yellow",
         chain="Демонтаж кабелей",
+        editable=True,
         description="Какие кабели старого проекта SAS демонтируются: собирает их со всех листов старого "
         "проекта и вычитает те, что остаются в новом. Результат — таблица проверки: красные — демонтаж, "
         "жёлтые — решить вам. Проверенная таблица — вход для «Оформления А3 (демонтаж)».",
@@ -234,6 +235,7 @@ class DismantlingJournalTool(PreparedTool[list[JournalRow]]):
                 key="review",
                 title="Проверенная таблица",
                 description="«Демонтаж_проверка.xlsx» из «Демонтажа кабелей» с вашими «ДА» и «НЕТ».",
+                from_chain=True,
             )
         ],
         params=STAMP_PARAMS,

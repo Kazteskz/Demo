@@ -1,6 +1,8 @@
-/** Ячейка листа в просмотре: оформление из книги, подсветка найденного текста, пометка формулы. */
-import type { CSSProperties } from 'react';
+/** Ячейка листа в просмотре: оформление из книги, подсветка найденного текста, пометка формулы, правка. */
+import { use, useState, type CSSProperties } from 'react';
 import type { CellStyle } from '@/shared/api/types';
+import { CellInput } from './CellInput';
+import { EditContext } from './editContext';
 import type { PlacedCell } from './sheetRows';
 
 const PT = 96 / 72; // пунктов в пикселях
@@ -38,24 +40,47 @@ function Highlighted({ text, query }: { text: string; query: string }) {
 }
 
 interface Props {
+  row: number;
   placed: PlacedCell;
   styles: CellStyle[];
   gridlines: boolean;
   query?: string;
 }
 
-/** Ячейка таблицы; длинный текст без переноса обрезается по столбцу и виден целиком при наведении. */
-export function SheetCell({ placed: { cell, colSpan, rowSpan }, styles, gridlines, query }: Props) {
+/** Ячейка таблицы; длинный текст без переноса обрезается по столбцу и виден целиком при наведении.
+ * В режиме правки (EditContext) двойной щелчок открывает ввод, изменённая ячейка обведена. */
+export function SheetCell({ row, placed, styles, gridlines, query }: Props) {
+  const editing = use(EditContext);
+  const [open, setOpen] = useState(false);
+  const { col, cell, colSpan, rowSpan } = placed;
   const style = cell && styles[cell.style];
+  const old = cell?.text ?? '';
+  const changed = editing?.textAt(row, col);
+  const text = changed ?? old;
+  const editable = editing?.canEdit(row, col) ?? false;
   return (
     <td
       colSpan={colSpan}
       rowSpan={rowSpan}
-      title={cell?.text || undefined}
-      className="overflow-hidden border-r border-b px-1 py-0.5 leading-tight text-black/88 break-words"
+      title={text || undefined}
+      className={`overflow-hidden border-r border-b px-1 py-0.5 leading-tight text-black/88 break-words ${
+        editable ? 'cursor-cell' : ''
+      } ${changed === undefined ? '' : 'ring-2 ring-blue-500 ring-inset'}`}
       style={cssOf(style, gridlines)}
+      onDoubleClick={editable ? () => setOpen(true) : undefined}
     >
-      {cell?.pending ? (
+      {editing && editable && open ? (
+        <CellInput
+          label={`Ячейка ${row}:${col}`}
+          text={text}
+          choices={editing.choicesAt(row, col)}
+          onCommit={(next) => {
+            editing.change(row, col, old, next);
+            setOpen(false);
+          }}
+          onCancel={() => setOpen(false)}
+        />
+      ) : cell?.pending ? (
         <span
           className="text-gray-400"
           title="Формула: готового значения в файле нет, Excel посчитает его при открытии"
@@ -63,7 +88,7 @@ export function SheetCell({ placed: { cell, colSpan, rowSpan }, styles, gridline
           ƒ
         </span>
       ) : (
-        cell && <Highlighted text={cell.text} query={query ?? ''} />
+        <Highlighted text={text} query={query ?? ''} />
       )}
     </td>
   );

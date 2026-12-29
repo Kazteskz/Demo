@@ -95,6 +95,7 @@ export function JobRunner({ tool }: { tool: ToolInfo }) {
         <JobResult
           job={flow.job}
           nextTool={nextTool}
+          editable={tool.editable}
           params={paramsForm}
           canRerun={flow.params.complete && flow.params.changedSince(flow.job)}
           running={flow.running}

@@ -1,4 +1,4 @@
-/** Готовый файл задания строкой: значок, имя, просмотр без скачивания и скачивание. */
+/** Готовый файл задания строкой: значок, имя, просмотр (и правка таблицы) без скачивания, скачивание. */
 import { DownloadOutlined, EyeOutlined } from '@ant-design/icons';
 import { Button, Typography } from 'antd';
 import { useState } from 'react';
@@ -7,8 +7,15 @@ import { FileIcon } from './FileIcon';
 import { canPreview } from './preview/previewKind';
 import { PreviewModal } from './preview/PreviewModal';
 
+interface Props {
+  jobId: string;
+  name: string;
+  /** Таблицу можно править в окне просмотра. */
+  editable?: boolean;
+}
+
 /** «Посмотреть» — только у файлов, которые приложение умеет показать (canPreview). */
-export function OutputFile({ jobId, name }: { jobId: string; name: string }) {
+export function OutputFile({ jobId, name, editable }: Props) {
   const [open, setOpen] = useState(false);
   return (
     <div className="flex flex-wrap items-center gap-x-4 gap-y-2 px-4 py-3">
@@ -38,8 +45,13 @@ export function OutputFile({ jobId, name }: { jobId: string; name: string }) {
           Скачать
         </Button>
       </div>
-      {canPreview(name) && (
-        <PreviewModal jobId={jobId} filename={name} open={open} onClose={() => setOpen(false)} />
+      {open && (
+        <PreviewModal
+          jobId={jobId}
+          filename={name}
+          editable={editable}
+          onClose={() => setOpen(false)}
+        />
       )}
     </div>
   );

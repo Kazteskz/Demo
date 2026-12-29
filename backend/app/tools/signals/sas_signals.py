@@ -51,6 +51,7 @@ class SasSignalsTool(PreparedTool[SignalProject]):
         section="signals",
         accent="yellow",
         chain="Перенос сигналов в EPLAN",
+        editable=True,
         title="Сигналы из SAS",
         summary="Дискретные входы старого проекта в таблицу для проверки",
         icon="signals",

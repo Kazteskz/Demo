@@ -12,6 +12,7 @@ const input: ToolInput = {
   sheet_select: false,
   multiple: false,
   optional: false,
+  from_chain: false,
 };
 
 function renderDrop(templateHref?: string, current: ToolInput = input) {

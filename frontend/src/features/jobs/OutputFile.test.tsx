@@ -43,6 +43,8 @@ describe('OutputFile', () => {
           header_row: 1,
           gridlines: true,
           truncated: false,
+          choices: [],
+          formulas: [],
         },
       ],
     });

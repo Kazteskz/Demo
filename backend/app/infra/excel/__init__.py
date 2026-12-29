@@ -1,5 +1,6 @@
 """Единственное место работы с xlsx (и таблицами CSV): чтение, правка готовых книг, новые отчёты."""
 
+from app.infra.excel.cells import CellEditError, edit_cells
 from app.infra.excel.editor import edit_workbook, filled_rows, highlight_cells
 from app.infra.excel.form import COLORS, write_form_book
 from app.infra.excel.grid import write_grid
@@ -19,6 +20,7 @@ from app.infra.excel.writer import TableSheet, write_csv, write_table, write_tab
 
 __all__ = [
     "COLORS",
+    "CellEditError",
     "CellRange",
     "Formula",
     "GroupCell",
@@ -26,6 +28,7 @@ __all__ = [
     "Rows",
     "TableSheet",
     "WorkbookReadError",
+    "edit_cells",
     "edit_workbook",
     "filled_rows",
     "highlight_cells",

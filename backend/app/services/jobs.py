@@ -1,28 +1,32 @@
 """Сценарий задания: загрузка файлов → проверка (validate) → [смена листа] → запуск (run) с параметрами →
-скачивание. Выполненное задание можно запустить снова с другими параметрами."""
+скачивание. Выполненное задание можно запустить снова с другими параметрами, таблицу результата — править."""
 
 import logging
-from collections.abc import Iterator
+from collections.abc import Iterator, Sequence
 from contextlib import contextmanager
 from datetime import UTC, date, datetime
 from enum import StrEnum
 from pathlib import Path
+from threading import Lock
 
 from pydantic import BaseModel, ValidationError
 
 from app.core.config import get_settings
 from app.core.errors import AppError, NotFoundError
 from app.core.issues import Issue, has_errors
-from app.core.sheet_preview import WorkbookPreview
+from app.core.sheet_preview import CellEdit, WorkbookPreview
+from app.domain.kj.text import upper_patch
 from app.infra.dxf import DxfReadError, dxf_to_svg
 from app.infra.eplan import EmpReadError, emp_to_svg
-from app.infra.excel import WorkbookReadError, read_preview, sheet_names
+from app.infra.excel import CellEditError, WorkbookReadError, edit_cells, read_preview, sheet_names
 from app.infra.images import SignatureError, read_signature
 from app.infra.storage.jobs import JobStorage, safe_filename
 from app.tools.base import Outputs, ParamValue, Tool, ToolFile, ToolInput, ToolParam
 from app.tools.registry import get_tool
 
 log = logging.getLogger(__name__)
+
+_edit_lock = Lock()  # правки сохраняются по одной: иначе одновременные затёрли бы друг друга
 
 MAX_UPLOAD_MB = 50
 MAX_UPLOAD_BYTES = MAX_UPLOAD_MB * 1024 * 1024
@@ -54,6 +58,7 @@ class Job(BaseModel):
     """Состояние задания; хранится в data/jobs/<id>/job.json и отдаётся фронтенду.
 
     issues — проблемы входных файлов, run_issues — предупреждения последнего запуска (о параметрах).
+    edited — готовый файл → его копия с правками пользователя (она тоже в outputs); пересчёт её сбрасывает.
     """
 
     id: str
@@ -64,6 +69,7 @@ class Job(BaseModel):
     issues: list[Issue]
     run_issues: list[Issue] = []
     outputs: list[str] = []
+    edited: dict[str, str] = {}
     params: dict[str, ParamValue] = {}
     defaults: dict[str, ParamValue] = {}  # параметры, подобранные по файлам при проверке
 
@@ -219,7 +225,7 @@ def select_sheets(job_id: str, choice: dict[str, str]) -> Job:
         if sheet not in item.sheets:
             raise AppError(f"В файле «{item.filename}» нет листа «{sheet}».")
         item.sheet = sheet
-    job.outputs, job.run_issues = [], []
+    job.outputs, job.edited, job.run_issues = [], {}, []
     return _validate(_storage(), get_tool(job.tool_id), job)
 
 
@@ -304,7 +310,7 @@ def run_job(job_id: str, params: dict[str, ParamValue] | None = None) -> Job:
         job.run_issues = tool.param_issues(resolved)
         if isinstance(outputs, Outputs):
             job.run_issues += outputs.issues
-    job.outputs = [path.name for path in outputs]
+    job.outputs, job.edited = [path.name for path in outputs], {}
     job.params = resolved
     job.status = JobStatus.DONE
     return _save(storage, job)
@@ -334,6 +340,34 @@ def output_preview(job_id: str, filename: str) -> WorkbookPreview:
     except WorkbookReadError:
         log.exception("Не открылся для просмотра файл задания %s", job_id)
         raise AppError("Не удалось показать файл. Скачайте его и откройте в Excel.") from None
+
+
+def edit_output(job_id: str, filename: str, edits: Sequence[CellEdit]) -> Job:
+    """Записывает правки ячеек в копию «<имя> (правка).xlsx»; сам результат остаётся как был.
+
+    filename — результат или уже его копия: копия у результата одна, правки в ней накапливаются.
+    Инструмент без правки, не таблица или правку записать нельзя — AppError, файл не меняется.
+    """
+    with _edit_lock:
+        path = output_path(job_id, filename)
+        job = get_job(job_id)
+        if not get_tool(job.tool_id).info.editable or path.suffix.lower() != ".xlsx":
+            raise AppError("Этот файл в приложении не правится. Скачайте его и откройте в Excel.")
+        original = next((name for name, copy in job.edited.items() if copy == path.name), path.name)
+        copy = job.edited.get(original, f"{Path(original).stem} (правка){path.suffix}")
+        source = path.with_name(copy if original in job.edited else original)
+        cleaned = [edit.model_copy(update={"text": upper_patch(edit.text)}) for edit in edits]
+        try:
+            edit_cells(source, path.with_name(copy), cleaned)
+        except CellEditError as exc:
+            raise AppError(str(exc)) from None
+        except WorkbookReadError:
+            log.exception("Не открылся для правки файл задания %s", job_id)
+            raise AppError("Не удалось открыть файл. Скачайте его и поправьте в Excel.") from None
+        if original not in job.edited:
+            job.edited[original] = copy
+            job.outputs.insert(job.outputs.index(original) + 1, copy)
+        return _save(_storage(), job)
 
 
 def output_drawing(job_id: str, filename: str) -> str:

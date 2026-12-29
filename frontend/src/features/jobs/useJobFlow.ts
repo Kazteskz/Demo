@@ -1,9 +1,10 @@
 /** Состояние сценария инструмента: выбор файлов → проверка → [смена листа] → запуск с параметрами → результат. */
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
-import { useSearchParams } from 'react-router';
+import { useLocation, useSearchParams } from 'react-router';
 import type { Job, ToolInfo } from '@/shared/api/types';
 import { createJob, getJob, runJob, selectSheets } from './api';
+import { passedFiles } from './nextFile';
 import { rememberJob } from './recentStore';
 import { useJobParams, type ParamValue } from './useJobParams';
 
@@ -20,12 +21,15 @@ function mergeFiles(current: File[], added: File[]): File[] {
  * отправить ссылкой, а «Назад» в браузере возвращает к загрузке. Состояние задания — в кэше запросов; error — ошибка
  * последнего действия. Если у инструмента нет входа с несколькими файлами и необязательного входа,
  * проверка запускается сама, как только выбраны все входы; иначе — кнопкой (manualCheck), чтобы успеть
- * добавить все файлы. Необязательный вход (optional) для проверки не нужен.
+ * добавить все файлы. Файл, переданный кнопкой «Дальше» (passed), уже выбран, и проверка тоже по кнопке: его
+ * можно заменить. Необязательный вход (optional) для проверки не нужен.
  * Выполненное задание попадает в «Недавние» этого браузера (открытое по чужой ссылке — нет).
  * step: upload — ждём файлы или идёт проверка; check — отчёт проверки; result — файл готов.
  */
 export function useJobFlow(tool: ToolInfo) {
-  const [files, setFiles] = useState<Record<string, File[]>>({});
+  const state = useLocation().state as unknown;
+  const [passed] = useState(() => passedFiles(state, tool));
+  const [files, setFiles] = useState(passed);
   const [search, setSearch] = useSearchParams();
   const client = useQueryClient();
   const jobId = search.get('job');
@@ -63,7 +67,8 @@ export function useJobFlow(tool: ToolInfo) {
   });
 
   const step: FlowStep = !job ? 'upload' : job.status === 'done' ? 'result' : 'check';
-  const manualCheck = tool.inputs.some((input) => input.multiple || input.optional);
+  const manualCheck =
+    tool.inputs.some((input) => input.multiple || input.optional) || Object.keys(passed).length > 0;
   const allSelected = (all: Record<string, File[]>) =>
     tool.inputs.every((input) => input.optional || (all[input.key]?.length ?? 0) > 0);
 

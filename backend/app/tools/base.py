@@ -20,6 +20,7 @@ class ToolInput(BaseModel):
     multiple — в поле можно загрузить несколько файлов (выбор листа для них не предусмотрен);
     optional — файл можно не загружать: тогда ключа нет в files у check/run;
     template — имя шаблона для скачивания (файл в tools/<раздел>/templates/), None — шаблона нет;
+    from_chain — сюда идёт результат предыдущего инструмента цепочки: «Дальше» подставит файл сама;
     catalogue — справочник, который программа обновляет с сайта: под полем — его выпуск и кнопка обновления.
     """
 
@@ -33,6 +34,7 @@ class ToolInput(BaseModel):
     optional: bool = False
     template: str | None = None
     catalogue: Literal["agsk3"] | None = None
+    from_chain: bool = False
 
 
 class ToolParam(BaseModel):
@@ -100,7 +102,8 @@ class ToolInfo(BaseModel):
     params — поля перед запуском; accent — цвет значка карточки (None — синий);
     summary — одна строка для карточки (полное description — на странице инструмента); icon — её значок;
     chain — название цепочки: результат одного инструмента идёт на вход следующего, на странице раздела у неё
-    своя строка с этим заголовком (None — вне цепочек). Инструменты цепочки регистрируются подряд.
+    своя строка с этим заголовком (None — вне цепочек). Инструменты цепочки регистрируются подряд;
+    editable — таблицу результата (.xlsx) инженер правит прямо в приложении.
     """
 
     id: str
@@ -113,6 +116,7 @@ class ToolInfo(BaseModel):
     params: list[ToolParam] = []
     accent: Literal["teal", "yellow"] | None = None
     chain: str | None = None
+    editable: bool = False
 
 
 type ParamValue = float | str

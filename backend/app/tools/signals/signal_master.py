@@ -71,6 +71,7 @@ class SignalMasterTool(PreparedTool[MasterData]):
                 title=SIGNALS_LABEL,
                 description="Книга из инструмента «Сигналы из SAS», проверенная вами: в раскладку идут "
                 "строки с «ДА» в столбце «Переносить».",
+                from_chain=True,
             ),
             ToolInput(
                 key="cabinets",

@@ -1,4 +1,4 @@
-"""HTTP-адреса заданий: загрузка и проверка файлов, запуск, скачивание и просмотр результата."""
+"""HTTP-адреса заданий: загрузка и проверка файлов, запуск, скачивание, просмотр и правка результата."""
 
 from fastapi import APIRouter, Request, Response
 from fastapi.concurrency import run_in_threadpool
@@ -7,7 +7,7 @@ from pydantic import BaseModel
 from starlette.datastructures import UploadFile as StarletteUploadFile
 
 from app.core.errors import AppError
-from app.core.sheet_preview import WorkbookPreview
+from app.core.sheet_preview import CellEdit, WorkbookPreview
 from app.services import jobs as jobs_service
 from app.services.jobs import Job
 
@@ -96,6 +96,18 @@ def download(job_id: str, filename: str, inline: bool = False) -> FileResponse:
 def preview(job_id: str, filename: str) -> WorkbookPreview:
     """Листы готового файла Excel или CSV для просмотра без скачивания."""
     return jobs_service.output_preview(job_id, filename)
+
+
+class CellEdits(BaseModel):
+    """Правки ячеек, которые сохраняются вместе: все или ни одной."""
+
+    edits: list[CellEdit]
+
+
+@router.post("/jobs/{job_id}/files/{filename}/cells", response_model=Job)
+def edit_cells(job_id: str, filename: str, body: CellEdits) -> Job:
+    """Сохраняет правки таблицы в копию результата; её имя — в job.edited."""
+    return jobs_service.edit_output(job_id, filename, body.edits)
 
 
 @router.get("/jobs/{job_id}/files/{filename}/drawing", response_class=Response)

@@ -23,6 +23,8 @@ function makeSheet(rows: string[][], merges: number[][] = []): SheetPreview {
     header_row: 1,
     gridlines: true,
     truncated: false,
+    choices: [],
+    formulas: [],
   };
 }
 

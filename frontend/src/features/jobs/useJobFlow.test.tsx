@@ -2,10 +2,11 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, renderHook, waitFor } from '@testing-library/react';
 import type { ReactNode } from 'react';
-import { MemoryRouter } from 'react-router';
+import { MemoryRouter, parsePath } from 'react-router';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Job, ToolInfo } from '@/shared/api/types';
 import * as api from './api';
+import { passFile } from './nextFile';
 import { useJobFlow } from './useJobFlow';
 
 vi.mock('./api');
@@ -16,6 +17,7 @@ const input = {
   sheet_select: true,
   multiple: false,
   optional: false,
+  from_chain: false,
 };
 const tool: ToolInfo = {
   id: 'kj-compare',
@@ -24,6 +26,7 @@ const tool: ToolInfo = {
   icon: 'compare',
   description: '',
   section: 'kj',
+  editable: false,
   inputs: [
     { ...input, key: 'old', title: 'Старый КЖ' },
     { ...input, key: 'new', title: 'Новый КЖ' },
@@ -46,6 +49,7 @@ const estimateTool: ToolInfo = {
   icon: 'calculator',
   description: '',
   section: 'estimate',
+  editable: false,
   inputs: [{ ...input, key: 'estimates', title: 'Сметы', sheet_select: false, multiple: true }],
   params: [
     { ...param, key: 'site_overhead', title: 'ОПЗ', step: 0.1, unit: '%' },
@@ -80,6 +84,7 @@ function job(
     outputs,
     params,
     run_issues: [],
+    edited: {},
     defaults: {},
   };
 }
@@ -89,12 +94,12 @@ const estimateJob = (status: Job['status'], params: Job['params'] = {}) =>
   job(status, [], params, estimateTool.id);
 
 /** Хук внутри свежего QueryClient (без повторов запросов) на странице с адресом address. */
-function renderFlow(current: ToolInfo = tool, address = '/') {
+function renderFlow(current: ToolInfo = tool, address = '/', state?: unknown) {
   const client = new QueryClient({
     defaultOptions: { mutations: { retry: false }, queries: { retry: false } },
   });
   const wrapper = ({ children }: { children: ReactNode }) => (
-    <MemoryRouter initialEntries={[address]}>
+    <MemoryRouter initialEntries={[{ ...parsePath(address), state }]}>
       <QueryClientProvider client={client}>{children}</QueryClientProvider>
     </MemoryRouter>
   );
@@ -135,6 +140,18 @@ describe('useJobFlow', () => {
     act(() => result.current.check());
     await waitFor(() => expect(result.current.step).toBe('check'));
     expect(vi.mocked(api.createJob).mock.calls[0]?.[1].en100).toBeUndefined();
+  });
+
+  it('файл, переданный «Дальше», уже выбран; проверка — по кнопке', async () => {
+    vi.mocked(api.createJob).mockResolvedValue(job('ready'));
+    const single = { ...tool, inputs: [tool.inputs[0]!] };
+    const { result } = renderFlow(single, '/', passFile('old', file('правка.xlsx')));
+    expect(result.current.files.old?.[0]?.name).toBe('правка.xlsx');
+    expect(result.current.manualCheck).toBe(true);
+    expect(api.createJob).not.toHaveBeenCalled();
+
+    act(() => result.current.check());
+    await waitFor(() => expect(result.current.step).toBe('check'));
   });
 
   it('ошибка прошлого действия пропадает после успешного следующего', async () => {

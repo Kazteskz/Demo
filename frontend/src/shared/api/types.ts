@@ -15,4 +15,5 @@ export type Issue = Schemas['Issue'];
 export type WorkbookPreview = Schemas['WorkbookPreview'];
 export type SheetPreview = Schemas['SheetPreview'];
 export type PreviewCell = Schemas['PreviewCell'];
+export type CellEdit = Schemas['CellEdit'];
 export type CellStyle = Schemas['CellStyle'];

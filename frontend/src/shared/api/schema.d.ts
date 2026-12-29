@@ -188,6 +188,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/jobs/{job_id}/files/{filename}/cells": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Edit Cells
+         * @description Сохраняет правки таблицы в копию результата; её имя — в job.edited.
+         */
+        post: operations["edit_cells_api_jobs__job_id__files__filename__cells_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/jobs/{job_id}/files/{filename}/drawing": {
         parameters: {
             query?: never;
@@ -303,6 +323,40 @@ export interface components {
             status: string;
         };
         /**
+         * CellEdit
+         * @description Правка одной ячейки. old — текст, который видел пользователь: не совпал — файл успел измениться.
+         */
+        CellEdit: {
+            /** Sheet */
+            sheet: string;
+            /** Row */
+            row: number;
+            /** Col */
+            col: number;
+            /** Old */
+            old: string;
+            /** Text */
+            text: string;
+        };
+        /**
+         * CellEdits
+         * @description Правки ячеек, которые сохраняются вместе: все или ни одной.
+         */
+        CellEdits: {
+            /** Edits */
+            edits: components["schemas"]["CellEdit"][];
+        };
+        /**
+         * CellPlace
+         * @description Адрес ячейки.
+         */
+        CellPlace: {
+            /** Row */
+            row: number;
+            /** Col */
+            col: number;
+        };
+        /**
          * CellStyle
          * @description Оформление ячейки. Цвета — «#rrggbb» или None; right/bottom — рамка справа и снизу (рамки соседних
          *     ячеек уже учтены); vertical — текст повёрнут на 90°.
@@ -360,6 +414,22 @@ export interface components {
              */
             bottom: boolean;
         };
+        /**
+         * ChoiceRange
+         * @description Область с выпадающим списком: допустимые значения ячеек.
+         */
+        ChoiceRange: {
+            /** Top */
+            top: number;
+            /** Left */
+            left: number;
+            /** Bottom */
+            bottom: number;
+            /** Right */
+            right: number;
+            /** Values */
+            values: string[];
+        };
         /** HTTPValidationError */
         HTTPValidationError: {
             /** Detail */
@@ -395,6 +465,7 @@ export interface components {
          * @description Состояние задания; хранится в data/jobs/<id>/job.json и отдаётся фронтенду.
          *
          *     issues — проблемы входных файлов, run_issues — предупреждения последнего запуска (о параметрах).
+         *     edited — готовый файл → его копия с правками пользователя (она тоже в outputs); пересчёт её сбрасывает.
          */
         Job: {
             /** Id */
@@ -423,6 +494,13 @@ export interface components {
              * @default []
              */
             outputs: string[];
+            /**
+             * Edited
+             * @default {}
+             */
+            edited: {
+                [key: string]: string;
+            };
             /**
              * Params
              * @default {}
@@ -561,7 +639,8 @@ export interface components {
         };
         /**
          * SheetPreview
-         * @description Лист книги. header_row — последняя строка шапки (0 — шапки нет); truncated — показан не весь лист.
+         * @description Лист книги. header_row — последняя строка шапки (0 — шапки нет); truncated — показан не весь лист;
+         *     formulas — ячейки с формулами: править их нельзя.
          */
         SheetPreview: {
             /** Name */
@@ -586,6 +665,16 @@ export interface components {
              * @default false
              */
             truncated: boolean;
+            /**
+             * Choices
+             * @default []
+             */
+            choices: components["schemas"]["ChoiceRange"][];
+            /**
+             * Formulas
+             * @default []
+             */
+            formulas: components["schemas"]["CellPlace"][];
         };
         /** @enum {string} */
         ToolIcon: "scheme" | "sheet" | "remove" | "cable" | "compare" | "cabinet" | "list" | "materials" | "calculator" | "book" | "split" | "check" | "translate" | "signals" | "modules";
@@ -598,7 +687,8 @@ export interface components {
          *     params — поля перед запуском; accent — цвет значка карточки (None — синий);
          *     summary — одна строка для карточки (полное description — на странице инструмента); icon — её значок;
          *     chain — название цепочки: результат одного инструмента идёт на вход следующего, на странице раздела у неё
-         *     своя строка с этим заголовком (None — вне цепочек). Инструменты цепочки регистрируются подряд.
+         *     своя строка с этим заголовком (None — вне цепочек). Инструменты цепочки регистрируются подряд;
+         *     editable — таблицу результата (.xlsx) инженер правит прямо в приложении.
          */
         ToolInfo: {
             /** Id */
@@ -627,6 +717,11 @@ export interface components {
             accent?: ("teal" | "yellow") | null;
             /** Chain */
             chain?: string | null;
+            /**
+             * Editable
+             * @default false
+             */
+            editable: boolean;
         };
         /**
          * ToolInput
@@ -637,6 +732,7 @@ export interface components {
          *     multiple — в поле можно загрузить несколько файлов (выбор листа для них не предусмотрен);
          *     optional — файл можно не загружать: тогда ключа нет в files у check/run;
          *     template — имя шаблона для скачивания (файл в tools/<раздел>/templates/), None — шаблона нет;
+         *     from_chain — сюда идёт результат предыдущего инструмента цепочки: «Дальше» подставит файл сама;
          *     catalogue — справочник, который программа обновляет с сайта: под полем — его выпуск и кнопка обновления.
          */
         ToolInput: {
@@ -677,6 +773,11 @@ export interface components {
             template?: string | null;
             /** Catalogue */
             catalogue?: "agsk3" | null;
+            /**
+             * From Chain
+             * @default false
+             */
+            from_chain: boolean;
         };
         /**
          * ToolParam
@@ -1029,6 +1130,42 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["WorkbookPreview"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    edit_cells_api_jobs__job_id__files__filename__cells_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                job_id: string;
+                filename: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CellEdits"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Job"];
                 };
             };
             /** @description Validation Error */
