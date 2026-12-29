@@ -2,13 +2,16 @@
 import { CheckCircleFilled } from '@ant-design/icons';
 import { Alert, Button, Typography } from 'antd';
 import type { ReactNode } from 'react';
-import type { Job } from '@/shared/api/types';
+import type { Job, ToolInfo } from '@/shared/api/types';
 import { groupIssues } from './groupIssues';
 import { IssuesTable } from './IssuesTable';
+import { NextStep } from './NextStep';
 import { OutputFile } from './OutputFile';
 
 interface Props {
   job: Job;
+  /** Следующий инструмент цепочки, если он есть. */
+  nextTool?: ToolInfo;
   params?: ReactNode;
   canRerun?: boolean;
   running?: boolean;
@@ -17,11 +20,12 @@ interface Props {
 }
 
 /**
- * Экран «готово»: кнопка новой обработки и список файлов результата; под ним — предупреждения
+ * Экран «готово»: кнопка новой обработки и список файлов результата; под ним — переход к следующему
+ * инструменту цепочки (nextTool) и предупреждения
  * запуска (job.run_issues), если они есть. Если у инструмента
  * есть параметры (params), под ним — их поля и «Пересчитать», доступная после изменения значений.
  */
-export function JobResult({ job, params, canRerun, running, onRerun, onReset }: Props) {
+export function JobResult({ job, nextTool, params, canRerun, running, onRerun, onReset }: Props) {
   return (
     <div className="flex flex-col gap-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
@@ -38,6 +42,7 @@ export function JobResult({ job, params, canRerun, running, onRerun, onReset }: 
           <OutputFile key={name} jobId={job.id} name={name} />
         ))}
       </div>
+      {nextTool && <NextStep tool={nextTool} />}
       {job.run_issues.length > 0 && (
         <div className="flex flex-col gap-4">
           <Alert type="warning" showIcon title="Проверьте предупреждения" />

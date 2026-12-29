@@ -1,5 +1,6 @@
 /** Рабочая область инструмента: шаги «Загрузка → Проверка → Результат» поверх useJobFlow. */
 import { Alert, Button, Card, Spin, Steps } from 'antd';
+import { useNextTool } from '@/features/tools/useTools';
 import type { ToolInfo } from '@/shared/api/types';
 import { Agsk3Status } from './Agsk3Status';
 import { templateUrl } from './api';
@@ -15,6 +16,7 @@ const STEP_INDEX: Record<FlowStep, number> = { upload: 0, check: 1, result: 2 };
 /** Показывает шаги и содержимое текущего шага; ошибки сервера — над содержимым. */
 export function JobRunner({ tool }: { tool: ToolInfo }) {
   const flow = useJobFlow(tool);
+  const { data: nextTool } = useNextTool(tool.id);
   const paramsForm = tool.params.length > 0 && (
     <ParamsForm
       params={tool.params}
@@ -92,6 +94,7 @@ export function JobRunner({ tool }: { tool: ToolInfo }) {
       {flow.step === 'result' && flow.job && (
         <JobResult
           job={flow.job}
+          nextTool={nextTool}
           params={paramsForm}
           canRerun={flow.params.complete && flow.params.changedSince(flow.job)}
           running={flow.running}

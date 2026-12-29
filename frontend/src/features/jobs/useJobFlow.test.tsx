@@ -104,7 +104,10 @@ function renderFlow(current: ToolInfo = tool, address = '/') {
 const file = (name: string) => new File(['x'], name);
 
 describe('useJobFlow', () => {
-  beforeEach(() => vi.resetAllMocks());
+  beforeEach(() => {
+    vi.resetAllMocks();
+    localStorage.clear();
+  });
 
   it('отправляет на проверку, только когда выбраны все файлы', async () => {
     vi.mocked(api.createJob).mockResolvedValue(job('ready'));
@@ -150,6 +153,7 @@ describe('useJobFlow', () => {
     act(() => result.current.start());
     await waitFor(() => expect(result.current.step).toBe('result'));
     expect(result.current.error).toBeNull();
+    expect(localStorage.getItem('recentJobs')).toContain('out.xlsx');
   });
 
   it('несколько файлов: добавляются пачками, проверка — по кнопке', async () => {
@@ -212,6 +216,7 @@ describe('useJobFlow', () => {
     expect(result.current.loading).toBe(true);
     await waitFor(() => expect(result.current.step).toBe('result'));
     expect(result.current.params.values).toEqual({ site_overhead: 7, vat: 12 });
+    expect(localStorage.getItem('recentJobs')).toBeNull(); // чужая ссылка — не своё задание
     expect(result.current.params.changedSince(result.current.job!)).toBe(false);
 
     act(() => result.current.reset());

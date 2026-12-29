@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { useSearchParams } from 'react-router';
 import type { Job, ToolInfo } from '@/shared/api/types';
 import { createJob, getJob, runJob, selectSheets } from './api';
+import { rememberJob } from './recentStore';
 import { useJobParams, type ParamValue } from './useJobParams';
 
 export type FlowStep = 'upload' | 'check' | 'result';
@@ -20,6 +21,7 @@ function mergeFiles(current: File[], added: File[]): File[] {
  * последнего действия. Если у инструмента нет входа с несколькими файлами и необязательного входа,
  * проверка запускается сама, как только выбраны все входы; иначе — кнопкой (manualCheck), чтобы успеть
  * добавить все файлы. Необязательный вход (optional) для проверки не нужен.
+ * Выполненное задание попадает в «Недавние» этого браузера (открытое по чужой ссылке — нет).
  * step: upload — ждём файлы или идёт проверка; check — отчёт проверки; result — файл готов.
  */
 export function useJobFlow(tool: ToolInfo) {
@@ -54,7 +56,10 @@ export function useJobFlow(tool: ToolInfo) {
   const run = useMutation({
     mutationFn: ({ jobId, values }: { jobId: string; values: Record<string, ParamValue> }) =>
       runJob(jobId, values),
-    onSuccess: save,
+    onSuccess: (next) => {
+      save(next);
+      if (next.status === 'done') rememberJob(next);
+    },
   });
 
   const step: FlowStep = !job ? 'upload' : job.status === 'done' ? 'result' : 'check';
