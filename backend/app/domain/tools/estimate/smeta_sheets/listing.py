@@ -4,12 +4,13 @@
 заголовкам, а всё непонятное — предупреждение.
 """
 
+import re
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from datetime import date, datetime
 
 from app.core.issues import Issue, Severity
-from app.domain.tools.estimate.smeta_task.book import LISTING, STAMP
+from app.domain.tools.estimate.smeta_task.book import LISTING, STAMP, STAMP_CELLS
 from app.domain.tools.kj.sks_scheme.journal import header_text, parse_length
 
 COLUMNS = (
@@ -25,6 +26,9 @@ COLUMNS = (
 )
 POSITION, NAME, MARK, CODE, MAKER, UNIT, QUANTITY, MASS, NOTE = range(len(COLUMNS))
 NUMBERS = (QUANTITY, MASS)
+_TEMPLATE_STAMP = "Stamp"  # лист штампа в книгах с макросом (Specificator 005, Boq)
+_YEAR_RE = re.compile(r",?\s*\d{4}\s*г\.?$")  # «г. Караганда, 2026г.»: год — отдельное поле формы
+_CELL_RE = re.compile(r"([A-Z])(\d+)")
 # Ячейка листа Stamp шаблона → поле формы; O11 (организация и город) и I8 (дата) разбираются отдельно
 _STAMP_FIELDS = {
     "J3": "code",
@@ -63,7 +67,7 @@ def _issue(severity: Severity, code: str, message: str, row: int | None = None, 
     return Issue(severity=severity, code=code, message=message, sheet=LISTING, row=row, value=value or None)
 
 
-def _text(value: object) -> str:
+def cell_text(value: object) -> str:
     """Текст ячейки: целое без «.0», неразрывные пробелы — обычные, переносы строк сохраняются."""
     if value is None:
         return ""
@@ -74,7 +78,7 @@ def _text(value: object) -> str:
 
 def _find_columns(row: Sequence[object]) -> list[int] | None:
     """Индексы столбцов COLUMNS в строке шапки; None — это не шапка."""
-    header = [header_text(_text(cell)) for cell in row]
+    header = [header_text(cell_text(cell)) for cell in row]
     found = [next((i for i, h in enumerate(header) if h.startswith(header_text(c))), None) for c in COLUMNS]
     columns = [index for index in found if index is not None]
     return columns if len(columns) == len(COLUMNS) else None
@@ -114,7 +118,7 @@ def read_listing(rows: Sequence[Sequence[object]]) -> tuple[list[Entry], list[Is
     entries: list[Entry] = []
     issues: list[Issue] = []
     for number, row in enumerate(rows[start + 1 :], start=start + 2):
-        texts = [_text(row[index]) if index < len(row) else "" for index in columns]
+        texts = [cell_text(row[index]) if index < len(row) else "" for index in columns]
         if not any(texts):
             continue
         if texts[POSITION] and not any(texts[1:]):
@@ -136,34 +140,57 @@ def _iso_date(value: object) -> str | None:
     if isinstance(value, datetime | date):
         return value.strftime("%Y-%m-%d")
     try:
-        return datetime.strptime(_text(value), "%d.%m.%Y").date().isoformat()
+        return datetime.strptime(cell_text(value), "%d.%m.%Y").date().isoformat()
     except ValueError:
         return None
 
 
+def _template_value(rows: Sequence[Sequence[object]], cell: str) -> object:
+    """Значение ячейки «J3» листа Stamp; None — лист короче."""
+    found = _CELL_RE.fullmatch(cell)
+    if found is None:
+        return None
+    row, column = int(found[2]) - 1, ord(found[1]) - ord("A")
+    return rows[row][column] if row < len(rows) and column < len(rows[row]) else None
+
+
+def _stamp_rows(book: Mapping[str, Sequence[Sequence[object]]]) -> Sequence[Sequence[object]] | None:
+    """Строки «ячейка, подпись, значение» с листа Stamp_Data или из ячеек листа Stamp; None — нет обоих."""
+    if STAMP in book:
+        return book[STAMP][1:]
+    if _TEMPLATE_STAMP not in book:
+        return None
+    rows = book[_TEMPLATE_STAMP]
+    return [(cell, title, _template_value(rows, cell)) for cell, title, _ in STAMP_CELLS]
+
+
 def read_stamp(book: Mapping[str, Sequence[Sequence[object]]]) -> tuple[dict[str, float | str], list[Issue]]:
-    """Поля формы из листа Stamp_Data; о пустых — предупреждение, в форме останется умолчание."""
-    if STAMP not in book:
+    """Поля формы из листа Stamp_Data (в книге с макросом — Stamp).
+
+    О пустых — предупреждение, в форме останется умолчание.
+    """
+    rows = _stamp_rows(book)
+    if rows is None:
         message = f"В книге нет листа «{STAMP}»: заполните данные штампа в форме."
         return {}, [Issue(severity=Severity.WARNING, code="svs.no_stamp", message=message)]
-    cells = {_text(row[0]): row[2] for row in book[STAMP] if len(row) > 2}
+    cells = {cell_text(row[0]): row[2] for row in rows if len(row) > 2}
     fields: dict[str, float | str] = {}
     for cell, key in _STAMP_FIELDS.items():
-        if text := _text(cells.get(cell)):
+        if text := cell_text(cells.get(cell)):
             fields[key] = text
     if day := _iso_date(cells.get("I8")):
         fields["date"] = day
         fields["year"] = float(day[:4])
-    organization, _, city = _text(cells.get("O11")).partition("\n")
+    organization, _, city = cell_text(cells.get("O11")).partition("\n")
     if organization:
         fields["organization"] = organization
-    if city:
+    if city := _YEAR_RE.sub("", city):
         fields["city"] = city
-    names = {_text(row[0]): _text(row[1]) for row in book[STAMP][1:] if len(row) > 1}
+    names = {cell_text(row[0]): cell_text(row[1]) for row in rows if len(row) > 1}
     message = "Реквизит штампа в книге не заполнен: проверьте в форме, что подставлено, или впишите его."
     issues = [
         Issue(severity=Severity.WARNING, code="svs.stamp_field", message=message, sheet=STAMP, value=name)
         for cell, name in names.items()
-        if (cell in _STAMP_FIELDS or cell in ("I8", "O11")) and not _text(cells.get(cell))
+        if (cell in _STAMP_FIELDS or cell in ("I8", "O11")) and not cell_text(cells.get(cell))
     ]
     return fields, issues

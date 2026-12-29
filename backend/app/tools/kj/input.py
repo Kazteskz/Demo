@@ -33,9 +33,12 @@ def _error(code: str, message: str, sheet: str | None = None) -> Issue:
     return Issue(severity=Severity.ERROR, code=code, message=message, sheet=sheet)
 
 
-def open_xlsx(path: Path) -> tuple[dict[str, Rows] | None, list[Issue]]:
-    """Читает все листы книги. Ошибки: не .xlsx (в т.ч. старый .xls), файл не читается."""
-    if path.suffix.lower() != ".xlsx":
+def open_xlsx(path: Path, macros: bool = False) -> tuple[dict[str, Rows] | None, list[Issue]]:
+    """Читает все листы книги. Ошибки: не .xlsx (в т.ч. старый .xls), файл не читается.
+
+    macros — подходит и книга с макросами .xlsm (сами макросы не выполняются).
+    """
+    if path.suffix.lower() not in ((".xlsx", ".xlsm") if macros else (".xlsx",)):
         return None, [
             _error(
                 "file.format",

@@ -65,27 +65,39 @@ _HEADER = (
 type TableLine = Section | tuple[Value, ...] | None
 
 
-def split_lines(position: Position, widths: Sequence[float], measure: Measure) -> list[TableLine]:
+def split_lines(
+    position: Position, widths: Sequence[float], measure: Measure, size: float = _SIZE
+) -> list[TableLine]:
     """Строки таблицы для позиции: тексты всех граф переносятся по ширине widths, числа — в первой строке."""
     columns: list[list[Value]] = []
     for value, width in zip(position.values, widths, strict=True):
-        columns.append([*wrap_text(value, width, _SIZE, measure)] if isinstance(value, str) else [value])
+        columns.append([*wrap_text(value, width, size, measure)] if isinstance(value, str) else [value])
     return list(zip_longest(*columns))
 
 
-def paginate(entries: Sequence[Entry], widths: Sequence[float], measure: Measure) -> list[list[TableLine]]:
+def paginate(
+    entries: Sequence[Entry],
+    widths: Sequence[float],
+    measure: Measure,
+    lines_on: tuple[int, int] = (FIRST_PAGE_LINES, NEXT_PAGE_LINES),
+    size: float = _SIZE,
+    spaced: bool = True,
+) -> list[list[TableLine]]:
     """Делит спецификацию по листам.
 
     Позиция не разрывается между листами (кроме той, что длиннее листа), заголовок раздела — вместе со своей
-    первой позицией. Вокруг заголовка — пустые строки, как в образце; вверху листа (кроме первого) — без неё.
+    первой позицией. Вокруг заголовка — пустые строки, как в образце; вверху листа (кроме первого) — без неё;
+    spaced=False — пустых строк нет нигде. lines_on — строк на первом листе и на следующих.
     """
     pages: list[list[TableLine]] = [[]]
     waiting: list[Section] = []
 
     def capacity() -> int:
-        return FIRST_PAGE_LINES if len(pages) == 1 else NEXT_PAGE_LINES
+        return lines_on[0] if len(pages) == 1 else lines_on[1]
 
     def headings() -> list[TableLine]:
+        if not spaced:
+            return list(waiting)
         lines: list[TableLine] = []
         for section in waiting:
             lines += [None, section]
@@ -109,7 +121,7 @@ def paginate(entries: Sequence[Entry], widths: Sequence[float], measure: Measure
         if isinstance(entry, Section):
             waiting.append(entry)
         else:
-            put(split_lines(entry, widths, measure))
+            put(split_lines(entry, widths, measure, size))
     if waiting:  # раздел без позиций
         put([])
     return pages
@@ -136,7 +148,7 @@ def _header() -> list[GridCell]:
     ]
 
 
-def _decimals(value: Value) -> int:
+def decimals(value: Value) -> int:
     """Знаков после запятой у числа: 6,9 → 1, 100 → 0; не больше трёх."""
     if value is None or isinstance(value, str):
         return 0
@@ -156,7 +168,7 @@ def _table_line(index: int, line: TableLine) -> list[GridCell]:
             _boxed(top, col, bottom, last, None if value == "" else value),
             italic=True,
             align="left" if column == NAME else "center",
-            decimals=_decimals(value),
+            decimals=decimals(value),
         )
         for column, ((col, last), value) in enumerate(zip(_SPANS, values, strict=True))
     ]

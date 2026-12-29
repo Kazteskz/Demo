@@ -16,15 +16,15 @@ from app.tools.kj.input import open_xlsx
 _TITLE = "Сводная спецификация оборудования"
 
 
-def _params() -> list[ToolParam]:
-    """Поля штампа «Оформления А3»; в графе системы здесь — подстанция."""
+def stamp_params(title: str) -> list[ToolParam]:
+    """Поля штампа «Оформления А3»; в графе системы здесь — подстанция. title — название документа."""
     substation = {"title": "Подстанция", "default": None, "description": "Например, ПС 220кВ Сатпаев"}
     fields = [p.model_copy(update=substation) if p.key == "system" else p for p in STAMP_PARAMS]
-    return [ToolParam(key="title", title="Название документа", type="text", default=_TITLE), *fields]
+    return [ToolParam(key="title", title="Название документа", type="text", default=title), *fields]
 
 
-def _marked(path: Path) -> list[Issue]:
-    """Строки, которые так и остались жёлтыми: их просили проверить в «Задании сметчику»."""
+def marked_rows(path: Path) -> list[Issue]:
+    """Строки, которые так и остались жёлтыми: их просили проверить, когда книга составлялась."""
     message = (
         "Строка выделена жёлтым: её нужно было проверить. Если всё верно, предупреждение можно пропустить "
         "или снять заливку."
@@ -56,7 +56,7 @@ class SmetaSheetsTool(PreparedTool[list[Entry]]):
                 description="Проверенный «…_COM.xlsx»: лист «Listing», данные штампа — с листа «Stamp_Data».",
             )
         ],
-        params=_params(),
+        params=stamp_params(_TITLE),
     )
 
     def prepare(self, files: dict[str, ToolFile]) -> Prepared[list[Entry]]:
@@ -73,7 +73,7 @@ class SmetaSheetsTool(PreparedTool[list[Entry]]):
         if has_errors(issues):
             return Prepared(issues)
         defaults, stamp_issues = read_stamp(book)
-        return Prepared(issues + _marked(path) + stamp_issues, entries, defaults)
+        return Prepared(issues + marked_rows(path) + stamp_issues, entries, defaults)
 
     def param_issues(self, params: Params) -> list[Issue]:
         """Предупреждение, если имя файлов не совпало с шифром."""

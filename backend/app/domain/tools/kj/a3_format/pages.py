@@ -116,12 +116,17 @@ def paginate(rows: Sequence[JournalRow]) -> list[list[JournalRow]]:
     return pages
 
 
-def fitted(cell: GridCell, measure: Measure, grid: GridFormat = GRID) -> GridCell:
-    """Ячейка с кеглем, при котором её текст виден целиком; пустые и числовые — без изменений."""
+def fitted(
+    cell: GridCell, measure: Measure, grid: GridFormat = GRID, pt_per_px: float = _PRINTED_PT_PER_PX
+) -> GridCell:
+    """Ячейка с кеглем, при котором её текст виден целиком; пустые и числовые — без изменений.
+
+    pt_per_px — сколько пунктов на печати занимает пиксель ширины столбца.
+    """
     if not isinstance(cell.text, str) or not cell.text:
         return cell
     # Запас ширины — только тексту с переносом: если Excel перенесёт его иначе, адрес шкафа не будет виден
-    scale = _PRINTED_PT_PER_PX * (_WRAP_RESERVE if cell.wrap else 1)
+    scale = pt_per_px * (_WRAP_RESERVE if cell.wrap else 1)
     width = sum(grid.columns[cell.col : cell.last_col + 1]) * scale
     height = (cell.last_row - cell.row + 1) * grid.row_height
     if cell.rotated:
@@ -278,11 +283,14 @@ def _next_stamp(stamp: Stamp, number: int) -> list[GridCell]:
     ]
 
 
+def title_block(stamp: Stamp, number: int, total: int) -> list[GridCell]:
+    """Боковые графы и штамп листа number, без рамки под таблицей: их же берут листы других форматов."""
+    return [*_side(number == 1), *(_first_stamp(stamp, total) if number == 1 else _next_stamp(stamp, number))]
+
+
 def stamp_cells(stamp: Stamp, number: int, total: int, table_end: int) -> list[GridCell]:
     """Всё на листе number, кроме таблицы: боковые графы, рамка под таблицей (от строки table_end) и штамп."""
-    if number == 1:
-        return [*_side(True), *_frame(table_end, 47), *_first_stamp(stamp, total)]
-    return [*_side(False), *_frame(table_end, 55), *_next_stamp(stamp, number)]
+    return [*_frame(table_end, 47 if number == 1 else 55), *title_block(stamp, number, total)]
 
 
 def _signature(person: Person, index: int) -> GridImage | None:

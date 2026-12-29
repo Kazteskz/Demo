@@ -40,7 +40,7 @@ _QA_COLUMNS = (
     ("Комментарий", 30),
 )
 # Ячейка листа Stamp шаблона Specificator 005 → (подпись, ключ значения)
-_STAMP_CELLS = (
+STAMP_CELLS = (
     ("J3", "Шифр", "code"),
     ("J5", "Наименование объекта", "project"),
     ("J8", "Подстанция", "object"),
@@ -74,7 +74,7 @@ def sections(task: Task, kind: str, volume: str) -> list[tuple[str, str, list[It
     return [section for section in result if section[2]]
 
 
-def _quantity(value: float | None) -> FormCell:
+def quantity_cell(value: float | None) -> FormCell:
     """Количество: целое без «.0»."""
     if isinstance(value, float) and value.is_integer():
         return int(value)
@@ -117,7 +117,7 @@ def _listing(
             row = FIRST_ROW + len(rows)
             texts = (item.name, item.mark, item.code, item.maker, item.unit)
             fill = Fill.MANUAL if item.attention else None
-            add([None, *(text or None for text in texts), _quantity(item.quantity), None, None], fill)
+            add([None, *(text or None for text in texts), quantity_cell(item.quantity), None, None], fill)
             qa.append(_qa_row(row, short, item, catalogue))
             suspicious = item.attention or not _is_confirmed(item, catalogue)
             qa_fills.append(Fill.MANUAL if suspicious else None)
@@ -136,31 +136,39 @@ def _cables_sheet(task: Task) -> FormSheet:
     fills: list[Fill | None] = []
     for item in task.compared:
         difference = round((item.journal or 0) - (item.group_spec or 0), 3)
-        rows.append([item.title, _quantity(item.journal), _quantity(item.group_spec), _quantity(difference)])
+        rows.append(
+            [
+                item.title,
+                quantity_cell(item.journal),
+                quantity_cell(item.group_spec),
+                quantity_cell(difference),
+            ]
+        )
         fills.append(Fill.MANUAL if difference else None)
     columns = [FormColumn(title, width, Fill.AUTO, text=i == 0) for i, (title, width) in enumerate(titles)]
     return FormSheet(QA_CABLES, columns, rows, reserve=0, row_fills=fills, colored=False)
 
 
-def _stamp_sheet(params: Mapping[str, object], kind: str) -> FormSheet:
-    """Реквизиты для штампа: ячейка листа Stamp, подпись, значение."""
+def stamp_sheet(params: Mapping[str, object], title: str) -> FormSheet:
+    """Реквизиты для штампа: ячейка листа Stamp, подпись, значение. title — название документа."""
     values = {key: str(value) for key, value in params.items()}
-    values["title"] = "Сводная спецификация оборудования" + (" (ТН)" if kind == KIND_TN else "")
+    values["title"] = title
     values["date"] = date.fromisoformat(values["date"]).strftime("%d.%m.%Y")
     values["organization"] = "\n".join(p for p in (values["organization"], values["city"]) if p)
     columns = [
         FormColumn(title, width, Fill.AUTO, text=True)
         for title, width in (("Ячейка", 10), ("Реквизит", 26), ("Значение", 90))
     ]
-    rows = [[cell, title, values.get(key) or None] for cell, title, key in _STAMP_CELLS]
+    rows = [[cell, title, values.get(key) or None] for cell, title, key in STAMP_CELLS]
     return FormSheet(STAMP, columns, rows, reserve=0, colored=False)
 
 
 def build_book(task: Task, kind: str, params: Mapping[str, object], catalogue: Catalogue) -> list[FormSheet]:
     """Листы книги; QA_Кабели — если есть с чем сверять."""
+    title = "Сводная спецификация оборудования" + (" (ТН)" if kind == KIND_TN else "")
     listing, qa = _listing(sections(task, kind, str(params["volume"])), catalogue)
     compared = [_cables_sheet(task)] if task.compared else []
-    return [listing, qa, *compared, _stamp_sheet(params, kind)]
+    return [listing, qa, *compared, stamp_sheet(params, title)]
 
 
 def code_issues(task: Task, catalogue: Catalogue) -> list[Issue]:
