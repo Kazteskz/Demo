@@ -1,8 +1,10 @@
 /** Раздел в развёрнутой боковой панели: ссылка на страницу раздела и его инструменты. */
 import { DownOutlined, RightOutlined } from '@ant-design/icons';
-import { Link, NavLink } from 'react-router';
-import { SECTIONS, toolPath } from '@/features/tools/sections';
+import { Link } from 'react-router';
+import { SECTIONS } from '@/features/tools/sections';
+import { toolRows } from '@/features/tools/toolRows';
 import type { ToolInfo, ToolSection } from '@/shared/api/types';
+import { NavTool } from './NavTool';
 
 interface Props {
   section: ToolSection;
@@ -38,22 +40,11 @@ export function NavSection({ section, tools, active, open, onToggle }: Props) {
           {open ? <DownOutlined /> : <RightOutlined />}
         </button>
       </div>
-      {tools.map((tool) => (
-        <NavLink
-          key={tool.id}
-          to={toolPath(tool)}
-          title={tool.title}
-          className={({ isActive }) =>
-            `h-7 items-center truncate rounded-md pr-2 pl-8 leading-7 ${open || isActive ? 'block' : 'hidden'} ${
-              isActive
-                ? 'bg-accent-soft font-medium text-accent-text'
-                : 'text-ink hover:bg-hover hover:text-ink'
-            }`
-          }
-        >
-          {tool.title}
-        </NavLink>
-      ))}
+      {toolRows(tools).map((row) =>
+        row.map((tool, index) => (
+          <NavTool key={tool.id} tool={tool} step={index + 1} steps={row.length} open={open} />
+        )),
+      )}
     </div>
   );
 }

@@ -10,6 +10,9 @@ const tools = [
   { id: 'gks', title: 'ГКС', section: 'kj' },
   { id: 'ks-materials', title: 'КС материалы', section: 'kj' },
   { id: 'sks-cable', title: 'Кабель СКС', section: 'archive' },
+  { id: 'smeta-task', title: 'Задание сметчику', section: 'estimate', chain: 'Спецификация' },
+  { id: 'smeta-sheets', title: 'Оформление СВС', section: 'estimate', chain: 'Спецификация' },
+  { id: 'cost-breakdown', title: 'Раскладка затрат', section: 'estimate' },
 ] as ToolInfo[];
 
 /** Рендерит панель на странице address; список инструментов уже в кэше. */
@@ -43,6 +46,15 @@ describe('Sidebar', () => {
   it('в закрытом разделе остаётся виден открытый инструмент', () => {
     renderSidebar('/archive/tools/sks-cable');
     expect(screen.getByRole('link', { name: 'Кабель СКС' })).not.toHaveClass('hidden');
+  });
+
+  it('связывает линией шаги цепочки, а инструменты без цепочки — нет', () => {
+    renderSidebar('/');
+    const second = screen.getByRole('link', { name: 'Оформление СВС' });
+    expect(second).toHaveAttribute('title', 'Оформление СВС — шаг 2 из 2, «Спецификация»');
+    expect(screen.getAllByTestId('chain-step')).toHaveLength(2);
+    fireEvent.click(screen.getByRole('button', { name: 'Свернуть раздел «Смета»' }));
+    expect(screen.queryByTestId('chain-step')).not.toBeInTheDocument();
   });
 
   it('название ведёт на главную, «КЖ» — отдельный раздел и на главной не отмечен', () => {
