@@ -57,6 +57,15 @@ describe('Sidebar', () => {
     expect(screen.queryByTestId('chain-step')).not.toBeInTheDocument();
   });
 
+  it('в свёрнутой панели связывает шаги цепочки во всплывающем списке', async () => {
+    localStorage.setItem('sidebarCollapsed', 'true');
+    renderSidebar('/');
+    fireEvent.mouseEnter(screen.getByRole('link', { name: 'Смета' }));
+    const second = await screen.findByRole('link', { name: 'Оформление СВС' });
+    expect(second).toHaveAttribute('title', 'Оформление СВС — шаг 2 из 2, «Спецификация»');
+    expect(screen.getAllByTestId('chain-step')).toHaveLength(2);
+  });
+
   it('название ведёт на главную, «КЖ» — отдельный раздел и на главной не отмечен', () => {
     renderSidebar('/');
     expect(screen.getByRole('link', { name: 'Приложение' })).toHaveAttribute('href', '/');

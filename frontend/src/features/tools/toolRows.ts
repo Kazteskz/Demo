@@ -12,6 +12,11 @@ export function toolRows(tools: ToolInfo[]): ToolInfo[][] {
   return rows;
 }
 
+/** Подсказка у шага цепочки в навигации: название, номер шага и цепочка. */
+export function stepTitle(tool: ToolInfo, step: number, steps: number): string {
+  return `${tool.title} — шаг ${step} из ${steps}, «${tool.chain}»`;
+}
+
 /** Инструмент, который идёт в цепочке сразу после toolId; вне цепочки и после последнего шага — undefined. */
 export function nextInChain(tools: ToolInfo[], toolId: string): ToolInfo | undefined {
   const row = toolRows(tools).find((items) => items.some((tool) => tool.id === toolId));
