@@ -84,12 +84,18 @@ def _build(signals: Path, out_dir: Path, cabinets: Path, layout: str = DENSE) ->
 
 def test_wiring_matches_manual_sheets(signals: Path, tmp_path: Path) -> None:
     master = _build(signals, tmp_path, _mapping(tmp_path / "map.xlsx"))["Мастер_сигналов"]
+    assert list(master[0]) == [
+        "Тип места", "Клемма -X300", "Сигнал", "Провод", "Клемма -X1", "Ряд питания", "Клемма питания",
+        "Новый шкаф", "Название шкафа", "Ряд зажимов", "Клемма", "Проверить", "Что проверить", "Старый шкаф",
+        "Старый вход", "Старое реле", "Лист старого проекта", "Номер кабеля", "Тип кабеля", "Жила сигнала",
+        "Жила питания",
+    ]  # fmt: skip
     for cabinet, (power, wires) in REFERENCE.items():
-        rows = [r for r in master if r["New_Cabinet"] == cabinet]
-        found = {r["Wire_Number"]: f"{r['Field_Strip']}:{r['Field_Pin']}" for r in rows}
+        rows = [r for r in master if r["Новый шкаф"] == cabinet]
+        found = {r["Провод"]: f"{r['Ряд зажимов']}:{r['Клемма']}" for r in rows}
         assert {wire: found.get(wire) for wire in wires} == wires, cabinet
-        starts = [r for r in rows if r["Slot_Type"] == "NEW_CABINET"]
-        assert [r["Field_Power_Strip"] for r in starts] == [power], cabinet
+        starts = [r for r in rows if r["Тип места"] == "NEW_CABINET"]
+        assert [r["Ряд питания"] for r in starts] == [power], cabinet
         assert starts[0] is rows[0]
 
 
@@ -97,25 +103,24 @@ def test_every_input_is_accounted_and_slots_are_continuous(signals: Path, tmp_pa
     for layout in (DENSE, WHOLE):
         book = _build(signals, tmp_path, _mapping(tmp_path / "map.xlsx"), layout)
         master = book["Мастер_сигналов"]
-        moved = [r for r in master if r["Slot_Type"] != "RESERVE"]
+        moved = [r for r in master if r["Тип места"] != "RESERVE"]
         assert len(moved) + len(book["Исключённые"]) == 256
         assert len(master) % 8 == 0
-        assert [r["Slot_Index"] for r in master] == [i % 8 + 1 for i in range(len(master))]
-        assert len({r["X300_Pin"] for r in master}) == len(master)
-        taps = [r["X1_Pin"] for r in master if r["X1_Pin"] is not None]
+        assert len({r["Клемма -X300"] for r in master}) == len(master)
+        taps = [r["Клемма -X1"] for r in master if r["Клемма -X1"] is not None]
         assert taps == list(range(1, len(taps) + 1))
         # ЩСН остаётся на своём A8000, внутренние сигналы SAS не переносятся
-        assert not any(str(r["Old_Input"]).startswith("=D00+W12") for r in moved)
-        assert not any("OLM" in str(r["Signal_Text"]) for r in moved)
+        assert not any(str(r["Старый вход"]).startswith("=D00+W12") for r in moved)
+        assert not any("OLM" in str(r["Сигнал"]) for r in moved)
 
 
 @pytest.mark.skipif(not DIRECTORY.exists(), reason="нет справочника шкафов ПС Боран")
 def test_names_from_directory(signals: Path, tmp_path: Path) -> None:
     master = _build(signals, tmp_path, DIRECTORY)["Мастер_сигналов"]
-    names = {r["New_Cabinet"]: r["New_Cab_Desc"] for r in master}
+    names = {r["Новый шкаф"]: r["Название шкафа"] for r in master}
     assert names["=W00+N2"] == "ОПУ. РЩ: ЩПТ СВ"
-    unknown = next(r for r in master if r["New_Cabinet"] == "=K104+U1")
-    assert unknown["Needs_Review"] == "ДА"
+    unknown = next(r for r in master if r["Новый шкаф"] == "=K104+U1")
+    assert unknown["Проверить"] == "ДА"
 
 
 def test_wrong_params_are_explained(signals: Path, tmp_path: Path) -> None:
@@ -140,7 +145,7 @@ def test_eplan_sheets_follow_the_master(signals: Path, tmp_path: Path) -> None:
     assert sheets.name == "ПС Боран. Листы EPLAN.emp"
     master = load_workbook(book)["Мастер_сигналов"]
     header, *rows = master.iter_rows(values_only=True)
-    column = [str(h) for h in header].index("Wire_Number")
+    column = [str(h) for h in header].index("Провод")
     expected = [str(r[column]) for r in rows if r[column]]
     pages = list(ET.parse(sheets).getroot().iter("O4"))
     assert [p.get("A1101") for p in pages] == [str(n) for n in range(33, 33 + len(rows) // 8)]
