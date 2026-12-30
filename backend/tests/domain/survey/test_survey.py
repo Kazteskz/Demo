@@ -4,11 +4,18 @@ from app.core.form_book import FormSheet, Formula
 from app.domain.tools.survey.survey_book import book
 from app.domain.tools.survey.survey_book.extract import extract
 from app.domain.tools.survey.survey_book.names import read_names
-from app.domain.tools.survey.survey_book.page import Kind, Page, Segment, Word, build_page
+from app.domain.tools.survey.survey_book.page import (
+    Kind,
+    Page,
+    Segment,
+    Word,
+    build_page,
+    cabinet_prefix,
+)
 from app.domain.tools.survey.survey_book.rooms import RoomEvidence, RoomFinder, read_lists
 from app.domain.tools.survey.survey_book.rules import SurveyRules, read_en100_directory
 from app.domain.tools.survey.survey_book.text import clean_code, code_key, normalize_text, normalize_word
-from app.domain.tools.survey.survey_split.split import read_book
+from app.domain.tools.survey.survey_split.split import form_values, read_book, split_book
 from app.infra.excel import read_workbook
 from app.tools.survey.common import RULES_PATH, load_rules
 
@@ -389,3 +396,65 @@ def test_clamp_cabinet_named_by_code() -> None:
         "=E40+S0_VT1": "Шкаф зажимов ячейки",  # инженеры называют так, подпись схемы не берётся
         "=D40+SV2": "Шкаф",
     }
+
+
+def test_patch_box_code_in_any_case() -> None:
+    assert [cabinet_prefix(c) for c in ("+A_Patch-C1", "+A_PATCH-C1")] == ["+A_Patch", "+A_PATCH"]
+
+
+def test_unread_panel_and_sensor_without_designation_are_logged() -> None:
+    panel = [_w("=W00+N1", 100, 100), _w("ЩПТ", 100, 110), _w("п.", 100, 120), _w("П-1", 114, 120)]
+    bom = [_w("Ведомость", 500, 760), _w("оборудования", 570, 760), _w("коммуникационных", 660, 760)]
+    bom += [_w("сетей", 780, 760), _w("7KG6000-8EB", 100, 100), _w("15", 300, 100)]
+    pages = [build_page(1, 1143, 802, panel, []), build_page(2, 1143, 802, bom, [])]
+    assert [(e.kind, e.value) for e in extract(pages).log] == [
+        ("Панель не распознана", "=W00+N1: «П-1»"),
+        ("Не распознан", "7KG6000-8EB"),
+    ]
+
+
+def _filled_book() -> dict[str, list[list[object]]]:
+    """Книга с одним терминалом кольца №1, как её прочитает нарезка."""
+    words = _ring_page(1, 1, [("=D02+U1", [("-F610", "7UT613")], "CB-220")])
+    project = extract([build_page(1, 1143, 802, words, _segments(1))])
+    return form_values(book.build_book(project, _rules(), "Тест"))
+
+
+def test_split_summaries_have_values() -> None:
+    sheets = _filled_book()
+    extra: dict[str, object] = {"Присоединение": "=D02+U1", "СЕГМЕНТ": 6, "Число абонентов": 9}
+    header = sheets[book.IEC103][0]
+    sheets[book.IEC103].append([extra.get(str(title)) for title in header])
+    survey, _ = read_book(sheets)
+    assert survey is not None
+    [com] = [f for f in split_book(survey, _rules().limits) if f.name.endswith("COM.xlsx")]
+    totals = {
+        s.name: [[c.value if isinstance(c, Formula) else c for c in r][2] for r in s.summaries[0].rows]
+        for s in com.sheets
+        if isinstance(s, FormSheet)
+    }
+    assert totals == {book.EN100: [1], book.DIGSI: [0, 0], book.IEC103: [0, 0, 0, 0, 0, 9, 9]}
+
+
+def test_split_warns_about_missing_and_repeated_codes() -> None:
+    sheets = _filled_book()
+    cabinets = sheets[book.CABINETS]
+    [source] = [r for r in cabinets if r[3] == "=D02+U1"]
+    cabinets += [list(source), [None, None, None, None, "Новый шкаф"], [99]]
+    _, issues = read_book(sheets)
+    assert [(i.code, i.value, i.row) for i in issues] == [
+        ("book.no_code", "Новый шкаф", len(cabinets) - 1),
+        ("book.repeated_cabinet", "=D02+U1", None),
+    ]
+
+
+def test_en100_row_without_key_warns() -> None:
+    rows = [["Ключ (Модель_HW)", "EN100-Modul"], ["7UT613_EE", "да"], ["", "нет"], ["", ""]]
+    entries, issues = read_en100_directory({"Справочник_EN100": rows})
+    assert entries is not None and len(entries) == 1
+    assert [(i.code, i.row) for i in issues] == [("en100.no_key", 3)]
+
+
+def test_patch_box_room_does_not_depend_on_case() -> None:
+    rooms = [RoomFinder(RoomEvidence(), _rules(), []).find(code).room for code in ("+A_Patch", "+A_PATCH")]
+    assert rooms[0] == rooms[1]

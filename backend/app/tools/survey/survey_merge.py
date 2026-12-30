@@ -9,7 +9,13 @@ from pathlib import Path
 from app.core.filenames import safe_name
 from app.core.issues import Issue, Severity
 from app.domain.kj.text import upper_patch
-from app.domain.tools.survey.survey_merge.merge import Table, check, read_tables, substation
+from app.domain.tools.survey.survey_merge.merge import (
+    Table,
+    check,
+    read_tables,
+    skipped_sheets,
+    substation,
+)
 from app.infra.excel import WorkbookReadError, read_csv, read_workbook, write_table
 from app.tools.base import Params, Prepared, PreparedTool, ToolFile, ToolInfo, ToolInput
 
@@ -95,6 +101,18 @@ class SurveyMergeTool(PreparedTool[MergeData]):
                         file=path.name,
                     )
                 )
+            elif skipped := skipped_sheets(sheets):
+                issues += [
+                    Issue(
+                        severity=Severity.WARNING,
+                        code="merge.no_column",
+                        message="В первых строках листа нет столбца «Присоединение»: лист не сверяется. "
+                        "Верните заголовок.",
+                        file=path.name,
+                        sheet=sheet,
+                    )
+                    for sheet in skipped
+                ]
             tables += found
             if name := substation(path.name, sheets):
                 names.append(name)

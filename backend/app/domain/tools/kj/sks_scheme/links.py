@@ -236,8 +236,14 @@ def analyze(cables: Sequence[Cable], directory: Directory, rules: SchemeRules) -
     return analysis
 
 
+def _address(end: str) -> str:
+    """Последняя строка ячейки «Откуда»/«Куда» для сообщения; пусто — «?»."""
+    return (end.splitlines() or ["?"])[-1] or "?"
+
+
 def issues(analysis: Analysis) -> list[Issue]:
-    """Предупреждения для страницы инструмента: шкафы без описания, нераспознанные марки, «*» и примечание."""
+    """Предупреждения для страницы инструмента: шкафы без описания, кабели без шкафа, нераспознанные
+    марки, «*» и примечание."""
     result: list[Issue] = []
     for node in analysis.nodes.values():
         if node.match is None:
@@ -262,6 +268,17 @@ def issues(analysis: Analysis) -> list[Issue]:
                     value=node.code,
                 )
             )
+    for cable in analysis.no_endpoint:
+        result.append(
+            Issue(
+                severity=Severity.WARNING,
+                code="sks.no_endpoint",
+                message="В «Откуда» или «Куда» нет кода шкафа: на схему кабель не попадёт. Впишите в КЖ "
+                "адрес вида =D00+W1.",
+                column="Номер кабеля",
+                value=f"{cable.number} ({_address(cable.source)} → {_address(cable.target)})",
+            )
+        )
     for cable in analysis.unassigned:
         result.append(
             Issue(

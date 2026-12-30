@@ -101,7 +101,8 @@ def test_real_pdf(tmp_path: Path) -> None:
     assert {i.value for i in prepared.issues if i.code == "sks.unknown_node"} == {
         "=D00+R12", "=X00+OUTSIDE", "=СГП+RP50S_A74",
     }  # fmt: skip
-    assert all(i.code == "sks.unknown_node" for i in prepared.issues)
+    other = [(i.code, (i.value or "").split()[0]) for i in prepared.issues if i.code != "sks.unknown_node"]
+    assert other == [("sks.no_endpoint", "=D00-PS32*")]  # в КЖ у кабеля пусто «Откуда»
     data = prepared.data
     assert data is not None and data.journal is not None
     existing = {f"=D00-WDB{n}" for n in range(101, 115)} | {"=D00-WBT102", "=D00-WBT202"}

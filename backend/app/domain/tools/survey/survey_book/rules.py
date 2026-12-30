@@ -215,7 +215,7 @@ def read_en100_directory(
     и «EN100-Modul», необязательно «Примечание»/«Комментарий». Подходит и вкладка из книги обследования.
 
     Ошибки (справочник не берётся): нет столбцов, нет ни одной записи, один ключ с разной совместимостью.
-    Предупреждения: ключ не по формату (формулы его не найдут), пустая совместимость, повтор ключа.
+    Предупреждения: ключ не по формату (формулы его не найдут), нет ключа или совместимости, повтор ключа.
     """
 
     def issue(
@@ -255,9 +255,12 @@ def read_en100_directory(
     for index in range(header_at + 1, len(rows)):
         row, number = rows[index], index + 1
         key = at(row, key_col).replace(" ", "")
-        if not key:
-            continue
         value = at(row, value_col)
+        if not key:
+            if value:
+                message = "Указана совместимость, но нет ключа: строка не учтена. Впишите ключ."
+                issues.append(issue(Severity.WARNING, "en100.no_key", message, number, value))
+            continue
         if not _EN100_KEY_RE.fullmatch(key):
             issues.append(
                 issue(

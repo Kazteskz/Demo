@@ -496,8 +496,9 @@ class _Reader:
 
     def _judge(self, channel: Channel, wired: bool) -> None:
         """Сигнал, резерв или дубль, и что проверить; wired — к катушке реле подведён провод."""
-        empty = not (channel.text or channel.terminal or channel.link or channel.cabinet)
-        if _SPARE_RE.fullmatch(channel.text) or (empty and not wired):
+        spare = _SPARE_RE.fullmatch(channel.text) is not None
+        circuit = bool(wired or channel.terminal or channel.link or channel.cabinet)
+        if not circuit and (spare or not channel.text):
             channel.kind = Kind.SPARE
             channel.doubts = []
             return
@@ -505,6 +506,8 @@ class _Reader:
             channel.kind = Kind.TWIN
             return
         doubts = channel.doubts
+        if spare:
+            doubts.append(Doubt.SPARE_WIRED)
         if not channel.text:
             doubts.append(Doubt.NO_TEXT)
         if channel.link:

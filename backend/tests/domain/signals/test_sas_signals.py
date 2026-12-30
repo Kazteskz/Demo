@@ -106,6 +106,16 @@ def test_doubtful_signal_is_marked() -> None:
     assert row[1] == "ДА" and Doubt.INVERTED.value in str(row[2])
 
 
+def test_spare_with_wired_relay_is_checked() -> None:
+    sheet = _sheet()
+    texts = [t for t in sheet.page.texts if t.text not in {"ОТКЛ 1SF3", "ШУ1 SAS"}]
+    texts.append(_text("РЕЗЕРВ", 189, 430, 10, vertical=True))
+    page = build_page(1, 1100, 800, [*texts, *sheet.page.stamp], sheet.page.lines)
+    project = extract([SignalPage(page, sheet.circles)])
+    (signal,) = project.of(Kind.SIGNAL)
+    assert (signal.text, signal.terminal, signal.doubts) == ("РЕЗЕРВ", "8", [Doubt.SPARE_WIRED])
+
+
 def test_same_terminal_twice_and_text_without_wire() -> None:
     stray = _text("ОТКЛ F1", 600, 430, 10, vertical=True)
     first, second = _sheet(), _sheet()

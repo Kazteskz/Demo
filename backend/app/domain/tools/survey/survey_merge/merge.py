@@ -23,6 +23,7 @@ DEVICE_SHEETS = {
 KEY = "Присоединение"
 LINE = "Линия"
 _CODE_COLUMNS = (KEY, "Расположение")  # у SIMIAS T шкаф установки — тоже код из «Шкафов»
+_NO_SIGN_RE = re.compile(r"[A-Z]\d{2,3}[A-Za-z]?\+[A-Za-z]\w*")  # код шкафа, у которого забыли «=»
 _HEADER_ROWS = 5  # шапка ищется в первых строках листа
 _SUBSTATION_RE = re.compile(r"^ПС\s+(.+?)(?:\.|\s+(?:EN-100|SIMIAS|REG-DA|COM)\b|$)")
 
@@ -43,6 +44,7 @@ class Table:
     sheet: str
     kind: str
     rows: list[Row]
+    odd: Sequence[Row] = ()  # строки, где код записан без «=» («D02+U1»): в сверку не идут
 
 
 def _title(value: object) -> str:
@@ -62,7 +64,7 @@ def _text(value: object) -> str:
 def read_tables(file: str, sheets: Mapping[str, Sequence[Sequence[object]]]) -> list[Table]:
     """Таблицы файла: листы «Шкафы», «EN-100», «DIGSI», «103», «SIMIAS T», «Оборудование» со столбцом
     «Присоединение». Берутся строки, где в «Присоединении» код шкафа (= или + в начале): так пропускаются
-    пустые строки и сводки под таблицей. Лист без «Присоединения» — пропускается.
+    пустые строки и сводки под таблицей. Лист без «Присоединения» — пропускается (skipped_sheets).
     """
     tables: list[Table] = []
     for sheet, rows in sheets.items():
@@ -76,13 +78,26 @@ def read_tables(file: str, sheets: Mapping[str, Sequence[Sequence[object]]]) -> 
             continue
         header = [_title(v) for v in rows[header_index]]
         data: list[Row] = []
+        odd: list[Row] = []
         for index in range(header_index + 1, len(rows)):
             row = rows[index]
             values = {title: _text(row[col]) for col, title in enumerate(header) if title and col < len(row)}
             if values.get(KEY, "").startswith(("=", "+")):
                 data.append(Row(index + 1, values))
-        tables.append(Table(file, sheet, kind, data))
+            elif _NO_SIGN_RE.fullmatch(clean_code(values.get(KEY, ""))):
+                odd.append(Row(index + 1, values))
+        tables.append(Table(file, sheet, kind, data, odd))
     return tables
+
+
+def skipped_sheets(sheets: Mapping[str, Sequence[Sequence[object]]]) -> list[str]:
+    """Листы обследования, которые сверить нельзя: в первых строках нет столбца «Присоединение»."""
+    return [
+        sheet
+        for sheet, rows in sheets.items()
+        if (sheet == CABINETS or sheet in DEVICE_SHEETS)
+        and not any(KEY in [_title(v) for v in row] for row in rows[:_HEADER_ROWS])
+    ]
 
 
 def substation(file_name: str, sheets: Mapping[str, Sequence[Sequence[object]]]) -> str | None:
@@ -122,6 +137,20 @@ def check(tables: Sequence[Table]) -> list[Issue]:
             )
         ]
     issues: list[Issue] = []
+    issues += [
+        Issue(
+            severity=Severity.WARNING,
+            code="merge.no_sign",
+            message="Код шкафа записан без «=» в начале: строка не сверена. Исправьте код.",
+            file=table.file,
+            sheet=table.sheet,
+            row=row.number,
+            column=KEY,
+            value=row.values[KEY],
+        )
+        for table in tables
+        for row in table.odd
+    ]
     known = {code_key(clean_code(r.values[KEY])) for t in cabinet_tables for r in t.rows}
 
     for table in tables:

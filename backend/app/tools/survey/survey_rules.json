@@ -30,10 +30,10 @@
     {"pattern": "^=D\\d+[a-zA-Z]?\\+S[\\dOV]", "room": "ОРУ-220"},
     {"pattern": "^=E\\d+[a-zA-Z]?\\+S[\\dOV]", "room": "ОРУ-110"},
     {"pattern": "^=H\\d+[a-zA-Z]?\\+S[\\dOV]", "room": "ОРУ-35"},
-    {"pattern": "\\+A\\d*_Patch", "room": "ОПУ"},
-    {"pattern": "\\+B\\d*_Patch", "room": "РЩ-220", "check": true},
-    {"pattern": "\\+C\\d*_Patch", "room": "РЩ-110", "check": true},
-    {"pattern": "\\+D\\d*_Patch", "room": "КРУ-10кВ"}
+    {"pattern": "\\+A\\d*_(?:Patch|PATCH)", "room": "ОПУ"},
+    {"pattern": "\\+B\\d*_(?:Patch|PATCH)", "room": "РЩ-220", "check": true},
+    {"pattern": "\\+C\\d*_(?:Patch|PATCH)", "room": "РЩ-110", "check": true},
+    {"pattern": "\\+D\\d*_(?:Patch|PATCH)", "room": "КРУ-10кВ"}
   ],
   "room_captions": [
     {"pattern": "ОПУ(-\\d+)?([- ]\\d+ ?кВ)?", "room": "ОПУ"},

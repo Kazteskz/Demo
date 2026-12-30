@@ -12,7 +12,7 @@ from enum import StrEnum
 from app.domain.tools.survey.survey_book.text import clean_code, normalize_text
 
 # Код шкафа: функция + место («=D02+U1», «=D01a+U1», «=W00+N52», «=K101+S1»); оптическая коробка «+A_Patch»
-CABINET_RE = re.compile(r"=[A-Z]\d{2,3}[A-Za-z]?\+[A-Za-z][A-Za-z0-9_]*|\+[A-Za-z]\d*_Patch")
+CABINET_RE = re.compile(r"=[A-Z]\d{2,3}[A-Za-z]?\+[A-Za-z][A-Za-z0-9_]*|\+[A-Za-z]\d*_(?:Patch|PATCH)")
 # Штамп — нижняя полоса листа: ниже этой доли высоты страницы
 _STAMP_TOP = 0.92
 _LINE_GAP = 3.5  # слова одной строки текста расходятся по высоте не больше, пт

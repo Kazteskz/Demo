@@ -5,6 +5,7 @@ EN-100 и COM формулы совместимости и сводки лими
 """
 
 import re
+from collections import Counter
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 
@@ -59,6 +60,9 @@ _REQUIRED: dict[str, Sequence[FormColumn]] = {
 _OPTIONAL: dict[str, tuple[str, ...]] = {
     book.SIMEAS: (*(c.title for c in book.SENSOR_RINGS), book.SENSOR_CHECK.title)
 }
+_KEY = "Присоединение"
+# По чему узнать строку без кода: первое заполненное
+_HINTS = ("Номер устройства", "Номер устр. SAS", "Объект", "Линия", "Наименование в SAS", "Примечание")
 _ROOM_TITLES = ("№", "Помещение", "Расшифровка", "Табличка (факт)", "Код ОУ")
 _DIRECTORY_TITLES = ("Ключ (Модель_HW)", "EN100-Modul", "Комментарий")
 
@@ -80,6 +84,19 @@ def _is_summary(row: Sequence[object]) -> bool:
     return bool(row) and clean(row[0]).startswith("№ ") and clean(row[1] if len(row) > 1 else "") == "Сеть"
 
 
+def _needs_code(record: Record) -> bool:
+    """Строка заполнена, а кода шкафа нет. Датчик, которого на объекте нет или который ещё не проверен, не
+    считается: о непроверенном предупреждает _unchecked_sensors."""
+    filled = any(value is not None for title, value in record.items() if title != "№")
+    return filled and not record[_KEY] and record.get(book.SENSOR_CHECK.title) in {None, "есть"}
+
+
+def _hint(record: Record) -> str | None:
+    """По чему узнать строку без кода: шкаф датчика и первое заполненное из _HINTS."""
+    found = next((str(record[title]) for title in _HINTS if record.get(title)), "")
+    return f"{record.get('Расположение') or ''}{found}" or None
+
+
 def _records(rows: Rows, sheet: str, titles: Sequence[str]) -> tuple[list[Record] | None, list[Issue]]:
     """Строки таблицы листа как {заголовок: значение}; пустые строки (резерв) пропускаются."""
     header = {normalize_header(v): i for i, v in enumerate(rows[0])} if rows else {}
@@ -97,7 +114,8 @@ def _records(rows: Rows, sheet: str, titles: Sequence[str]) -> tuple[list[Record
         ]
     titles = [*titles, *(t for t in _OPTIONAL.get(sheet, ()) if normalize_header(t) in header)]
     records: list[Record] = []
-    for row in rows[1:]:
+    issues: list[Issue] = []
+    for number, row in enumerate(rows[1:], start=FIRST_ROW):
         if _is_summary(row):
             break
         record = {
@@ -106,7 +124,20 @@ def _records(rows: Rows, sheet: str, titles: Sequence[str]) -> tuple[list[Record
         }
         if any(v is not None for v in record.values()):
             records.append(record)
-    return records, []
+        if _KEY in record and _needs_code(record):
+            issues.append(
+                Issue(
+                    severity=Severity.WARNING,
+                    code="book.no_code",
+                    sheet=sheet,
+                    row=number,
+                    column=_KEY,
+                    message="Строка заполнена, но в ней нет кода шкафа: линия, объект и название не "
+                    "подставятся, а в «Соответствие шкафов» она не попадёт. Впишите код.",
+                    value=_hint(record),
+                )
+            )
+    return records, issues
 
 
 def read_book(sheets: Mapping[str, Rows]) -> tuple[SurveyBook | None, list[Issue]]:
@@ -151,7 +182,27 @@ def read_book(sheets: Mapping[str, Rows]) -> tuple[SurveyBook | None, list[Issue
             )
         )
     result = SurveyBook(substation, tables)
-    return result, issues + _cross_check(result) + _unnamed(result) + _unchecked_sensors(result)
+    return result, issues + _cross_check(result) + _repeated(result) + _unnamed(result) + _unchecked_sensors(
+        result
+    )
+
+
+def _repeated(survey: SurveyBook) -> list[Issue]:
+    """Шкафы, записанные в «Шкафы» несколько раз: формулы остальных листов берут первую строку."""
+    codes = [str(r[_KEY]) for r in survey.tables[book.CABINETS] if r[_KEY]]
+    counts = Counter(map(code_key, codes))
+    return [
+        Issue(
+            severity=Severity.WARNING,
+            code="book.repeated_cabinet",
+            sheet=book.CABINETS,
+            column=_KEY,
+            message="Шкаф записан несколько раз: линия и объект для остальных листов берутся из первой "
+            "строки. Оставьте одну.",
+            value=code,
+        )
+        for code in {code_key(c): c for c in codes if counts[code_key(c)] > 1}.values()
+    ]
 
 
 def _unnamed(survey: SurveyBook) -> list[Issue]:
@@ -365,9 +416,22 @@ def _names_file(survey: SurveyBook, name: str) -> OutputFile:
     return OutputFile(name, [notes, _rooms_sheet(survey), _sheet(book.CABINETS, columns, records)])
 
 
-def _limit_rows(label: str, numbers: Sequence[int], count: str, limit: int | None) -> list[list[FormCell]]:
-    """Строки сводки: номер, подпись, формула подсчёта (count с «{n}»), лимит."""
-    return [[n, label, Formula(count.format(n=n), 0), limit] for n in numbers]
+def _limit_rows(
+    label: str, numbers: Sequence[int], count: str, limit: int | None, counted: Mapping[int, int]
+) -> list[list[FormCell]]:
+    """Строки сводки: номер, подпись, формула подсчёта (count с «{n}»), лимит. counted — готовые значения: их
+    видно в просмотре на сайте и в защищённом режиме Excel, где формулы не пересчитываются."""
+    return [[n, label, Formula(count.format(n=n), counted.get(n, 0)), limit] for n in numbers]
+
+
+def _count(records: Sequence[Record], column: str, weight: str | None = None) -> Counter[int]:
+    """Сколько строк (или сумма столбца weight) приходится на каждый номер кольца или сегмента."""
+    result: Counter[int] = Counter()
+    for record in records:
+        number, value = record.get(column), record.get(weight) if weight else 1
+        if isinstance(number, int) and isinstance(value, int):
+            result[number] += value
+    return result
 
 
 def _numbers(records: Sequence[Record], column: str) -> list[int]:
@@ -403,6 +467,7 @@ def _com_file(survey: SurveyBook, name: str, limits: Limits) -> OutputFile:
             _numbers(en, "Кольцо"),
             f"=COUNTIF($H${FIRST_ROW}:$H${last_en},{{n}})",
             limits.en100_ring,
+            _count(en, "Кольцо"),
         ),
         limit_check=(2, 3),
     )
@@ -417,24 +482,32 @@ def _com_file(survey: SurveyBook, name: str, limits: Limits) -> OutputFile:
                 _numbers(digsi, "СЕГМЕНТ"),
                 f"=COUNTIF({d_range},{{n}})",
                 limits.digsi_segment,
+                _count(digsi, "СЕГМЕНТ"),
             ),
-            [None, "Всего в сети", Formula(f"=COUNT({d_range})", 0), limits.digsi_total],
+            [
+                None,
+                "Всего в сети",
+                Formula(f"=COUNT({d_range})", _count(digsi, "СЕГМЕНТ").total()),
+                limits.digsi_total,
+            ],
         ],
         limit_check=(2, 3),
     )
     iec = survey.tables[book.IEC103]
     last_i = FIRST_ROW + len(iec) - 1
     seg, cnt = f"$J${FIRST_ROW}:$J${last_i}", f"$K${FIRST_ROW}:$K${last_i}"
+    total = sum(v for r in iec if isinstance(v := r["Число абонентов"], int))
     iec_summary = Summary(
         head,
         [
             *_limit_rows(
                 "Сегмент МЭК-103",
-                range(1, book.IEC103_SEGMENTS + 1),
+                range(1, max(book.IEC103_SEGMENTS, *_numbers(iec, "СЕГМЕНТ")) + 1),
                 f"=SUMIF({seg},{{n}},{cnt})",
                 limits.iec103_segment,
+                _count(iec, "СЕГМЕНТ", "Число абонентов"),
             ),
-            [None, "Всего", Formula(f"=SUM({cnt})", 0), None],
+            [None, "Всего", Formula(f"=SUM({cnt})", total), None],
         ],
         limit_check=(2, 3),
     )

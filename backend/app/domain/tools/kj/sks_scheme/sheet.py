@@ -15,10 +15,12 @@ from app.domain.tools.kj.sks_scheme.journal import (
     Journal,
     JournalCable,
     cable_number,
+    clean_cores,
     duplicate_issues,
     group_by_units,
     header_text,
     parse_length,
+    unnumbered_issue,
 )
 from app.domain.tools.kj.sks_scheme.links import Cable, is_dismantled
 
@@ -55,7 +57,7 @@ def from_journal(cable: JournalCable) -> Cable:
 
 
 def _optional_columns(header: Rows) -> dict[str, int]:
-    """Необязательные столбцы, найденные в строках шапки."""
+    """Необязательные столбцы, найденные в строках шапки (без строк-названий над ней: «Проект ПС …»)."""
     columns: dict[str, int] = {}
     for key, starts in _OPTIONAL.items():
         for start in starts:
@@ -78,7 +80,9 @@ def read_sheet(rows: Rows, sheet: str, rules: MountGroups) -> tuple[Journal | No
         return None, issues
     # Шапка бывает в две строки («проект» и «факт» под «Длина (м)»): смотрим до первой строки с кабелем
     first = next((index for index, _ in cable_rows(rows, layout)), len(rows))
-    columns = layout.columns | _optional_columns(header[:first])
+    number = layout.columns["number"]
+    top = next((i for i, row in enumerate(header) if cell(row, number) in _COLUMNS["number"]), 0)
+    columns = layout.columns | _optional_columns(header[top:first])
 
     def value(row: Sequence[object], key: str) -> str:
         """Текст ячейки столбца key; столбца нет — пусто."""
@@ -96,12 +100,16 @@ def read_sheet(rows: Rows, sheet: str, rules: MountGroups) -> tuple[Journal | No
             link, link_issues = rest.add(value(row, "from"), value(row, "to"))
             cables += [(unit, link)] if link else []
             issues += link_issues
+        if not number and (value(row, "from") or value(row, "to")):
+            issues += unnumbered_issue(
+                *(value(row, key) for key in ("brand", "length", "from", "to")), row=index + 1
+            )
         if not number or not (value(row, "from") or value(row, "to") or value(row, "brand")):
             continue  # строка-продолжение или заголовок группы в столбце номера
         cable = JournalCable(
             number=number,
             brand=value(row, "brand"),
-            cores=value(row, "cores"),
+            cores=clean_cores(value(row, "cores")),
             used=value(row, "used"),
             source=value(row, "from"),
             target=value(row, "to"),

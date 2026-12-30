@@ -456,7 +456,7 @@ IEC103_COLUMNS = (
     FormColumn("Закуп 103F", 11, M, choices=PURCHASE),
     FormColumn("Примечание", 24, M),
 )
-IEC103_SEGMENTS = 5
+IEC103_SEGMENTS = 5  # строк в сводке; колец датчиков больше — строк столько же, сколько колец
 
 
 def _sensor_segment(sensor: Simeas, project: Project) -> FormCell:
@@ -516,6 +516,7 @@ def _iec103(project: Project, look: _Lookup, rules: SurveyRules) -> FormSheet:
             filled[r[9].value if isinstance(r[9], Formula) else r[9]] += r[10]
     last = _last(rows)
     segments, counts = f"$J${FIRST_ROW}:$J${last}", f"$K${FIRST_ROW}:$K${last}"
+    used = [n for n in filled if isinstance(n, int)]
     summary = Summary(
         ("№ сегмента", "Сеть", "Абонентов", "Лимит"),
         [
@@ -526,7 +527,7 @@ def _iec103(project: Project, look: _Lookup, rules: SurveyRules) -> FormSheet:
                     Formula(f"=SUMIF({segments},{n},{counts})", filled[n]),
                     rules.limits.iec103_segment,
                 ]
-                for n in range(1, IEC103_SEGMENTS + 1)
+                for n in range(1, max(IEC103_SEGMENTS, *used, 0) + 1)
             ),
             [
                 None,

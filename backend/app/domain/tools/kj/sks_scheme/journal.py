@@ -137,7 +137,8 @@ def parse_length(value: str) -> float | str | None:
 def _layout(table: Sequence[Sequence[str]]) -> tuple[dict[str, int], int] | None:
     """Столбцы таблицы КЖ по первой строке шапки и индекс первой строки данных; None — это не таблица КЖ.
 
-    Данные начинаются после строки с «Проектная» (вторая строка шапки), без неё — со второй строки.
+    Данные начинаются после строки с «Проектная» (вторая строка шапки), без неё — со второй строки. Строка с
+    номером кабеля — уже данные, даже если её примечание начинается с «Проект».
     """
     if not table:
         return None
@@ -151,9 +152,17 @@ def _layout(table: Sequence[Sequence[str]]) -> tuple[dict[str, int], int] | None
         return None
     start = 1
     for index, row in enumerate(table[:3]):
+        if index and re.search(r"\d", _cell(row, columns, "number")):
+            break
         if any(header_text(cell).startswith("проект") for cell in row):
             start = index + 1
     return columns, start
+
+
+def clean_cores(value: str) -> str:
+    """Жильность; «x» вместо неё («нет данных» у EPLAN) — пусто."""
+    text = clean_text(value)
+    return "" if text.lower() in _PLACEHOLDER else text
 
 
 def _cell(row: Sequence[str], columns: dict[str, int], key: str, shift: int = 0) -> str:
@@ -180,12 +189,27 @@ def duplicate_issues(cables: Sequence[JournalCable]) -> list[Issue]:
         _issue(
             Severity.WARNING,
             "kj.duplicate",
-            f"Номер кабеля встречается в журнале {count} раза: в Excel попадут все строки, проверьте их.",
+            "Номер кабеля встречается в журнале несколько раз: в Excel попадут все строки, проверьте их.",
             number,
         )
         for number, count in Counter(c.number for c in cables).items()
         if count > 1
     ]
+
+
+def unnumbered_issue(
+    brand: str, length: str, source: str, target: str, *, row: int | None = None
+) -> list[Issue]:
+    """Предупреждение о строке без номера, в которой есть марка или длина: похоже на кабель, у которого забыли
+    номер. У обычной строки-продолжения их нет — тогда список пуст."""
+    if clean_cores(brand) == "" and clean_cores(length) == "":
+        return []
+    message = (
+        "В строке нет номера кабеля, но указаны марка или длина: она считается продолжением предыдущего "
+        "кабеля и отдельным кабелем в результат не попадёт. Если это кабель, впишите его номер в КЖ."
+    )
+    value = f"{clean_text(brand) or '?'}: {clean_text(source) or '?'} → {clean_text(target) or '?'}"
+    return [_issue(Severity.WARNING, "kj.no_number", message, value).model_copy(update={"row": row})]
 
 
 class Continuations:
@@ -266,12 +290,14 @@ def read_cables(pages: Sequence[PageTables]) -> tuple[list[JournalCable], list[I
                         link, link_issues = rest.add(*ends)
                         cables += [link] if link else []
                         issues += link_issues
+                    issues += unnumbered_issue(
+                        *(_cell(row, columns, key) for key in ("brand", "length", "from", "to"))
+                    )
                     continue
-                cores = clean_text(_cell(row, columns, "cores"))
                 cable = JournalCable(
                     number=number,
                     brand=clean_text(_cell(row, columns, "brand")),
-                    cores="" if cores.lower() in _PLACEHOLDER else cores,
+                    cores=clean_cores(_cell(row, columns, "cores")),
                     used=clean_text(_cell(row, columns, "used")),
                     source=clean_text(_cell(row, columns, "from")),
                     target=clean_text(_cell(row, columns, "to")),

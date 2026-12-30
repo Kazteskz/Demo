@@ -573,6 +573,7 @@ def _panels(project: Project, pages: Sequence[Page]) -> None:
     """
     found: dict[str, Counter[str]] = {}
     names: dict[str, str] = {}
+    unread: dict[str, tuple[str, str, Page]] = {}  # панель есть, но записана необычно: «п. П-1»
     for page in pages:
         for word in page.words:
             mark = _PANEL_MARK_RE.fullmatch(word.text)
@@ -582,8 +583,6 @@ def _panels(project: Project, pages: Sequence[Page]) -> None:
             if not panel:
                 after = [w for w in page.words if abs(w.cy - word.cy) < 2 and 0 < w.x0 - word.x1 <= 8]
                 panel = min(after, key=lambda w: w.x0).text if after else ""
-            if not _PANEL_VALUE_RE.fullmatch(panel):
-                continue
             codes = [
                 (w, code)
                 for w in page.words
@@ -594,6 +593,10 @@ def _panels(project: Project, pages: Sequence[Page]) -> None:
             if not codes:
                 continue
             code_word, code = max(codes, key=lambda c: c[0].top)
+            if not _PANEL_VALUE_RE.fullmatch(panel):
+                if panel:
+                    unread.setdefault(code_key(code), (code, panel, page))
+                continue
             info = _info(project, code)
             info.pages.add(page.number)
             found.setdefault(code_key(code), Counter())[_panel_name(panel)] += 1
@@ -611,6 +614,16 @@ def _panels(project: Project, pages: Sequence[Page]) -> None:
             )
     for key, counter in found.items():
         _fill(project.cabinets[key], panel=counter.most_common(1)[0][0], sas_name=names.get(key, ""))
+    project.log += [
+        Event(
+            page.label,
+            "Панель не распознана",
+            f"{code}: «{panel}»",
+            "Номер панели записан необычно и в книгу не попал: впишите его в «Шкафы».",
+        )
+        for key, (code, panel, page) in unread.items()
+        if key not in project.cabinets or not project.cabinets[key].panel
+    ]
 
 
 def _bom_check(project: Project, pages: Sequence[Page]) -> None:
@@ -629,6 +642,16 @@ def _bom_check(project: Project, pages: Sequence[Page]) -> None:
             ref = next((clean_code(w.text) for w in row if cabinet_prefix(w.text) and "-P" in w.text), None)
             if ref:
                 bom[code_key(ref)] = (ref, word.text, page)
+            else:
+                project.log.append(
+                    Event(
+                        page.label,
+                        "Не распознан",
+                        word.text,
+                        "В строке ведомости оборудования нет обозначения датчика (=D00+N52-P1), со схемами "
+                        "она не сверена: проверьте этот датчик вручную.",
+                    )
+                )
     if not bom:
         return
     schemes = {code_key(f"{s.location}{s.device}"): s for s in project.simeas}

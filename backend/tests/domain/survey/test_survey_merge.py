@@ -1,4 +1,9 @@
-from app.domain.tools.survey.survey_merge.merge import check, read_tables, substation
+from app.domain.tools.survey.survey_merge.merge import (
+    check,
+    read_tables,
+    skipped_sheets,
+    substation,
+)
 
 CABINETS = [
     ["№", "Номер панели", "Помещение", "Присоединение", "Линия"],
@@ -57,3 +62,10 @@ def test_cabinet_lists_differ_and_no_cabinets() -> None:
     assert [(i.code, i.file, i.value) for i in issues] == [("merge.cabinet_missing", "B", "=D02+U1")]
     [error] = check(read_tables("B", {"EN-100": EN100}))
     assert error.code == "merge.no_cabinets" and error.severity == "error"
+
+
+def test_code_without_sign_and_sheet_without_header() -> None:
+    en100 = [*EN100[:2], [2, "D02+U1", "", "-F610"], ["№ кольца", "Сеть"], [1, "Кольцо EN-100"]]
+    tables = read_tables("A", {"Шкафы": CABINETS, "EN-100": en100})
+    assert [(i.code, i.value, i.row) for i in check(tables)] == [("merge.no_sign", "D02+U1", 3)]
+    assert skipped_sheets({"Шкафы": CABINETS, "DIGSI": [["№", "Код"]], "Прочее": []}) == ["DIGSI"]

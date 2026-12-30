@@ -302,3 +302,16 @@ def test_cell_room_in_cabinet_names() -> None:
     assert name("=K10+U1-X1", other) == "=K10+U1-X1"  # секционный выключатель — в релейном щите
     assert name("=X00+W1-X1", other) == "=X00+W1-X1"
     assert name("Моё название\n=K102+S1", other) == "Моё название\n=K102+S1"
+
+
+def test_note_starting_with_project_is_not_a_header() -> None:
+    noted = [*row("(=D00-W1*)")[:-1], "Проект ТН"]
+    assert [c.number for c in read_cables([page(noted, row("(=D00-W2*)"))])[0]] == ["=D00-W1*", "=D00-W2*"]
+    single = PageTables(1, True, [[HEADER[0], row("(=D00-W1*)"), noted]])  # шапка в одну строку
+    assert len(read_cables([single])[0]) == 2
+
+
+def test_cable_without_number_warns() -> None:
+    cables, issues = read_cables([page(row("(=D00-W1*)"), row(""), continuation("=X00+W1-X2"))])
+    assert len(cables) == 1
+    assert [(i.code, i.value) for i in issues] == [("kj.no_number", "NYCY: =X00+W1-X1 → =W00+N2-X1")]

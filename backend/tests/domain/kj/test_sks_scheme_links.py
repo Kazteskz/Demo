@@ -144,6 +144,7 @@ def test_analyze_intra_bundles_and_balance() -> None:
     assert a.on_schemes() + len(a.intra) + len(a.no_endpoint) == a.total
     assert {i.code: i.value for i in issues(a)} == {
         "sks.unknown_node": "=H02A+U1",
+        "sks.no_endpoint": "=D00-PS32* (? → =X00+W3-SAC2)",
         "sks.unassigned": "=HRS-03*: 509427",
     }
     assert [code for code, _, _ in autofixes(a)] == ["=X00+B_PATCH"]
@@ -395,3 +396,28 @@ def test_sheet_second_link_in_continuation() -> None:
 
 def test_natural_key_with_superscript() -> None:
     assert natural_key("²") == ("²",)  # для isdigit это цифра, а для int — нет
+
+
+def test_cable_without_cabinet_is_reported() -> None:
+    cables = [cable("=D00-W1*", "=X00+W1-X1", ""), cable("=D00-W2*", "=X00+W1-X1", "=X00+W2-X1")]
+    analysis = analyze(cables, directory(), RULES)
+    found = [i for i in issues(analysis) if i.code == "sks.no_endpoint"]
+    assert [i.value for i in found] == ["=D00-W1* (=X00+W1-X1 → ?)"]
+    [listed] = [s for s in build_report(analysis) if s.sheet == "Без шкафа"]
+    assert [r[0] for r in listed.rows] == ["=D00-W1*"]
+
+
+def test_sheet_title_above_header_is_not_a_column() -> None:
+    header = ["Номер кабеля", "Тип кабеля", "Жильность", "Откуда", "Куда", "Длина (м)", "Примечание"]
+    ends = ["=X00+W1-X1", "=X00+W2-X1"]
+    rows = [
+        ["Проект ПС Боран"],
+        header,
+        ["=D00-W1*", "NYCY", "x", *ends, 20, "Вновь"],
+        ["", "NYCY", "7x1,5", *ends, 30, ""],
+    ]
+    journal, problems = read_sheet(rows, "КЖ", GROUPS)
+    assert journal is not None
+    [(_, [found])] = journal.groups
+    assert (found.length, found.cores) == (20, "")
+    assert [(i.code, i.row) for i in problems] == [("kj.no_number", 4)]
