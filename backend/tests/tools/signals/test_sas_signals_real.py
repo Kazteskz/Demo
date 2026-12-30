@@ -59,7 +59,10 @@ def book(
     """Листы готовой книги строками по заголовкам."""
     tool, files = SasSignalsTool(), {"pdf": ToolFile(SAS)}
     assert prepared.data is not None
-    assert prepared.defaults == {"substation": "Буран"}  # так написано в штампе
+    assert prepared.defaults == {
+        "substation": "Буран",  # так написано в штампе
+        "cabinets": "=D00+W1, =D00+W2, +S0_VT, =D00+W3",
+    }
     out_dir = tmp_path_factory.mktemp("signals")
     (path,) = tool.produce(prepared.data, files, out_dir, {"substation": "Боран"})
     assert path.name == "ПС Боран. Сигналы из SAS.xlsx"
@@ -121,6 +124,13 @@ def test_unused_cabinets_stay(prepared: Prepared[SignalProject], tmp_path: Path)
     assert isinstance(outputs, Outputs)
     # 32 из шкафов ТН и 4 из =D00+W3
     assert [i.code for i in outputs.issues] == ["sas_signals.stay_cabinet"] * 36
+    # Шкафы старых контроллеров из PDF только показаны в форме: их сигналы уже отмечены по схеме
+    before = [c.stay for c in prepared.data.channels]
+    same = SasSignalsTool().produce(
+        prepared.data, {"pdf": ToolFile(SAS)}, tmp_path, {**params, "cabinets": prepared.defaults["cabinets"]}
+    )
+    assert isinstance(same, Outputs) and len(same.issues) == 36
+    assert [c.stay for c in prepared.data.channels] == before
 
 
 def test_every_input_is_accounted(book: dict[str, list[dict[str, object]]]) -> None:

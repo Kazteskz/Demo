@@ -16,6 +16,7 @@ from app.domain.tools.signals.sas_signals.transfer import (
     DEFAULT_CABINETS,
     DEFAULT_STOP_WORDS,
     mark_by_form,
+    suggest_cabinets,
 )
 from app.domain.tools.signals.sas_signals.wires import Circle, Wire
 from app.infra.excel import write_form_book
@@ -89,7 +90,8 @@ class SasSignalsTool(PreparedTool[SignalProject]):
                 key="cabinets",
                 title="Шкафы без переноса",
                 description="Коды шкафов или их части через запятую: сигналы из них получат «НЕТ» в столбце "
-                "«Переносить». «+S0_VT» — шкафы ТН на ОРУ: ТН управляются из нового шкафа ТН, а не из "
+                "«Переносить». Шкафы старых контроллеров («=D00+W1») подставляются из PDF: их сигналы "
+                "внутренние. «+S0_VT» — шкафы ТН на ОРУ: ТН управляются из нового шкафа ТН, а не из "
                 "центрального; «=D00+W3» демонтируется или на консервации. Поле можно очистить.",
                 type="text",
                 required=False,
@@ -128,7 +130,9 @@ class SasSignalsTool(PreparedTool[SignalProject]):
                 "узнать. Выгрузите PDF из EPLAN заново."
             )
             return Prepared([_error("sas_signals.broken_text", message)])
-        defaults: Params = {"substation": project.substation} if project.substation else {}
+        defaults: Params = {"cabinets": suggest_cabinets(project.channels)}
+        if project.substation:
+            defaults["substation"] = project.substation
         return Prepared(report.issues(project), project, defaults)
 
     def produce(

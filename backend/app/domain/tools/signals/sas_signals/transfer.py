@@ -40,6 +40,12 @@ def racks_of(channels: Sequence[Channel]) -> set[str]:
     return {_cabinet(c.module) for c in channels if not _A8000_RE.match(c.model)} - {""}
 
 
+def suggest_cabinets(channels: Sequence[Channel]) -> str:
+    """Шкафы без переноса для формы: шкафы старых контроллеров из проекта («=D00+W1») и общие для всех ПС."""
+    common = [part.strip() for part in DEFAULT_CABINETS.split(",")]
+    return ", ".join(dict.fromkeys([*sorted(racks_of(channels)), *common]))
+
+
 def is_control_supply(text: str) -> bool:
     """Сигнал «Потеря опер. тока управ.»."""
     return bool(_CONTROL_SUPPLY_RE.search(text))
