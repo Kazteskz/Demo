@@ -1,6 +1,7 @@
 /** Разделы приложения: адрес, название и значок в навигации, заголовок и пояснение на странице раздела. */
 import {
   CalculatorOutlined,
+  FileSearchOutlined,
   InboxOutlined,
   NodeIndexOutlined,
   SolutionOutlined,
@@ -49,6 +50,13 @@ export const SECTIONS: Record<ToolSection, Section> = {
     title: 'Сигналы',
     description:
       'Перевод наименований сигналов и перенос сигналов из старого проекта SICAM SAS в новый проект EPLAN.',
+  },
+  review: {
+    path: '/review',
+    label: 'Проверка',
+    icon: FileSearchOutlined,
+    title: 'Проверка',
+    description: 'Поиск ошибок в готовом томе проекта перед выдачей.',
   },
   archive: {
     path: '/archive',

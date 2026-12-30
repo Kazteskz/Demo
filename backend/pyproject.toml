@@ -18,6 +18,7 @@ dependencies = [
     "ezdxf>=1.4.5",
     "reportlab>=5.1.3",
     "pillow>=13.0.0",
+    "pymorphy3>=2.0.6",
 ]
 
 [dependency-groups]
@@ -75,6 +76,7 @@ forbidden_modules = [
     "reportlab",
     "PIL",
     "ezdxf",
+    "pymorphy3",
     "sqlalchemy",
     "fastapi",
 ]
@@ -88,10 +90,10 @@ forbidden_modules = ["openpyxl", "python_calamine", "xlsxwriter"]
 allow_indirect_imports = true
 
 [[tool.importlinter.contracts]]
-name = "PDF, DXF и картинки — только в infra.pdf, infra.dxf и infra.images"
+name = "PDF, DXF, картинки и словарь — только в infra"
 type = "forbidden"
 source_modules = ["app.api", "app.services", "app.tools", "app.core"]
-forbidden_modules = ["pdfplumber", "pdfminer", "pypdfium2", "reportlab", "PIL", "ezdxf"]
+forbidden_modules = ["pdfplumber", "pdfminer", "pypdfium2", "reportlab", "PIL", "ezdxf", "pymorphy3"]
 allow_indirect_imports = true
 
 [[tool.importlinter.contracts]]

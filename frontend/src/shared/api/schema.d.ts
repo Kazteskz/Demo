@@ -732,7 +732,7 @@ export interface components {
          * @description Описание инструмента, по которому фронтенд строит его страницу.
          *
          *     section — раздел в шапке («kj» — КЖ, «estimate» — Смета, «survey» — Обследование,
-         *     «signals» — Сигналы, «archive» — Архив: прежние инструменты, код — в папке kj);
+         *     «signals» — Сигналы, «review» — Проверка, «archive» — Архив: прежние инструменты, код — в папке kj);
          *     params — поля перед запуском; accent — цвет значка карточки (None — синий);
          *     summary — одна строка для карточки (полное description — на странице инструмента); icon — её значок;
          *     chain — название цепочки: результат одного инструмента идёт на вход следующего, на странице раздела у неё
@@ -755,7 +755,7 @@ export interface components {
              * @default kj
              * @enum {string}
              */
-            section: "kj" | "estimate" | "survey" | "signals" | "archive";
+            section: "kj" | "estimate" | "survey" | "signals" | "review" | "archive";
             /** Inputs */
             inputs: components["schemas"]["ToolInput"][];
             /**

@@ -45,7 +45,7 @@ class FormColumn:
     choices — выпадающий список: значения или ссылка на диапазон («='Помещения'!$B$2:$B$20»); ввод не
     из списка разрешён после предупреждения. alert — значения, при которых ячейка краснеет; alert_text —
     краснеет, если содержит этот текст. alert_row — при значении из alert краснеет вся строка таблицы, а при
-    построении — и ярлык листа. hidden — скрыт.
+    построении — и ярлык листа. hidden — скрыт. wrap — перенос длинного текста по строкам.
     """
 
     title: str
@@ -58,6 +58,7 @@ class FormColumn:
     hidden: bool = False
     alert_text: str = ""
     alert_row: bool = False
+    wrap: bool = False
 
 
 @dataclass(frozen=True)

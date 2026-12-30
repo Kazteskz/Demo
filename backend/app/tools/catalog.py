@@ -14,6 +14,7 @@ from app.tools.kj.ks_materials import KsMaterialsTool
 from app.tools.kj.sks_cable import SksCableTool
 from app.tools.kj.sks_scheme import SksSchemeTool
 from app.tools.registry import all_tools, register
+from app.tools.review.project_check import ProjectCheckTool
 from app.tools.signals.sas_signals import SasSignalsTool
 from app.tools.signals.signal_master import SignalMasterTool
 from app.tools.signals.signals import SignalsTool
@@ -46,3 +47,4 @@ def register_all() -> None:
     register(SignalsTool())
     register(SasSignalsTool())
     register(SignalMasterTool())
+    register(ProjectCheckTool())

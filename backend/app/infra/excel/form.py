@@ -39,17 +39,20 @@ class _Formats:
             for fill, color in COLORS.items()
         }
         self.cell = {
-            (fill, text): workbook.add_format(
-                base | {"bg_color": color} | ({"num_format": "@"} if text else {})
+            (fill, text, wrap): workbook.add_format(
+                base
+                | ({"bg_color": COLORS[fill]} if fill else {})
+                | ({"num_format": "@"} if text else {})
+                | ({"text_wrap": True} if wrap else {})
             )
-            for fill, color in COLORS.items()
+            for fill in (*COLORS, None)
             for text in (False, True)
+            for wrap in (False, True)
         }
         self.plain = workbook.add_format(base)
         self.plain_header = workbook.add_format(
             base | {"bold": True, "text_wrap": True, "align": "center", "bg_color": "#D9E1F2"}
         )
-        self.plain_text = workbook.add_format(base | {"num_format": "@"})
         self.bold = workbook.add_format(base | {"bold": True})
         self.alert = workbook.add_format(_ALERT)
         # Первая строка группы: те же ячейки с толстой линией сверху (ключ — цвет, None — без цвета; текст)
@@ -115,17 +118,17 @@ def _form_sheet(workbook: Workbook, form: FormSheet, formats: _Formats) -> None:
         sheet.set_column(col, col, column.width, None, options)
         if form.colored:
             sheet.write_string(0, col, column.title, formats.header[column.fill])
-            fmt = formats.cell[(column.fill, column.text)]
+            fmt = formats.cell[(column.fill, column.text, column.wrap)]
         else:
             sheet.write_string(0, col, column.title, formats.plain_header)
-            fmt = formats.plain_text if column.text else formats.plain
+            fmt = formats.cell[(None, column.text, column.wrap)]
         for row in range(top, last + 1):
             index = row - top
             value = form.rows[index][col] if index < len(form.rows) and col < len(form.rows[index]) else None
             if value is None and column.formula:
                 value = Formula(column.formula.format(r=row + 1))
             row_fill = form.row_fills[index] if index < len(form.row_fills) else None
-            row_fmt = formats.cell[(row_fill, column.text)] if row_fill is not None else fmt
+            row_fmt = formats.cell[(row_fill, column.text, column.wrap)] if row_fill is not None else fmt
             group = formats.group[(row_fill or (column.fill if form.colored else None), column.text)]
             _write(sheet, row, col, value, group if index in form.breaks else row_fmt)
         if column.choices is not None:
