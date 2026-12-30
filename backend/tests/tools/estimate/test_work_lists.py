@@ -9,6 +9,7 @@ from pathlib import Path
 
 import pdfplumber
 import pytest
+from openpyxl import load_workbook
 
 from app.core.form_book import Fill, FormCell, FormColumn, FormSheet
 from app.domain.tools.estimate.smeta_sheets.listing import COLUMNS
@@ -162,6 +163,8 @@ def test_form_values_win_and_sheets_are_printed(tmp_path: Path) -> None:
     qa = read_workbook(outputs[0])["QA_Сверка"]
     assert [row[7] for row in qa[1:] if row[7]] == ["Изменено в форме, по расчёту 28"]
 
+    setup = load_workbook(outputs[0])["Listing"].page_setup
+    assert (setup.paperSize, setup.orientation) == (8, "landscape")
     sheets = WorkSheetsTool()
     listing = {"listing": ToolFile(outputs[0])}
     checked = sheets.prepare(listing)
@@ -170,7 +173,7 @@ def test_form_values_win_and_sheets_are_printed(tmp_path: Path) -> None:
     xlsx, pdf = sheets.run(listing, tmp_path, _params(sheets, checked.defaults, **stamp))
     assert (xlsx.name, pdf.name) == ("1-2-ВР.xlsx", "1-2-ВР.pdf")
     with pdfplumber.open(pdf) as document:
-        assert {(round(p.width), round(p.height)) for p in document.pages} == {(595, 842)}
+        assert {(round(p.width), round(p.height)) for p in document.pages} == {(1191, 842)}
         words = {w["text"] for p in document.pages for w in p.extract_words()}
     assert {"1/2-ВР", "640", "12,5", "Модернизация"} <= words
 

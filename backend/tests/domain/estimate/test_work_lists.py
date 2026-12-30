@@ -173,7 +173,7 @@ def test_listing_is_renumbered() -> None:
     ]
 
 
-def test_a4_sheets_do_not_overlap() -> None:
+def test_a3_sheets_do_not_overlap() -> None:
     empty = Person("", "")
     people = (Person("Разраб.", "Иванов", "developer"), empty, empty, empty, empty, empty)
     stamp = Stamp("1/2-ВР", "Проект", "ПС", "Ведомость", "РП", "ТОО", "16.03.2026", people)

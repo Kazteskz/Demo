@@ -89,6 +89,7 @@ class FormSheet:
     breaks: frozenset[int] = frozenset()  # строки данных (с 0), над которыми толстая линия: новая группа
     row_fills: Sequence[Fill | None] = ()  # цвет строк данных целиком (None — цвет столбцов)
     colored: bool = True  # False — без цветов происхождения: шапка и ячейки как в файлах заказчика
+    print_a3: bool = False  # печать на А3 (альбомная) по ширине листа, шапка — на каждой странице
 
     @property
     def last_row(self) -> int:

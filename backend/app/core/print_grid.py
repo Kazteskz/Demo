@@ -60,15 +60,11 @@ class GridImage:
 
 @dataclass(frozen=True)
 class GridFormat:
-    """Сетка листа: ширины столбцов в пикселях Excel, число строк и их общая высота в пунктах.
-
-    paper — бумага: А3 печатается альбомной, А4 — книжной.
-    """
+    """Сетка листа А3: ширины столбцов в пикселях Excel, число строк и их общая высота в пунктах."""
 
     columns: tuple[int, ...]
     rows: int
     row_height: float
-    paper: Literal["A3", "A4"] = "A3"
 
 
 @dataclass(frozen=True)

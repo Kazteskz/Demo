@@ -55,7 +55,7 @@ def build_book(
         qa.append([None, _SKIPPED, row.name, row.mark, row.unit, _cell(row.quantity), source, None])
     listing = _columns(list(zip(COLUMNS, _WIDTHS, strict=True)))
     return [
-        FormSheet(LISTING, listing, rows, reserve=0, row_fills=fills, colored=False),
-        FormSheet(QA, _columns(_QA_COLUMNS), qa, reserve=0, row_fills=qa_fills, colored=False),
+        FormSheet(LISTING, listing, rows, reserve=0, row_fills=fills, colored=False, print_a3=True),
+        FormSheet(QA, _columns(_QA_COLUMNS), qa, reserve=0, row_fills=qa_fills, colored=False, print_a3=True),
         stamp_sheet(stamp, title),
     ]

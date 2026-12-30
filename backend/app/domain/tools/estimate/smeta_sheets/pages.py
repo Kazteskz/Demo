@@ -1,12 +1,14 @@
 """Листы А3 спецификации по образцу Specificator 005: таблица — своя, рамка и штампы — из «Оформления А3».
 
-Длинный текст делится на строки таблицы: первый лист — 26 строк, следующие — 32. Штамп «Оформления А3»
+Тот же лист у «Оформления ВР и ВДР»: графы таблицы — в TableLayout. Длинный текст делится на строки таблицы:
+первый лист спецификации — 26 строк, следующие — 32. Штамп «Оформления А3»
 накладывается на сетку, где строк вдвое больше, а границы столбцов — его и таблицы вместе.
 """
 
 from collections.abc import Sequence
-from dataclasses import replace
+from dataclasses import dataclass, replace
 from decimal import Decimal
+from functools import cached_property
 from itertools import pairwise, zip_longest
 
 from app.core.print_grid import (
@@ -20,7 +22,6 @@ from app.core.print_grid import (
     wrap_text,
 )
 from app.domain.tools.estimate.smeta_sheets.listing import (
-    COLUMNS,
     NAME,
     Entry,
     Position,
@@ -31,7 +32,6 @@ from app.domain.tools.kj.a3_format import pages as a3
 
 FIRST_PAGE_LINES = 26
 NEXT_PAGE_LINES = 32
-_HEADER_ROWS = 14  # строк сетки
 _LINE_ROWS = 3
 _FACTOR = 2  # строк этой сетки на строку сетки «Оформления А3»
 _SIZE = 14
@@ -39,17 +39,42 @@ _LINE: Line = "thin"
 _PT_PER_PX = 0.75
 _WRAP_RESERVE = 0.98  # запас ширины: строка — отдельная ячейка, лишний знак в ней обрезался бы
 
+_STAMP_LEFT = 787  # левый край штампа
+SHEET_RIGHT = sum(a3.GRID.columns)
 _A3_EDGES = [sum(a3.GRID.columns[:i]) for i in range(len(a3.GRID.columns) + 1)]
-# Границы граф таблицы, пиксели от левого края листа
-_TABLE_EDGES = (51, 123, 587, 787, 923, 1095, 1163, 1230, 1304, _A3_EDGES[-1])
-# Границы A3, которые заняты только под таблицей КЖ, здесь не нужны
-_EDGES = sorted({*_TABLE_EDGES, *_A3_EDGES[:4], *(edge for edge in _A3_EDGES if edge >= 787)})
-GRID = GridFormat(
-    columns=tuple(right - left for left, right in pairwise(_EDGES)),
-    rows=a3.GRID.rows * _FACTOR,
-    row_height=6.75,  # ровно 9 пикселей: Excel округляет высоту строк до пикселя, и росписи сместились бы
-)
-_SPANS = [(_EDGES.index(left), _EDGES.index(right) - 1) for left, right in pairwise(_TABLE_EDGES)]
+
+
+@dataclass(frozen=True)
+class TableLayout:
+    """Графы таблицы: границы (пиксели от левого края листа, последняя — правый край), шапка и её высота в
+    строках сетки, графа с текстом слева, строк на первом листе и на следующих, курсив, пустые строки у
+    заголовков разделов."""
+
+    edges: tuple[int, ...]
+    header: tuple[str, ...]
+    header_rows: int
+    text_column: int
+    lines_on: tuple[int, int]
+    italic: bool = True
+    spaced: bool = True
+
+    @cached_property
+    def lines(self) -> list[int]:
+        """Все вертикали сетки: таблицы и штампа; границы, которые нужны только таблице КЖ, пропущены."""
+        return sorted({*self.edges, *_A3_EDGES[:4], *(edge for edge in _A3_EDGES if edge >= _STAMP_LEFT)})
+
+    @cached_property
+    def grid(self) -> GridFormat:
+        """Сетка листа. Строка — ровно 9 пикселей: Excel округляет высоту, и росписи сместились бы."""
+        columns = tuple(right - left for left, right in pairwise(self.lines))
+        return GridFormat(columns, rows=a3.GRID.rows * _FACTOR, row_height=6.75)
+
+    @cached_property
+    def spans(self) -> list[tuple[int, int]]:
+        """Первый и последний столбец сетки каждой графы."""
+        return [(self.lines.index(a), self.lines.index(b) - 1) for a, b in pairwise(self.edges)]
+
+
 _HEADER = (
     "Позиция",
     "Наименование и техническая характеристика",
@@ -61,6 +86,14 @@ _HEADER = (
     "Масса единицы, кг",
     "Примечание",
 )
+SPECIFICATION = TableLayout(
+    edges=(51, 123, 587, 787, 923, 1095, 1163, 1230, 1304, SHEET_RIGHT),
+    header=_HEADER,
+    header_rows=14,
+    text_column=NAME,
+    lines_on=(FIRST_PAGE_LINES, NEXT_PAGE_LINES),
+)
+GRID = SPECIFICATION.grid
 
 type TableLine = Section | tuple[Value, ...] | None
 
@@ -127,9 +160,9 @@ def paginate(
     return pages
 
 
-def text_widths() -> list[float]:
+def text_widths(layout: TableLayout = SPECIFICATION) -> list[float]:
     """Ширина текста в графах таблицы, пт."""
-    pixels = (right - left for left, right in pairwise(_TABLE_EDGES))
+    pixels = (right - left for left, right in pairwise(layout.edges))
     return [text_area(width * _PT_PER_PX * _WRAP_RESERVE, styled=True) for width in pixels]
 
 
@@ -140,11 +173,11 @@ def _boxed(row: int, col: int, last_row: int, last_col: int, text: Value) -> Gri
     )  # fmt: skip
 
 
-def _header() -> list[GridCell]:
+def _header(layout: TableLayout) -> list[GridCell]:
     """Шапка таблицы."""
     return [
-        replace(_boxed(0, col, _HEADER_ROWS - 1, last, text), size=12, wrap=True)
-        for (col, last), text in zip(_SPANS, _HEADER, strict=True)
+        replace(_boxed(0, col, layout.header_rows - 1, last, text), size=12, wrap=True)
+        for (col, last), text in zip(layout.spans, layout.header, strict=True)
     ]
 
 
@@ -156,32 +189,33 @@ def decimals(value: Value) -> int:
     return max(0, -exponent) if isinstance(exponent, int) else 0
 
 
-def _table_line(index: int, line: TableLine) -> list[GridCell]:
+def _table_line(layout: TableLayout, index: int, line: TableLine) -> list[GridCell]:
     """Строка таблицы index (с 0) листа; None — пустая разлинованная."""
-    top = _HEADER_ROWS + index * _LINE_ROWS
+    top = layout.header_rows + index * _LINE_ROWS
     bottom = top + _LINE_ROWS - 1
+    spans = layout.spans
     if isinstance(line, Section):
-        return [replace(_boxed(top, _SPANS[0][0], bottom, _SPANS[-1][1], line.title), italic=True)]
-    values = line or (None,) * len(COLUMNS)
+        return [replace(_boxed(top, spans[0][0], bottom, spans[-1][1], line.title), italic=layout.italic)]
+    values = line or (None,) * len(spans)
     return [
         replace(
             _boxed(top, col, bottom, last, None if value == "" else value),
-            italic=True,
-            align="left" if column == NAME else "center",
+            italic=layout.italic,
+            align="left" if column == layout.text_column else "center",
             decimals=decimals(value),
         )
-        for column, ((col, last), value) in enumerate(zip(_SPANS, values, strict=True))
+        for column, ((col, last), value) in enumerate(zip(spans, values, strict=True))
     ]
 
 
-def _on_grid(cell: GridCell) -> GridCell:
+def _on_grid(layout: TableLayout, cell: GridCell) -> GridCell:
     """Ячейка штампа «Оформления А3» на этой сетке."""
     return replace(
         cell,
         row=cell.row * _FACTOR,
         last_row=(cell.last_row + 1) * _FACTOR - 1,
-        col=_EDGES.index(_A3_EDGES[cell.col]),
-        last_col=_EDGES.index(_A3_EDGES[cell.last_col + 1]) - 1,
+        col=layout.lines.index(_A3_EDGES[cell.col]),
+        last_col=layout.lines.index(_A3_EDGES[cell.last_col + 1]) - 1,
     )
 
 
@@ -191,20 +225,23 @@ def _image_on_grid(image: GridImage) -> GridImage:
     return replace(image, y=image.y * scale, height=image.height * scale)
 
 
-def build(entries: Sequence[Entry], stamp: a3.Stamp, measure: Measure) -> list[GridSheet]:
+def build(
+    entries: Sequence[Entry], stamp: a3.Stamp, measure: Measure, layout: TableLayout = SPECIFICATION
+) -> list[GridSheet]:
     """Все листы: на первом — большой штамп с числом листов, на остальных — малый с номером листа.
 
     measure — ширина текста шрифтом чертежа: по ней делятся строки и уменьшается то, что не помещается.
     """
-    pages = paginate(entries, text_widths(), measure)
+    pages = paginate(entries, text_widths(layout), measure, layout.lines_on, spaced=layout.spaced)
     sheets: list[GridSheet] = []
     for number, lines in enumerate(pages, start=1):
-        capacity = FIRST_PAGE_LINES if number == 1 else NEXT_PAGE_LINES
-        cells = _header()
+        capacity = layout.lines_on[0 if number == 1 else 1]
+        cells = _header(layout)
         for index, line in enumerate([*lines, *[None] * (capacity - len(lines))]):
-            cells += _table_line(index, line)
-        table_end = (_HEADER_ROWS + capacity * _LINE_ROWS) // _FACTOR
-        cells += [_on_grid(cell) for cell in a3.stamp_cells(stamp, number, len(pages), table_end)]
+            cells += _table_line(layout, index, line)
+        table_end = (layout.header_rows + capacity * _LINE_ROWS) // _FACTOR
+        cells += [_on_grid(layout, cell) for cell in a3.stamp_cells(stamp, number, len(pages), table_end)]
         images = [_image_on_grid(image) for image in a3.signatures(stamp)] if number == 1 else []
-        sheets.append(GridSheet(f"Лист {number}", [a3.fitted(cell, measure, GRID) for cell in cells], images))
+        fitted = [a3.fitted(cell, measure, layout.grid) for cell in cells]
+        sheets.append(GridSheet(f"Лист {number}", fitted, images))
     return sheets

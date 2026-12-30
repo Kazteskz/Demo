@@ -1,19 +1,19 @@
-"""Печатные листы А3 и А4 в PDF по описанию core/print_grid: те же ячейки, что в Excel, на полях шаблона."""
+"""Печатные листы А3 в PDF по описанию core/print_grid: те же ячейки, что в Excel, на полях шаблона."""
 
 import math
 from collections.abc import Mapping, Sequence
 from decimal import ROUND_HALF_UP, Decimal
 from pathlib import Path
 
-from reportlab.lib.pagesizes import A3, A4, landscape
+from reportlab.lib.pagesizes import A3, landscape
 from reportlab.pdfgen.canvas import Canvas
 
 from app.core.print_grid import LINE_SPACING, GridCell, GridFormat, GridSheet, text_area, wrap_text
 from app.infra.pdf.drawing_font import font_runs, text_width
 
-_SIZE = {"A3": landscape(A3), "A4": A4}
-# Границы сетки на странице, пт (левая, правая, верхняя, нижняя): сняты с эталонов, напечатанных из Excel
-_BOUNDS = {"A3": (20.4, 1169.2, 34.4, 821.0), "A4": (4.9, 590.4, 12.3, 828.7)}
+_SIZE = landscape(A3)
+# Границы сетки на странице, пт (левая, правая, верхняя, нижняя): сняты с эталона, напечатанного из Excel
+_BOUNDS = (20.4, 1169.2, 34.4, 821.0)
 # Тонкая — тоньше, чем печатает Excel (0,96): по решению пользователя
 _LINE_WIDTH = {"thin": 0.5, "medium": 1.92}
 _PX_PER_PT = 96 / 72
@@ -70,8 +70,8 @@ class _Page:
     def __init__(self, canvas: Canvas, grid: GridFormat) -> None:
         """Границы столбцов растягиваются на ширину рамки эталона, строки — на её высоту."""
         self.canvas = canvas
-        self.left, right, self.top, bottom = _BOUNDS[grid.paper]
-        self.height = _SIZE[grid.paper][1]
+        self.left, right, self.top, bottom = _BOUNDS
+        self.height = _SIZE[1]
         self.scale_x = (right - self.left) / sum(grid.columns)
         self.row = (bottom - self.top) / grid.rows
         self.scale_y = self.row / (grid.row_height * _PX_PER_PT)
@@ -151,11 +151,11 @@ class _Page:
 def write_grid_pdf(
     path: Path, title: str, grid: GridFormat, sheets: Sequence[GridSheet], images: Mapping[str, Path]
 ) -> None:
-    """PDF с листами А3 (альбомная) или А4 (книжная), по странице на лист.
+    """PDF с листами А3 (альбомная), по странице на лист.
 
     title — заголовок документа в свойствах файла.
     """
-    canvas = Canvas(str(path), pagesize=_SIZE[grid.paper])
+    canvas = Canvas(str(path), pagesize=_SIZE)
     canvas.setTitle(title)
     for sheet in sheets:
         page = _Page(canvas, grid)

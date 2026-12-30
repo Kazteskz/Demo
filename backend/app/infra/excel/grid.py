@@ -1,4 +1,4 @@
-"""Печатные листы А3 и А4 в Excel по описанию core/print_grid: ячейки, рамки, картинки, параметры печати."""
+"""Печатные листы А3 в Excel по описанию core/print_grid: ячейки, рамки, картинки, параметры печати."""
 
 import struct
 from collections.abc import Mapping, Sequence
@@ -10,8 +10,8 @@ from xlsxwriter.format import Format
 from app.core.print_grid import GridCell, GridFormat, GridSheet
 
 FONT = "ISOCPEUR"
-_PAPER = {"A3": 8, "A4": 9}  # коды форматов бумаги в Excel
-_MARGINS = {"A3": (5, 5, 10, 5), "A4": (2, 2, 4, 4)}  # поля, мм: левое, правое, верхнее, нижнее
+_PAPER = 8  # А3 в Excel
+_MARGINS = (5, 5, 10, 5)  # поля, мм: левое, правое, верхнее, нижнее
 _BORDER = {"": 0, "thin": 1, "medium": 2}
 _MM_PER_INCH = 25.4
 _PX_PER_PT = 96 / 72
@@ -42,7 +42,7 @@ def _properties(cell: GridCell) -> dict[str, str | float | bool]:
 
 
 def write_grid(path: Path, grid: GridFormat, sheets: Sequence[GridSheet], images: Mapping[str, Path]) -> None:
-    """Книга, в которой каждый лист печатается на одной странице: А3 альбомная или А4 книжная.
+    """Книга, в которой каждый лист печатается на одной странице А3 (альбомная).
 
     images — файлы PNG по имени. Текст — write_string, поэтому «=D00+W1» не станет формулой.
     """
@@ -53,10 +53,9 @@ def write_grid(path: Path, grid: GridFormat, sheets: Sequence[GridSheet], images
         for sheet in sheets:
             worksheet = workbook.add_worksheet(sheet.name)
             worksheet.hide_gridlines(2)
-            worksheet.set_paper(_PAPER[grid.paper])
-            if grid.paper == "A3":
-                worksheet.set_landscape()
-            left, right, top, bottom = (mm / _MM_PER_INCH for mm in _MARGINS[grid.paper])
+            worksheet.set_paper(_PAPER)
+            worksheet.set_landscape()
+            left, right, top, bottom = (mm / _MM_PER_INCH for mm in _MARGINS)
             worksheet.set_margins(left=left, right=right, top=top, bottom=bottom)
             worksheet.center_horizontally()
             worksheet.center_vertically()

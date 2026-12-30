@@ -283,14 +283,11 @@ def _next_stamp(stamp: Stamp, number: int) -> list[GridCell]:
     ]
 
 
-def title_block(stamp: Stamp, number: int, total: int) -> list[GridCell]:
-    """Боковые графы и штамп листа number, без рамки под таблицей: их же берут листы других форматов."""
-    return [*_side(number == 1), *(_first_stamp(stamp, total) if number == 1 else _next_stamp(stamp, number))]
-
-
 def stamp_cells(stamp: Stamp, number: int, total: int, table_end: int) -> list[GridCell]:
     """Всё на листе number, кроме таблицы: боковые графы, рамка под таблицей (от строки table_end) и штамп."""
-    return [*_frame(table_end, 47 if number == 1 else 55), *title_block(stamp, number, total)]
+    first = number == 1
+    title = _first_stamp(stamp, total) if first else _next_stamp(stamp, number)
+    return [*_frame(table_end, 47 if first else 55), *_side(first), *title]
 
 
 def _signature(person: Person, index: int) -> GridImage | None:

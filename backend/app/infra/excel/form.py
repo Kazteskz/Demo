@@ -24,6 +24,7 @@ from app.core.form_book import (
 COLORS = {Fill.AUTO: "#E2E8F0", Fill.MANUAL: "#FFF9DB", Fill.FORMULA: "#E6F4EA", Fill.QUESTION: "#F8D7DA"}
 _ALERT = {"bg_color": COLORS[Fill.QUESTION], "font_color": "#9C0006"}
 _ALERT_TAB = "#C00000"
+_PAPER_A3 = 8  # код формата бумаги в Excel
 _HEADER_HEIGHT = 45
 
 
@@ -113,6 +114,11 @@ def _form_sheet(workbook: Workbook, form: FormSheet, formats: _Formats) -> None:
     sheet = workbook.add_worksheet(form.name[:31])
     top, last = FIRST_ROW - 1, form.last_row - 1  # строки с 0
     sheet.set_row(0, _HEADER_HEIGHT)
+    if form.print_a3:
+        sheet.set_paper(_PAPER_A3)
+        sheet.set_landscape()
+        sheet.fit_to_pages(1, 0)
+        sheet.repeat_rows(0)
     for col, column in enumerate(form.columns):
         options = {"hidden": True} if column.hidden else {}
         sheet.set_column(col, col, column.width, None, options)
