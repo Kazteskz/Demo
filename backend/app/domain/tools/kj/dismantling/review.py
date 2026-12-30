@@ -301,7 +301,7 @@ def _read(rows: Rows, sheet: str, flag: str, columns: Sequence[FormColumn]) -> t
             note=normalize(values.get("Примечание_КЖ1")) or NOTE,
         )
         uncertain = any(_MARK_RE.search(normalize(values[t])) for t in ("Тип", "Сечение"))
-        result.append(_Row(int(group) if group.isdigit() else None, cable, sheet, index + 1, uncertain))
+        result.append(_Row(int(group) if group.isdecimal() else None, cable, sheet, index + 1, uncertain))
     return result, issues
 
 

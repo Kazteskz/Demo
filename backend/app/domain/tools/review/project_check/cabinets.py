@@ -62,7 +62,7 @@ def check_numbering(pages: Sequence[Page]) -> list[Finding]:
         for text in page.texts:
             for function, letters, number in _IN_TEXT_RE.findall(to_latin(text.text)):
                 code = f"{function}+{letters}{number}"
-                if number.isdigit():
+                if number.isdecimal():
                     arabic[function, letters].add(code)
                 elif number.strip("X"):
                     roman[function, letters].append((code, page, text))

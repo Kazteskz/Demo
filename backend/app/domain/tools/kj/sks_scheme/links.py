@@ -117,7 +117,7 @@ def with_name(address: str, directory: Directory) -> str:
 
 def natural_key(text: str) -> tuple[object, ...]:
     """Ключ естественной сортировки: «=D00-WE2*» раньше «=D00-WE10*»."""
-    return tuple(int(part) if part.isdigit() else part.lower() for part in _DIGITS_RE.split(text))
+    return tuple(int(part) if part.isdecimal() else part.lower() for part in _DIGITS_RE.split(text))
 
 
 @dataclass(frozen=True)

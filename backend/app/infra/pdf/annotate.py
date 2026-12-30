@@ -17,6 +17,7 @@ import pypdfium2.raw as raw
 
 from app.infra.pdf.callouts import Callout, FreeSpace
 from app.infra.pdf.outline import EM, outline_text, outline_width
+from app.infra.pdf.pdfium import PDFIUM_LOCK
 from app.infra.pdf.reader import PdfReadError
 
 _MARGIN = 3.0  # отступ рамки от надписи, пт
@@ -224,18 +225,19 @@ def annotate_pdf(source: Path, target: Path, marks: Sequence[PdfMark]) -> int:
     for mark in marks:
         by_page[mark.page].append(mark)
     try:
-        document = pdfium.PdfDocument(source)
-        try:
-            for number, items in by_page.items():
-                page = document[number - 1]
-                place = _Place(page)
-                for mark, layout in zip(items, _layouts(page, place, items), strict=True):
-                    _add(page, place, mark, layout)
-                    missed += bool(mark.note) and layout[1] is None
-                page.close()
-            document.save(target)
-        finally:
-            document.close()
+        with PDFIUM_LOCK:
+            document = pdfium.PdfDocument(source)
+            try:
+                for number, items in by_page.items():
+                    page = document[number - 1]
+                    place = _Place(page)
+                    for mark, layout in zip(items, _layouts(page, place, items), strict=True):
+                        _add(page, place, mark, layout)
+                        missed += bool(mark.note) and layout[1] is None
+                    page.close()
+                document.save(target)
+            finally:
+                document.close()
     except (pdfium.PdfiumError, OSError, ValueError) as exc:
         raise PdfReadError(str(exc)) from exc
     return missed

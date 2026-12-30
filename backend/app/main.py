@@ -48,7 +48,9 @@ def create_app() -> FastAPI:
         # Собранный фронтенд: файлы как есть, остальные пути — index.html (маршруты React Router)
         @app.get("/{path:path}", include_in_schema=False)
         async def spa(path: str) -> FileResponse:
-            """Файл из dist или index.html; неизвестные /api/* — 404, выход за пределы dist запрещён."""
+            """Файл из dist или index.html; неизвестные /api/* и /assets/* — 404.
+
+            Выход за пределы dist запрещён."""
             if path.startswith("api/"):
                 raise NotFoundError("Адрес API не найден")
             # Граница проверяется до обращения к диску: в Windows «//сервер/…» — запрос к чужому серверу
@@ -56,7 +58,10 @@ def create_app() -> FastAPI:
             file = Path(os.path.normpath(root / path))
             if path and file.is_relative_to(root) and file.is_file():
                 return FileResponse(file)
-            return FileResponse(dist / "index.html")
+            if path.startswith("assets/"):  # прежняя сборка: страница вместо скрипта дала бы пустой экран
+                raise NotFoundError("Файл не найден: программа обновилась. Обновите страницу.")
+            # Без no-cache браузер после обновления программы открывал бы прежнюю страницу из кэша
+            return FileResponse(dist / "index.html", headers={"Cache-Control": "no-cache"})
 
     return app
 

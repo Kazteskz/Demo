@@ -2,7 +2,7 @@
 скачивание. Выполненное задание можно запустить снова с другими параметрами, таблицу результата — править."""
 
 import logging
-from collections.abc import Iterator, Sequence
+from collections.abc import Iterable, Iterator, Sequence
 from contextlib import contextmanager
 from datetime import UTC, date, datetime
 from enum import StrEnum
@@ -30,7 +30,11 @@ _edit_lock = Lock()  # правки сохраняются по одной: ин
 
 MAX_UPLOAD_MB = 50
 MAX_UPLOAD_BYTES = MAX_UPLOAD_MB * 1024 * 1024
+MAX_TOTAL_MB = 500  # на всё задание: файлы читаются в память, а сервер — обычный офисный ПК
+MAX_TOTAL_BYTES = MAX_TOTAL_MB * 1024 * 1024
 MAX_UPLOAD_FILES = 200  # файлов в одном задании (смет в раскладке бывает несколько десятков)
+
+_LONG_NAME = 100  # знаков: более короткое имя файла в путь Windows (260) помещается всегда
 
 
 class JobStatus(StrEnum):
@@ -119,10 +123,11 @@ def _describe_input(path: Path, input_def: ToolInput) -> JobInput:
 
 
 @contextmanager
-def _failure_guard(storage: JobStorage, job: Job, stage: str) -> Iterator[None]:
+def _failure_guard(storage: JobStorage, job: Job, stage: str, keep_status: bool = False) -> Iterator[None]:
     """Непредвиденный сбой инструмента: в лог с трассировкой, задание — failed, пользователю — номер задания.
 
-    stage — что делали («проверке файла», «обработке»), для сообщения.
+    stage — что делали («проверке файла», «обработке»), для сообщения; keep_status — задание остаётся как
+    было: готовый результат от этого сбоя не пострадал.
     """
     try:
         yield
@@ -130,8 +135,9 @@ def _failure_guard(storage: JobStorage, job: Job, stage: str) -> Iterator[None]:
         raise
     except Exception:
         log.exception("Сбой при %s, задание %s, инструмент %s", stage, job.id, job.tool_id)
-        job.status = JobStatus.FAILED
-        _save(storage, job)
+        if not keep_status:
+            job.status = JobStatus.FAILED
+            _save(storage, job)
         raise AppError(
             f"Внутренняя ошибка при {stage}. Передайте разработчику номер задания {job.id}."
         ) from None
@@ -144,6 +150,19 @@ def _validate(storage: JobStorage, tool: Tool, job: Job) -> Job:
     job.issues, job.defaults, job.options = checked.issues, dict(checked.defaults), dict(checked.options)
     job.status = JobStatus.INVALID if has_errors(job.issues) else JobStatus.READY
     return _save(storage, job)
+
+
+def check_sizes(sizes: Iterable[tuple[str, int]]) -> None:
+    """Размеры файлов (имя, байт): каждый и все вместе — в лимите; иначе AppError."""
+    total = 0
+    for filename, size in sizes:
+        if size > MAX_UPLOAD_BYTES:
+            raise AppError(f"Файл «{filename}» больше {MAX_UPLOAD_MB} МБ.")
+        total += size
+    if total > MAX_TOTAL_BYTES:
+        raise AppError(
+            f"Файлы вместе больше {MAX_TOTAL_MB} МБ. Уберите лишние или обработайте их несколькими заданиями."
+        )
 
 
 def _check_uploads(tool: Tool, uploads: dict[str, list[tuple[str, bytes]]]) -> None:
@@ -169,10 +188,18 @@ def _check_uploads(tool: Tool, uploads: dict[str, list[tuple[str, bytes]]]) -> N
                 + ", ".join(f"«{name}»" for name in repeated)
                 + ". Переименуйте их или оставьте один."
             )
-    for files in uploads.values():
-        for filename, content in files:
-            if len(content) > MAX_UPLOAD_BYTES:
-                raise AppError(f"Файл «{filename}» больше {MAX_UPLOAD_MB} МБ.")
+    check_sizes((name, len(content)) for files in uploads.values() for name, content in files)
+
+
+def _save_upload(storage: JobStorage, job_id: str, key: str, name: str, content: bytes) -> Path:
+    """Сохраняет загруженный файл; имя не помещается в предел длины пути Windows — AppError."""
+    try:
+        return storage.save_input(job_id, key, name, content)
+    except OSError:
+        if len(name) <= _LONG_NAME:
+            raise  # дело не в имени: нет места или прав
+        log.exception("Не сохранён файл с длинным именем, задание %s", job_id)
+        raise AppError(f"Слишком длинное имя файла «{name}». Сократите его и загрузите файл снова.") from None
 
 
 def create_job(tool_id: str, uploads: dict[str, list[tuple[str, bytes]]]) -> Job:
@@ -192,7 +219,7 @@ def create_job(tool_id: str, uploads: dict[str, list[tuple[str, bytes]]]) -> Job
         if not uploads.get(input_def.key):  # необязательный вход без файла
             continue
         key = input_def.key
-        paths = [storage.save_input(job_id, key, name, content) for name, content in uploads[key]]
+        paths = [_save_upload(storage, job_id, key, name, content) for name, content in uploads[key]]
         item = _describe_input(paths[0], input_def)
         if input_def.multiple:
             item.filenames = [path.name for path in paths]
@@ -218,6 +245,9 @@ def get_job(job_id: str) -> Job:
         return Job.model_validate(storage.read_state(job_id))
     except ValidationError:
         raise NotFoundError("Задание создано старой версией программы. Загрузите файл заново.") from None
+    except ValueError:
+        log.exception("Не читается состояние задания %s", job_id)
+        raise NotFoundError("Данные задания повреждены. Загрузите файл заново.") from None
 
 
 def select_sheets(job_id: str, choice: dict[str, str]) -> Job:
@@ -411,7 +441,7 @@ def rebuild_job(job_id: str) -> Job:
             raise AppError("Пересобирать нечего: сначала внесите правки в таблицу результата.")
         storage = _storage()
         folder = storage.output_dir(job.id)
-        with _failure_guard(storage, job, "пересборке"):
+        with _failure_guard(storage, job, "пересборке", keep_status=True):
             try:
                 outputs = tool.rebuild(folder / next(iter(job.edited.values())), folder, job.params)
             except PermissionError:

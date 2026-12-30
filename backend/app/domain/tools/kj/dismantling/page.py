@@ -116,7 +116,7 @@ def _sheet(stamp: Sequence[Text]) -> str:
     if not marks:
         return ""
     mark = max(marks, key=lambda t: t.x0)
-    right = [t for t in stamp if t.x0 > mark.x1 and abs(t.cy - mark.cy) < 8 and t.text[:1].isdigit()]
+    right = [t for t in stamp if t.x0 > mark.x1 and abs(t.cy - mark.cy) < 8 and t.text[:1].isdecimal()]
     return min(right, key=lambda t: t.x0).text if right else ""
 
 

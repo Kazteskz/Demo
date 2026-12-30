@@ -24,7 +24,7 @@ class KjFileName:
     @property
     def revision_number(self) -> int | None:
         """Редакция числом; None, если она не целое число (например «14.1»)."""
-        return int(self.revision) if self.revision.isdigit() else None
+        return int(self.revision) if self.revision.isdecimal() else None
 
 
 def parse_kj_filename(name: str) -> KjFileName | None:

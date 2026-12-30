@@ -3,6 +3,7 @@
 import pytest
 
 from app.domain.kj.checks import CellRef, check_endpoint, check_length
+from app.domain.tools.kj.sks_scheme.journal import parse_length as journal_length
 
 REF = CellRef(sheet="Вновь прокладываемый кабель", row=5, column="Откуда")
 
@@ -49,3 +50,9 @@ def test_valid_length(value: object) -> None:
 @pytest.mark.parametrize("value", ["-", "—", "нет"])
 def test_text_length(value: str) -> None:
     assert codes(check_length(value, REF)) == ["length.not_number"]
+
+
+@pytest.mark.parametrize("text", ["nan", "inf", "1e999", "-"])
+def test_length_must_be_a_real_number(text: str) -> None:
+    assert [i.code for i in check_length(text, CellRef("Лист", 1, "Длина"))] == ["length.not_number"]
+    assert journal_length(text) == text

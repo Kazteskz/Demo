@@ -6,6 +6,7 @@
 (groups.MountGroups). Что из них идёт на схемы, решает links.analyze.
 """
 
+import math
 import re
 from collections import Counter
 from collections.abc import Callable, Sequence
@@ -127,6 +128,8 @@ def parse_length(value: str) -> float | str | None:
     try:
         number = float(text.replace(",", "."))
     except ValueError:
+        return text
+    if not math.isfinite(number):  # «nan», «inf» — для float это числа
         return text
     return int(number) if number.is_integer() else number
 

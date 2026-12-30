@@ -147,7 +147,7 @@ class CabinetRow:
 def _natural(code: str) -> tuple[object, ...]:
     """Ключ сортировки кодов: коробки «+…» первыми, числа внутри кода — по величине (=K2 < =K10)."""
     parts = re.split(r"(\d+)", code.upper())
-    return (not code.startswith("+"), *(int(p) if p.isdigit() else p for p in parts))
+    return (not code.startswith("+"), *(int(p) if p.isdecimal() else p for p in parts))
 
 
 def _sas_name(info: CabinetInfo, project: Project, rules: SurveyRules) -> str:

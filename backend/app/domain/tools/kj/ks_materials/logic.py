@@ -109,8 +109,18 @@ def make_cable(brand: str, cores: str, length: float, row: int | None = None) ->
     )
 
 
+def _has_length(value: object) -> bool:
+    """Длина читается: число или пусто."""
+    try:
+        parse_length(value)
+    except ValueError:
+        return False
+    return True
+
+
 def _kj_cables(rows: Rows, layout: GksLayout) -> list[KjCable]:
-    """Учитываемые кабели листа (без существующих); вызывается после проверки длин."""
+    """Учитываемые кабели листа (без существующих). Кабель с длиной не числом пропускается: о ней уже есть
+    ошибка (gks.validate), а остальные кабели нужно сверить со Словарём."""
     columns = layout.table.columns
     return [
         make_cable(
@@ -120,7 +130,7 @@ def _kj_cables(rows: Rows, layout: GksLayout) -> list[KjCable]:
             index + 1,
         )
         for index, row in cable_rows(rows, layout.table)
-        if not is_existing(row, layout)
+        if not is_existing(row, layout) and _has_length(cell(row, columns["length"]))
     ]
 
 

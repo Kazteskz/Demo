@@ -10,6 +10,10 @@ export function isEmpty(value: ParamValue | null | undefined): boolean {
   return value === null || value === undefined || (typeof value === 'string' && !value.trim());
 }
 
+/** Значение, каким его запомнит сервер: текст — без пробелов по краям. */
+const stored = (value: ParamValue | null | undefined) =>
+  typeof value === 'string' ? value.trim() : value;
+
 /** Значения по умолчанию из описания инструмента; null — поле пока пустое. */
 function defaults(tool: ToolInfo): ParamValues {
   return Object.fromEntries(tool.params.map((p) => [p.key, p.default ?? null]));
@@ -53,7 +57,7 @@ export function useJobParams(tool: ToolInfo, job: Job | undefined) {
 
   /** Отличаются ли значения от параметров последнего расчёта задания. */
   function changedSince(done: Job): boolean {
-    return tool.params.some((p) => values[p.key] !== done.params[p.key]);
+    return tool.params.some((p) => stored(values[p.key]) !== stored(done.params[p.key]));
   }
 
   return { values, setValue, suggest, complete, filled, changedSince };

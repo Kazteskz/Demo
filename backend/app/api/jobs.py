@@ -6,7 +6,6 @@ from fastapi.responses import FileResponse
 from pydantic import BaseModel
 from starlette.datastructures import UploadFile as StarletteUploadFile
 
-from app.core.errors import AppError
 from app.core.sheet_preview import CellEdit, WorkbookPreview
 from app.services import jobs as jobs_service
 from app.services.jobs import Job
@@ -35,15 +34,14 @@ _UPLOAD_SCHEMA = {
 async def create_job(tool_id: str, request: Request) -> Job:
     """Создаёт задание из загруженных файлов и сразу проверяет их; ошибки — в job.issues.
 
-    Обработчик async только ради чтения формы; файл больше лимита отклоняется до чтения в память.
+    Обработчик async только ради чтения формы; файлы больше лимита отклоняются до чтения в память.
     """
     form = await request.form(max_files=jobs_service.MAX_UPLOAD_FILES)
+    files = [(key, value) for key, value in form.multi_items() if isinstance(value, StarletteUploadFile)]
+    jobs_service.check_sizes((file.filename or key, file.size or 0) for key, file in files)
     uploads: dict[str, list[tuple[str, bytes]]] = {}
-    for key, value in form.multi_items():
-        if isinstance(value, StarletteUploadFile):
-            if value.size is not None and value.size > jobs_service.MAX_UPLOAD_BYTES:
-                raise AppError(f"Файл «{value.filename}» больше {jobs_service.MAX_UPLOAD_MB} МБ.")
-            uploads.setdefault(key, []).append((value.filename or key, await value.read()))
+    for key, file in files:
+        uploads.setdefault(key, []).append((file.filename or key, await file.read()))
     # Проверка Excel — долгая синхронная работа: в пуле потоков, чтобы не блокировать сервер для других
     return await run_in_threadpool(jobs_service.create_job, tool_id, uploads)
 

@@ -196,7 +196,7 @@ def _check_balance(sheets: Mapping[str, Rows], source: Source) -> list[Issue]:
     """Сходится ли число строк с числом входов старого проекта («Сводка», строка «Итого»)."""
     table, issues = _table(sheets.get(SUMMARY, []), SUMMARY, _SUMMARY_TITLES)
     total = next((v["Всего входов"] for _, v in table if v["Контроллер"] == "Итого"), "")
-    if issues or not total.isdigit():
+    if issues or not total.isdecimal():
         message = f"Лист «{SUMMARY}» не прочитан: не проверить, все ли входы старого проекта на месте."
         return [_warning("no_summary", message)]
     found = len(source.signals) + len(source.kept) + len(source.spare)

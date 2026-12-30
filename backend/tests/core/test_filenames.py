@@ -1,5 +1,7 @@
 """Имена файлов, допустимые в Windows: загруженные и собранные из названий листов и подстанций."""
 
+import unicodedata
+
 import pytest
 
 from app.core.filenames import safe_name
@@ -40,3 +42,7 @@ def test_safe_filename(name: str, expected: str) -> None:
 def test_output_names_from_content() -> None:
     assert source_name("Лист <1>") == "Лист -1-"
     assert output_name("ПС-220/35 Тест") == "ПС ПС-220-35 Тест. Обследование.xlsx"
+
+
+def test_names_are_nfc() -> None:
+    assert safe_name(unicodedata.normalize("NFD", "Новый КЖ.xlsx")) == "Новый КЖ.xlsx"

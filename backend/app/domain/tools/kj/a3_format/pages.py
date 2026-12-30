@@ -166,7 +166,7 @@ def _table_row(top: int, row: JournalRow | None) -> list[GridCell]:
         ]  # fmt: skip
     values: tuple[str | float | None, ...] = (None,) * len(_TABLE)
     if isinstance(row, CableRow):
-        used = float(row.used) if row.used.isdigit() else row.used
+        used = float(row.used) if row.used.isdecimal() else row.used
         values = (
             row.number, row.brand, row.cores, used, row.source, row.target, row.length, row.fact, row.note
         )  # fmt: skip

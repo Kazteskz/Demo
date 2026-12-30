@@ -64,7 +64,7 @@ def split_refs(text: str) -> tuple[str, ...]:
 
 def _count(text: str) -> int | None:
     """Количество числом; None — пусто или не число."""
-    return int(text) if text.isdigit() else None
+    return int(text) if text.isdecimal() else None
 
 
 def read_spec(pages: Sequence[Page]) -> list[SpecRow]:
@@ -108,7 +108,7 @@ def read_group_spec(pages: Sequence[Page]) -> list[SpecRow]:
         if not (count and ref and name) or "переченьаппаратуры" not in heads:
             continue
         numbers = sorted(
-            (t for t in body if t.text.isdigit() and abs(t.cx - count.cx) < 15 and t.top > count.bottom),
+            (t for t in body if t.text.isdecimal() and abs(t.cx - count.cx) < 15 and t.top > count.bottom),
             key=lambda t: t.cy,
         )
         middles = [(a.cy + b.cy) / 2 for a, b in pairwise(numbers)]

@@ -204,7 +204,7 @@ def _articles(pages: Sequence[Page]) -> list[Finding]:
         for text in page.texts:
             value = text.text.strip()
             letters = sum(ch.isalpha() for ch in value)
-            digits = sum(ch.isdigit() for ch in value)
+            digits = sum(ch.isdecimal() for ch in value)
             if _ARTICLE_RE.fullmatch(value) and letters >= 2 and digits >= 4:
                 places[re.sub(r"[ .-]", "", value)][value].append((page, text))
     result = []

@@ -39,3 +39,16 @@ def test_full_flow(tmp_path: Path) -> None:
         ["Кабель NYCY 3x1,5", "NYCY 3x1,5", "243-1", "м", 10.0],
         ["NYCY 4x1,5", "", "", "", 5.0],
     ]
+
+
+def test_dash_in_length_is_an_error_not_a_crash(tmp_path: Path) -> None:
+    client = TestClient(create_app())
+    journal = write_kj(tmp_path / "kj.xlsx", kj(("NYCY", "4x2,5", "-", ""), ("Нет такого", "4x2,5", 5, "")))
+    book = write_kj_sheets(
+        tmp_path / "dict.xlsx",
+        {"Кабель": [CABLE_HEADER, *CABLES], "Словарь": [MATERIAL_HEADER, *MATERIALS]},
+    )
+    files = {"kj": ("КЖ.xlsx", journal.read_bytes()), "dict": ("Словарь.xlsx", book.read_bytes())}
+    job = client.post("/api/tools/ks-materials/jobs", files=files).json()
+    assert job["status"] == "invalid"
+    assert {"length.not_number", "ks.cable_not_found"} <= {i["code"] for i in job["issues"]}

@@ -6,6 +6,7 @@
 """
 
 import csv
+import io
 import warnings
 from collections.abc import Iterator, Sequence
 from pathlib import Path
@@ -166,4 +167,4 @@ def read_csv(path: Path) -> Rows:
         raise WorkbookReadError("неизвестная кодировка")
     first = text.split("\n", 1)[0]
     delimiter = max(";,\t", key=first.count)
-    return [list(row) for row in csv.reader(text.splitlines(), delimiter=delimiter)]
+    return [list(row) for row in csv.reader(io.StringIO(text, newline=""), delimiter=delimiter)]

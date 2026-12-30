@@ -391,3 +391,7 @@ def test_sheet_second_link_in_continuation() -> None:
         ("Сеть", ["=X00+W1-B31", "=D40+U1-P1"])
     ]
     assert [i.code for i in problems] == ["kj.second_link"]
+
+
+def test_natural_key_with_superscript() -> None:
+    assert natural_key("²") == ("²",)  # для isdigit это цифра, а для int — нет

@@ -4,7 +4,8 @@ from pathlib import Path
 
 import xlsxwriter
 
-from app.infra.excel import read_workbook
+from app.infra.excel import read_workbook, write_csv
+from app.infra.excel.reader import read_csv
 
 
 def test_sparse_sheet_is_streamed(tmp_path: Path) -> None:
@@ -30,3 +31,9 @@ def test_sparse_sheet_is_streamed(tmp_path: Path) -> None:
     assert rows[2][:2] == [7.0, "=E04+U1"]  # числа — float, как у calamine
     assert rows[-1][6] == "=X00+W1-A655" and rows[-1][0] == ""
     assert [r for r in rows[:4] if r] == [rows[0], rows[2]]
+
+
+def test_csv_keeps_line_breaks_in_cells(tmp_path: Path) -> None:
+    path = tmp_path / "book.csv"
+    write_csv(path, [["ОПУ\n=D00+W1", 2], ["а", None]])
+    assert read_csv(path) == [["ОПУ\n=D00+W1", "2"], ["а", ""]]

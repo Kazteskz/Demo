@@ -1,5 +1,6 @@
 """Проверки ячеек кабельного журнала по общим требованиям из docs/*Описание*.docx."""
 
+import math
 import re
 from collections.abc import Callable
 from dataclasses import dataclass
@@ -92,7 +93,8 @@ def check_endpoint(value: object, ref: CellRef) -> list[Issue]:
 
 
 def parse_length(value: object) -> float | None:
-    """Длина кабеля из ячейки. Пустая ячейка — None. Десятичная запятая допустима."""
+    """Длина кабеля из ячейки. Пустая ячейка — None. Десятичная запятая допустима. Не число (в том числе
+    «nan» и «inf», которые понимает float) — ValueError."""
     if value is None or isinstance(value, bool):
         return None
     if isinstance(value, int | float):
@@ -100,7 +102,10 @@ def parse_length(value: object) -> float | None:
     text = str(value).strip()
     if not text:
         return None
-    return float(text.replace(",", ".").replace(" ", ""))
+    number = float(text.replace(",", ".").replace(" ", ""))
+    if not math.isfinite(number):
+        raise ValueError(f"не число: {text}")
+    return number
 
 
 def check_length(value: object, ref: CellRef) -> list[Issue]:

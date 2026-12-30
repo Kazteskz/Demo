@@ -87,7 +87,7 @@ def _trip_group(items: str) -> str:
     for token in items.split("_"):
         previous = parts[-1] if parts else ""
         prev_item, item = _ITEM_RE.fullmatch(previous), _ITEM_RE.fullmatch(token)
-        if (token.isdigit() and parts) or (prev_item and item and prev_item[1] == item[1]):
+        if (token.isdecimal() and parts) or (prev_item and item and prev_item[1] == item[1]):
             parts[-1] = f"{previous}_{token}"
         else:
             parts.append(token)

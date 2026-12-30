@@ -8,6 +8,7 @@ import unicodedata
 import uuid
 from datetime import datetime
 from pathlib import Path
+from threading import Lock
 from typing import Any
 
 from app.core.filenames import safe_name
@@ -15,6 +16,8 @@ from app.core.filenames import safe_name
 log = logging.getLogger(__name__)
 
 _JOB_ID_RE = re.compile(r"^[0-9a-f]{32}$")
+# Запись job.json начинается с очистки файла: чтение в этот миг из другого потока увидело бы пустой
+_state_lock = Lock()
 _DELETED = ".deleted"  # окончание имени папки, которую начали удалять
 
 
@@ -64,13 +67,15 @@ class JobStorage:
 
     def write_state(self, job_id: str, state: dict[str, Any]) -> None:
         """Сохраняет состояние задания в job.json."""
-        (self._job_dir(job_id) / "job.json").write_text(
-            json.dumps(state, ensure_ascii=False, indent=2), encoding="utf-8"
-        )
+        text = json.dumps(state, ensure_ascii=False, indent=2)
+        with _state_lock:
+            (self._job_dir(job_id) / "job.json").write_text(text, encoding="utf-8")
 
     def read_state(self, job_id: str) -> dict[str, Any]:
-        """Читает состояние задания из job.json."""
-        return json.loads((self._job_dir(job_id) / "job.json").read_text(encoding="utf-8"))
+        """Читает состояние задания из job.json; испорчен (ПК отключился при записи) — ValueError."""
+        with _state_lock:
+            text = (self._job_dir(job_id) / "job.json").read_text(encoding="utf-8")
+        return json.loads(text)
 
     def remove_older_than(self, moment: datetime) -> int:
         """Удаляет задания, последний раз изменённые раньше moment; возвращает, сколько удалено.

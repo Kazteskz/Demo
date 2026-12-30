@@ -192,7 +192,7 @@ def check_stamps(pages: Sequence[Page]) -> list[Finding]:
     if totals and (total := totals.most_common(1)[0][0]) != str(len(pages)):
         # Приложения со своим штампом в «Листов» могут не входить
         attached = (
-            sum(1 for page in pages if page.ref) <= int(total) <= len(pages) if total.isdigit() else False
+            sum(1 for page in pages if page.ref) <= int(total) <= len(pages) if total.isdecimal() else False
         )
         advice = "Обновите графу «Листов» или проверьте, все ли листы выгружены"
         result.append(

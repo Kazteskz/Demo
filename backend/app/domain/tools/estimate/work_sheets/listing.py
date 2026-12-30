@@ -63,7 +63,7 @@ def read_listing(rows: Sequence[Sequence[object]]) -> tuple[list[Entry], list[Is
         texts = [cell_text(row[index]) if index < len(row) else "" for index in columns]
         if not any(texts):
             continue
-        if texts[NUMBER] and not texts[NUMBER].isdigit() and not any(texts[1:]):
+        if texts[NUMBER] and not texts[NUMBER].isdecimal() and not any(texts[1:]):
             entries.append(Section(texts[NUMBER]))
             number = 0
             continue

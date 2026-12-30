@@ -66,7 +66,7 @@ def _addresses(cell: str, page: Page) -> tuple[str, ...]:
 
 def _count(text: str) -> int | None:
     """Число жил или None, если в ячейке не число."""
-    return int(text) if text.isdigit() else None
+    return int(text) if text.isdecimal() else None
 
 
 def read_journal(page: Page) -> tuple[list[Found], list[Event]]:

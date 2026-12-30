@@ -205,7 +205,7 @@ class _Reader:
             for t in self.page.texts
             if not t.vertical
             and self.layout.is_plain(t)
-            and t.text.isdigit()
+            and t.text.isdecimal()
             and 0 <= t.x0 - origin[0] <= 2.5 * self.unit
             and abs(t.cy - origin[1]) <= 1.5 * self.unit
         ]

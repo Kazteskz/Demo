@@ -31,3 +31,8 @@ def test_js_type(client: TestClient) -> None:
 @pytest.mark.parametrize("path", ["/tools/sks-cable", "/..%2Fsecret.txt", "/%2F%2Fserver%2Fshare%2Fx"])
 def test_other_paths_give_index(client: TestClient, path: str) -> None:
     assert client.get(path).text == "главная"
+
+
+def test_page_is_not_cached_and_old_script_is_404(client: TestClient) -> None:
+    assert client.get("/kj").headers["cache-control"] == "no-cache"
+    assert client.get("/assets/index-old.js").status_code == 404
