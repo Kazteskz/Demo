@@ -20,6 +20,11 @@ def to_cyrillic(text: str) -> str:
     )
 
 
+def as_cyrillic(text: str) -> str:
+    """Все латинские двойники — буквами кириллицы, даже в словах целиком из них («CH PK» → «СН РК»)."""
+    return text.translate(_TO_CYRILLIC)
+
+
 def to_latin(text: str) -> str:
     """Код латиницей: двойники кириллицы заменены («-А1» → «-A1»), остальные буквы кириллицы остаются."""
     return text.translate(_TO_LATIN)

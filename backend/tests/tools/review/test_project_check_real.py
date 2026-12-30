@@ -29,7 +29,7 @@ def result(tmp_path_factory: pytest.TempPathFactory) -> Outputs:
 
 @pytest.fixture(scope="module")
 def rows(result: Outputs) -> list[Row]:
-    return [list(row) for row in read_workbook(result[0])["Замечания"]][1:]
+    return [list(row)[1:] for row in read_workbook(result[0])["Замечания"]][1:]  # без «№»
 
 
 def found(rows: list[Row], rule: str) -> set[tuple[str, str]]:
@@ -83,6 +83,9 @@ def test_doubts_are_not_errors(rows: list[Row]) -> None:
     assert found(rows, "Спецификация/модель") == {
         ("=X00+W1/80", "-A11: в ведомости AS-7108ULS, в перечне AS-7108ULG")
     }
+    shields = found(rows, "Экраны/нет подключения")
+    assert shields == {("=SKAB/51", "=D00-W199*: LiYCY 7x1,5+SH")}  # на схеме экран нарисован
+    assert not {str(row[6]) for row in rows if str(row[6]).startswith(("Нормативы", "Сигналы"))}
     fewer = {value for _, value in found(rows, "Кабели/меньше жил")}
     assert "=D00-WBT100*: LiYCY 2x0,34+SH, у существующих 3x0,14+SH" in fewer
 

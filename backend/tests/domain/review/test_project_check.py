@@ -189,6 +189,22 @@ def test_article_forms() -> None:
     assert values(found) == ["6MF28113AA00"]
 
 
+def test_surnames_are_not_checked() -> None:
+    """Фамилия рядом с графой подписи — не опечатка нигде в томе; то же слово без графы — опечатка."""
+    word = text("Модльев", 960, 760)
+    assert values(
+        check_text([page(1, "1", word)], RULES, {*KNOWN, "модульев", "подпись", "провер"}.__contains__)
+    ) == ["Модльев"]
+    signed = page(1, "1", text("Провер", 900, 760), word, text("Подпись", 1010, 760))
+    assert not check_text(
+        [signed, page(2, "2", text("Модльев", 100, 100))],
+        RULES,
+        {*KNOWN, "модульев", "подпись", "провер"}.__contains__,
+    )
+    initials = page(1, "1", text("А.У. Модльев", 100, 100))
+    assert not check_text([initials], RULES, {*KNOWN, "модульев", "подпись", "провер"}.__contains__)
+
+
 def test_similar_words() -> None:
     assert similar_words("модль", {"модуль", "шкаф"}.__contains__) == ["модуль"]
 
@@ -197,7 +213,9 @@ def test_key_ignores_page_number() -> None:
     one = Finding("Правило", Level.MINOR, "м", "слово", sheet="=X00+W1/1", page=5, boxes=((0, 0, 1, 1),))
     moved = Finding("Правило", Level.MINOR, "м", "слово", sheet="=X00+W1/1", page=9, boxes=((2, 2, 3, 3),))
     assert one.key == moved.key
-    assert [len(item.boxes) for item in merge([one, moved])] == [2]
+    # Рамки остаются на своих страницах: у листов без штампа ключ один на все
+    (item,) = merge([one, moved, one])
+    assert [page for page, _ in item.places] == [5, 5, 9]
 
 
 def test_accepted_findings_survive_two_reports() -> None:
@@ -207,7 +225,7 @@ def test_accepted_findings_survive_two_reports() -> None:
     sheets = {}
     for sheet in report.build_book(second):
         sheets[sheet.name] = [[column.title for column in sheet.columns], *map(list, sheet.rows)]
-    sheets["Замечания"][1][7] = "да"
+    sheets["Замечания"][1][8] = "да"
     assert report.read_accepted(sheets) == {findings[0].key: "", findings[1].key: "так задумано"}
     assert report.read_accepted({"Лист1": [["Кабель"]]}) is None
 
@@ -230,3 +248,13 @@ def test_issue_value_has_page() -> None:
     ]
     found = report.issues(report.split_accepted(items, {}))
     assert [i.value for i in found] == ["=X00+COM/90, стр. 45", "слово (=OD/3, стр. 3)", "слов: 5"]
+
+
+def test_volume_with_other_stamps() -> None:
+    """Старый проект SAS: одно замечание вместо сотен о каждом листе."""
+    other = [Page(n, 1191, 843, [text("Док.No", 900, 800)], []) for n in (1, 2, 3)]
+    found = check_stamps([*other, page(4, "4")])
+    assert [(f.rule, f.value) for f in found if f.rule != "Штамп/листов"] == [
+        ("Штамп/другой вид", "листов: 3 из 4")
+    ]
+    assert [f.rule for f in check_stamps([other[0], page(2, "2"), page(3, "3")])] == ["Штамп/нет"]

@@ -16,6 +16,8 @@ _PORT_RE = re.compile(r"(.+)-(CH\d)")
 _FIBER_RE = re.compile(r"[-–]\s*([12])\s*Г\b")
 _NUMBER_TAIL_RE = re.compile(r"\d+(?:[._]\d+)?\*{0,2}$")
 
+_BOX = "оптические коробки"
+
 type Report = Callable[[str, Level, str, str, str, JournalCable], None]
 
 
@@ -49,6 +51,15 @@ def _cores(value: str) -> int:
     """Число жил из «3x0,14+SH»; 0 — не распознано."""
     match = re.match(r"\d+", value)
     return int(match[0]) if match else 0
+
+
+def _node(address: str) -> str:
+    """Прибор кольца без порта. Оптические коробки — один узел: разъёмы A_PATCH и B_PATCH соединяет
+    магистраль, которой в кольце нет."""
+    if "PATCH" in to_latin(address).upper():
+        return _BOX
+    port = _PORT_RE.fullmatch(address)
+    return port[1] if port else address
 
 
 def is_new(cable: JournalCable) -> bool:
@@ -142,15 +153,13 @@ def _check_rings(cables: Sequence[JournalCable], report: Report) -> None:
         devices: dict[str, dict[str, JournalCable]] = defaultdict(dict)
         links: dict[str, set[str]] = defaultdict(set)
         for cable in items:
-            nodes = []
             for end in (cable.source, cable.target):
                 ports[end].append(cable)
-                port = _PORT_RE.fullmatch(end)
-                nodes.append(port[1] if port else end)
-                if port:
+                if port := _PORT_RE.fullmatch(end):
                     devices[port[1]][port[2]] = cable
-            links[nodes[0]].add(nodes[1])
-            links[nodes[1]].add(nodes[0])
+            first, second = _node(cable.source), _node(cable.target)
+            links[first].add(second)
+            links[second].add(first)
         for port, users in ports.items():
             if port and len(users) > 1:
                 value = f"{port}: {', '.join(c.number for c in users)}"
@@ -162,7 +171,7 @@ def _check_rings(cables: Sequence[JournalCable], report: Report) -> None:
                 message = f"В кольце {name} у терминала подключён только один порт: кольцо разорвано"
                 report("Кольца/разрыв", Level.CRITICAL, message, f"{device}: только {port}", "", cable)
         _check_names(name, devices, report)
-        if sum(not _PORT_RE.fullmatch(end) for end in ports) < 2:
+        if sum(not _PORT_RE.fullmatch(end) and _node(end) != _BOX for end in ports) < 2:
             message = f"Кольцо {name} не приходит на коммутатор двумя концами"
             report(
                 "Кольца/разрыв", Level.CRITICAL, message, items[0].number, "Проверьте концы кольца", items[0]
@@ -175,7 +184,7 @@ def _check_rings(cables: Sequence[JournalCable], report: Report) -> None:
                 queue += links[node]
         if lost := [node for node in links if node not in reached]:
             message = f"Кольцо {name} распадается на части"
-            cable = next(c for c in items if any(end.startswith(lost[0]) for end in (c.source, c.target)))
+            cable = next(c for c in items if lost[0] in (_node(c.source), _node(c.target)))
             report("Кольца/разрыв", Level.CRITICAL, message, ", ".join(lost[:5]), "", cable)
 
 

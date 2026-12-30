@@ -20,6 +20,13 @@ _KAZAKH_RE = re.compile(r"[ІіҢңҒғҮүҰұҚқӨөҺһӘә]")
 # Слово целиком: рядом нет цифр, кодов и частей обозначения
 _WORD_RE = re.compile(r"(?<![\w=+/\\])[A-Za-zА-Яа-яЁё]+(?![\w/\\])")
 _PERSON_RE = re.compile(r"([А-ЯЁ][а-яё]+)\s+[А-ЯЁ]\.\s?[А-ЯЁ]\.")
+_INITIALS_RE = re.compile(r"[А-ЯЁ]\.\s?[А-ЯЁ]\.\s*([А-ЯЁ][а-яё]+)")
+# Графы подписей в штампе и на титуле; рядом с ними — фамилия, часто без инициалов
+_ROLE_RE = re.compile(
+    r"(?:разраб|провер|утверд|соглас|исполн|рук|гип\b|гл\.|главный инженер|нач\.|н\.\s?контр|т\.\s?контр)",
+    re.I,
+)
+_SURNAME_RE = re.compile(r"/?([А-ЯЁ][а-яё]+(?:-[А-ЯЁ][а-яё]+)?)(?:\s+[А-ЯЁ]\.?){0,2}/?")
 _QUOTED_RE = re.compile(r"[\"«]([А-ЯЁ][а-яё-]+)[\"»]")
 _CODE_RE = re.compile(r"(?<![\w.)])[=+-][A-ZА-ЯЁ]{1,4}\d[\w.+=-]*")
 _ARTICLE_RE = re.compile(r"[A-Z0-9][A-Z0-9 .-]{6,}[A-Z0-9]")
@@ -73,15 +80,29 @@ def similar_words(word: str, known: KnownWord) -> list[str]:
     return [option for option in options if option != word and known(option)]
 
 
+def _signers(page: Page) -> Iterator[str]:
+    """Фамилии из граф подписей: первая надпись справа от «Разраб», «Провер», «Утверд», «ГИП»."""
+    for role in page.texts:
+        if role.vertical or not _ROLE_RE.match(to_cyrillic(role.text)):
+            continue
+        height = role.bottom - role.top
+        right = [t for t in page.texts if t.x0 >= role.x1 - 1 and abs(t.cy - role.cy) < height * 0.7]
+        nearest = min(right, key=lambda t: t.x0, default=None)
+        if nearest and (name := _SURNAME_RE.fullmatch(to_cyrillic(nearest.text).strip())):
+            yield from name[1].split("-")
+
+
 def _names(pages: Sequence[Page]) -> set[str]:
-    """Фамилии («Иванов И.И.») и названия в кавычках («Боран»): в словаре их нет, но это не ошибки."""
-    return {
-        name.lower()
+    """Фамилии («Иванов И.И.», графы подписей) и названия в кавычках («Боран»): в словаре их нет, но это не
+    ошибки. Собираются по всему тому: фамилия из штампа встречается и в тексте."""
+    names = {
+        name
         for page in pages
         for text in page.texts
-        for pattern in (_PERSON_RE, _QUOTED_RE)
+        for pattern in (_PERSON_RE, _INITIALS_RE, _QUOTED_RE)
         for name in pattern.findall(to_cyrillic(text.text))
     }
+    return {name.lower() for name in names.union(*(_signers(page) for page in pages))}
 
 
 def _unknown_words(pages: Sequence[Page], rules: CheckRules, known: KnownWord) -> list[Finding]:

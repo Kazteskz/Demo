@@ -70,7 +70,7 @@ def check_numbering(pages: Sequence[Page]) -> list[Finding]:
     for group, items in roman.items():
         for code in sorted({code for code, _, _ in items}) if arabic[group] else ():
             _, page, text = next(item for item in items if item[0] == code)
-            sheets = ", ".join(dict.fromkeys(p.ref for c, p, _ in items if c == code))
+            sheets = ", ".join(dict.fromkeys(p.ref or f"стр. {p.number}" for c, p, _ in items if c == code))
             known = ", ".join(sorted(arabic[group])[:8])
             advice = f"Листы: {sheets}. Есть и {known}: если это те же шкафы, обозначьте их одинаково"
             message = "Шкаф обозначен римской цифрой, а другие шкафы этой установки — арабскими"

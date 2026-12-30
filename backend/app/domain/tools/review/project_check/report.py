@@ -26,6 +26,7 @@ class Checked:
 def _columns() -> list[FormColumn]:
     """Столбцы листов «Замечания» и «Принятые»."""
     return [
+        FormColumn("№", 6, Fill.AUTO),
         FormColumn("Уровень", 14, Fill.AUTO),
         FormColumn("Лист", 17, Fill.AUTO, text=True),
         FormColumn("Стр. PDF", 8, Fill.AUTO),
@@ -39,9 +40,10 @@ def _columns() -> list[FormColumn]:
     ]
 
 
-def _row(item: Finding, ignore: str, comment: str) -> list[str | int | None]:
-    """Строка замечания."""
+def _row(number: int | None, item: Finding, ignore: str, comment: str) -> list[str | int | None]:
+    """Строка замечания; номер — как на рамке в PDF, у принятых рамок нет."""
     return [
+        number,
         item.level.value,
         item.sheet,
         item.page,
@@ -60,7 +62,10 @@ def _sheet(name: str, items: Sequence[tuple[Finding, str]], ignore: str) -> Form
     return FormSheet(
         name,
         _columns(),
-        [_row(item, ignore, comment) for item, comment in items],
+        [
+            _row(number if name == FINDINGS else None, item, ignore, comment)
+            for number, (item, comment) in enumerate(items, start=1)
+        ],
         reserve=0,
         row_fills=[_FILLS.get(item.level) for item, _ in items],
         colored=False,

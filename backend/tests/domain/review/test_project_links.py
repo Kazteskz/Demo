@@ -222,6 +222,20 @@ def test_ring() -> None:
     assert "Кольцо 1 не приходит на коммутатор двумя концами" in messages
 
 
+def test_ring_through_patch_boxes() -> None:
+    """Магистраль между A_PATCH и B_PATCH в кольцо не входит: разрыва нет (КЖ Туркибаса)."""
+    good = ring()
+    first, last = good[0], good[-1]
+    through = [
+        replace(first, target="=X00+A_PATCH-C4"),
+        replace(first, number="=D00-W1R08*", source="=X00+B_PATCH-C4"),
+        *good[1:-1],
+        replace(last, target="=X00+B_PATCH-C6"),
+        replace(last, number="=D00-W1R09*", source="=X00+A_PATCH-C6"),
+    ]
+    assert check_cables([], through) == []
+
+
 def test_ring_cable_of_other_kind() -> None:
     def pair(index: int, kind: str) -> JournalCable:
         ends = f"=X00+W1-B1-{index}", f"=X00+W2-B2-{index}"

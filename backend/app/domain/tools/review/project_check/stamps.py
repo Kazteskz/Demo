@@ -139,6 +139,11 @@ def _years(pages: Sequence[Page]) -> list[Finding]:
     ]
 
 
+def other_stamps(pages: Sequence[Page]) -> bool:
+    """Штамп не читается у большинства листов: это том другого вида, а не ошибки отдельных листов."""
+    return sum(not page.ref for page in pages) > len(pages) / 2
+
+
 def check_stamps(pages: Sequence[Page]) -> list[Finding]:
     """Повторы обозначений листов, «Листов» против числа страниц PDF, графы и даты, страницы без штампа."""
     result = _odd_values(pages) + _years(pages)
@@ -146,18 +151,30 @@ def check_stamps(pages: Sequence[Page]) -> list[Finding]:
     for page in pages:
         if page.ref:
             refs[page.ref].append(page.number)
-        else:
-            result.append(
-                Finding(
-                    "Штамп/нет",
-                    Level.INFO,
-                    "Обозначение листа в штампе не прочитано: лист не сверен с оглавлением",
-                    f"стр. {page.number}",
-                    "Для обложки и титульного листа это нормально",
-                    "",
-                    page.number,
-                )
+    blank = [page.number for page in pages if not page.ref]
+    if other_stamps(pages):
+        result.append(
+            Finding(
+                "Штамп/другой вид",
+                Level.INFO,
+                "У большинства листов штамп не прочитан: обозначения листов и оглавление не сверены",
+                f"листов: {len(blank)} из {len(pages)}",
+                "Проверка рассчитана на новые тома СС; в старых проектах SICAM SAS штамп другой",
             )
+        )
+        blank = []
+    result += [
+        Finding(
+            "Штамп/нет",
+            Level.INFO,
+            "Обозначение листа в штампе не прочитано: лист не сверен с оглавлением",
+            f"стр. {number}",
+            "Для обложки и титульного листа это нормально",
+            "",
+            number,
+        )
+        for number in blank
+    ]
     result += [
         Finding(
             "Штамп/повтор",
