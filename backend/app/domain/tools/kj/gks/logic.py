@@ -1,21 +1,16 @@
-"""Групповая кабельная спецификация (ГСИКБ) по КЖ: листу Excel или PDF из EPLAN (чтение PDF — pdf.py).
+"""Групповая кабельная спецификация (ГКС): чтение листа КЖ в Excel и отбор кабелей по «Примечанию».
 
-Правила восстановлены по эталонам в docs/04 (оба листа совпадают построчно):
-- кабель с примечанием «Существующий кабель» в спецификацию не входит (его не закупают);
-- оптические патч-корды (жильность «…xFO») считаются поштучно по длинам: «<марка> <длина> м», кол-во — число
-  кабелей этой длины; производитель SIEMENS у марок 6XV;
-- остальные кабели группируются по «<марка> <жильность>», длины суммируются, кол-во — 1;
-- одноволоконный кабель («1Г») — вдвое: для линии связи нужно два волокна (решение пользователя);
-- кабель другого проекта («Новый каб.по проекту реконструкции КРУ-10кВ») не входит (решение пользователя);
-- пустая длина — 0 м; в жильности десятичная точка заменяется запятой («10x1.5» → «10x1,5»);
-- сначала патч-корды (по марке и длине), затем остальные по алфавиту.
+Чтение PDF — pdf.py, строки спецификации — spec.py, чертёж — drawing.py. Правила отбора (инженер меняет его
+галочками перед запуском): по умолчанию не входят существующие кабели, кабели другого проекта («Новый каб.по
+проекту реконструкции КРУ-10кВ», номер с «**») и демонтируемые среди прочих; журнал только из демонтируемых
+входит целиком.
 """
 
 import re
-from collections.abc import Sequence
+from collections import Counter
+from collections.abc import Collection, Sequence
 from dataclasses import dataclass
 
-from app.core.filenames import safe_name
 from app.core.issues import Issue, Severity
 from app.domain.kj.checks import CellRef, check_length, parse_length
 from app.domain.kj.table import (
@@ -29,11 +24,11 @@ from app.domain.kj.table import (
 )
 from app.domain.kj.text import clean, strip_brackets
 from app.domain.tools.kj.sks_scheme.journal import header_text
+from app.domain.tools.kj.sks_scheme.links import is_dismantled
 
 DEFAULT_SHEET = "Вновь прокладываемый кабель"
-OUTPUT_SUFFIX = "ГСИКБ"
-OUTPUT_HEADERS = ("№", "Тип кабеля", "Код заказа", "Завод-изготовитель", "Длина, м", "Кол-во, шт")
-SIEMENS_PREFIX = "6XV"
+NO_NOTE = "Без примечания"
+STARS_NOTE = " (номер с «**»)"
 
 GKS_COLUMNS: dict[str, tuple[str, ...]] = {
     "number": ("№ кабеля", "номер кабеля"),
@@ -51,22 +46,10 @@ COLUMN_TITLES = {
 _OPTIONAL_COLUMNS: dict[str, tuple[str, ...]] = {"fact": ("факт", "действит."), "note": ("примечание",)}
 _HEADER_HINT = "Нужен шаблонный КЖ: столбцы A–J, шапка в первых двух строках."
 _EXISTING_RE = re.compile(r"существующ", re.IGNORECASE)
-# Одноволоконный кабель: «ОВК-Б-нг(А)-HF-1Г LC-LC»
-_SINGLE_FIBER_RE = re.compile(r"[-–—]\s*1Г\b", re.IGNORECASE)
 # «Новый каб.по проекту реконструкции КРУ-10кВ»: кабель закупают по другому проекту
 _OTHER_PROJECT_RE = re.compile(r"\bпо\s+(?:\w+\s+)?проекту\b", re.IGNORECASE)
-_FIBER_RE = re.compile(r"FO\b", re.IGNORECASE)
-
-
-@dataclass(frozen=True)
-class SpecRow:
-    """Строка спецификации; manufacturer и order_code пустые, если неизвестны."""
-
-    cable_type: str
-    order_code: str
-    manufacturer: str
-    length: float
-    quantity: int
+# Другие приметы чужого проекта из ТЗ
+_FOREIGN_RE = re.compile(r"сторонн|КРУ-10\s*кВ", re.IGNORECASE)
 
 
 @dataclass(frozen=True)
@@ -79,6 +62,8 @@ class SpecCable:
     length: float | None
     note: str
     row: int | None = None
+    # Проблемы чтения кабеля, который по умолчанию не входит: важны, только если инженер его включит
+    doubts: tuple[Issue, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -88,11 +73,6 @@ class GksLayout:
     table: TableLayout
     fact: int | None
     note: int | None
-
-
-def output_name(source: str) -> str:
-    """Имя результата по ТЗ: «<лист> ГСИКБ.xlsx»; для PDF вместо листа — имя файла."""
-    return safe_name(f"{source} {OUTPUT_SUFFIX}.xlsx")
 
 
 def _plain_header(value: object) -> str:
@@ -124,9 +104,56 @@ def is_other_project_note(note: str) -> bool:
     return "вновь" not in note.lower() and bool(_OTHER_PROJECT_RE.search(note))
 
 
-def is_included(cable: SpecCable) -> bool:
-    """Входит ли кабель в спецификацию: не существующий и не из другого проекта."""
-    return not is_existing_note(cable.note) and not is_other_project_note(cable.note)
+def note_group(cable: SpecCable) -> str:
+    """Группа кабеля в форме — его примечание. Номер с «**» — отдельной группой: это кабель другого проекта,
+    даже если примечание говорит иначе."""
+    note = " ".join(cable.note.split()) or NO_NOTE
+    foreign = is_existing_note(note) or _is_other_project(note)
+    return f"{note}{STARS_NOTE}" if cable.number.endswith("**") and not foreign else note
+
+
+def _is_other_project(group: str) -> bool:
+    """Примечание (группа) кабеля другого проекта."""
+    if group.endswith(STARS_NOTE):
+        return True
+    return is_other_project_note(group) or ("вновь" not in group.lower() and bool(_FOREIGN_RE.search(group)))
+
+
+@dataclass(frozen=True)
+class NoteGroup:
+    """Кабели с одним примечанием; default — входят в спецификацию, если инженер не решил иначе."""
+
+    name: str
+    count: int
+    default: bool
+
+
+def note_groups(cables: Sequence[SpecCable]) -> list[NoteGroup]:
+    """Все группы журнала: сначала входящие по умолчанию, внутри — по числу кабелей."""
+    present = [c for c in cables if not is_existing_note(c.note)]
+    mixed = any(not is_dismantled(c.note) for c in present)
+    counts = Counter(note_group(c) for c in cables)
+    groups = [
+        NoteGroup(
+            name,
+            count,
+            not is_existing_note(name)
+            and not _is_other_project(name)
+            and not (mixed and is_dismantled(name)),
+        )
+        for name, count in counts.items()
+    ]
+    return sorted(groups, key=lambda g: (not g.default, -g.count, g.name))
+
+
+def default_groups(cables: Sequence[SpecCable]) -> list[str]:
+    """Имена групп, входящих по умолчанию."""
+    return [g.name for g in note_groups(cables) if g.default]
+
+
+def select(cables: Sequence[SpecCable], groups: Collection[str]) -> list[SpecCable]:
+    """Кабели отмеченных групп."""
+    return [c for c in cables if note_group(c) in groups]
 
 
 def validate(rows: Rows, sheet: str) -> tuple[GksLayout | None, list[Issue]]:
@@ -179,11 +206,6 @@ def validate(rows: Rows, sheet: str) -> tuple[GksLayout | None, list[Issue]]:
     return layout, issues
 
 
-def _format_number(value: float) -> str:
-    """1.5 → «1.5», 7.0 → «7» (как в эталоне)."""
-    return str(int(value)) if value.is_integer() else str(value)
-
-
 def read_cables(rows: Rows, layout: GksLayout) -> list[SpecCable]:
     """Кабели листа; вызывается только после validate без ошибок."""
     columns = layout.table.columns
@@ -200,99 +222,73 @@ def read_cables(rows: Rows, layout: GksLayout) -> list[SpecCable]:
     ]
 
 
-def check_cables(cables: Sequence[SpecCable], sheet: str | None = None) -> list[Issue]:
-    """Что в спецификации проверить инженеру. Ошибка — ни один кабель не входит (строить нечего).
+def _warning(cable: SpecCable, code: str, column: str, message: str, value: str, sheet: str | None) -> Issue:
+    """Предупреждение о кабеле."""
+    return Issue(
+        severity=Severity.WARNING,
+        code=code,
+        message=message,
+        sheet=sheet,
+        row=cable.row,
+        column=COLUMN_TITLES[column],
+        value=value,
+    )
 
-    Предупреждения: кабель другого проекта (не входит); пустая длина; кабель без «*» и без «Существующий»
-    в примечании, если новые в журнале отмечены «*».
-    """
-    included = [c for c in cables if is_included(c)]
-    if not included:
-        return [
-            Issue(
-                severity=Severity.ERROR,
-                code="gks.no_cables",
-                message="В кабельном журнале нет кабелей для спецификации (только существующие, "
-                "из другого проекта или пусто): строить нечего.",
-                sheet=sheet,
-            )
-        ]
-    marked = any(c.number.endswith("*") for c in included)
+
+def _check_included(cables: Sequence[SpecCable], marked: bool, sheet: str | None) -> list[Issue]:
+    """Сомнения о входящих кабелях: пустая длина; нет ни «*», ни пояснения, хотя новые отмечены «*»."""
     issues: list[Issue] = []
-
-    def warn(cable: SpecCable, code: str, column: str, message: str, value: str) -> None:
-        """Предупреждение о кабеле."""
-        issues.append(
-            Issue(
-                severity=Severity.WARNING,
-                code=code,
-                message=message,
-                sheet=sheet,
-                row=cable.row,
-                column=column,
-                value=value,
-            )
-        )
-
     for cable in cables:
-        if is_other_project_note(cable.note) and not is_existing_note(cable.note):
-            warn(
-                cable,
-                "gks.other_project",
-                COLUMN_TITLES["number"],
-                "Кабель другого проекта (по примечанию): в спецификацию не входит.",
-                f"{cable.number} ({cable.note})",
+        issues += cable.doubts
+        if cable.length is None and not any(i.code == "length.not_number" for i in cable.doubts):
+            message = (
+                "Не указана проектная длина кабеля: в спецификации она посчитана как 0 м. Впишите длину в КЖ."
             )
-    for cable in included:
-        if cable.length is None:
-            warn(
-                cable,
-                "gks.no_length",
-                COLUMN_TITLES["length"],
-                "Не указана проектная длина кабеля: в спецификации она посчитана как 0 м. "
-                "Впишите длину в КЖ.",
-                cable.number,
-            )
-        if marked and not cable.number.endswith("*") and "вновь" not in cable.note.lower():
-            warn(
-                cable,
-                "gks.unmarked",
-                COLUMN_TITLES["number"],
+            issues.append(_warning(cable, "gks.no_length", "length", message, cable.number, sheet))
+        note = cable.note.lower()
+        plain = "вновь" not in note and not is_existing_note(note)
+        if marked and plain and not cable.number.endswith("*"):
+            message = (
                 "Номер кабеля без «*», но в примечании не указано «Существующий кабель»: кабель вошёл в "
-                "спецификацию. Если закупать его не нужно, отметьте его в КЖ как существующий.",
-                f"{cable.number} ({cable.note or 'без примечания'})",
+                "спецификацию. Если закупать его не нужно, отметьте его в КЖ как существующий."
             )
+            value = f"{cable.number} ({cable.note or 'без примечания'})"
+            issues.append(_warning(cable, "gks.unmarked", "number", message, value, sheet))
     return issues
 
 
-def build(cables: Sequence[SpecCable]) -> list[SpecRow]:
-    """Строки спецификации по кабелям; не входящие пропускаются, одноволоконные — вдвое."""
-    pieces: dict[tuple[str, float], int] = {}
-    totals: dict[str, float] = {}
-    for cable in cables:
-        if not is_included(cable):
-            continue
-        factor = 2 if _SINGLE_FIBER_RE.search(cable.brand) else 1
-        cores = cable.cores.replace(".", ",")
-        length = cable.length or 0.0
-        if _FIBER_RE.search(cores):
-            pieces[(cable.brand, length)] = pieces.get((cable.brand, length), 0) + factor
-        else:
-            key = f"{cable.brand} {cores}".strip()
-            totals[key] = totals.get(key, 0.0) + length * factor
-
-    result = [
-        SpecRow(
-            cable_type=f"{brand} {_format_number(length)} м",
-            order_code="",
-            manufacturer="SIEMENS" if brand.upper().startswith(SIEMENS_PREFIX) else "",
-            length=length,
-            quantity=count,
+def check_cables(cables: Sequence[SpecCable], sheet: str | None = None) -> list[Issue]:
+    """Проверка до запуска: сомнения о кабелях, входящих по умолчанию. Ошибка — кабелей в журнале нет."""
+    if not cables:
+        message = "В кабельном журнале нет кабелей: спецификацию строить не из чего."
+        return [Issue(severity=Severity.ERROR, code="gks.no_cables", message=message, sheet=sheet)]
+    included = select(cables, default_groups(cables))
+    if not included:
+        message = (
+            "В журнале только кабели, которые обычно не закупают (существующие или из другого проекта). "
+            "Отметьте в параметрах, какие из них нужны в спецификации."
         )
-        for (brand, length), count in sorted(pieces.items())
-    ]
-    result += [
-        SpecRow(cable_type=t, order_code="", manufacturer="", length=round(total, 3), quantity=1)
-        for t, total in sorted(totals.items())
-    ]
-    return result
+        return [Issue(severity=Severity.WARNING, code="gks.no_new", message=message, sheet=sheet)]
+    return _check_included(included, any(c.number.endswith("*") for c in included), sheet)
+
+
+def selection_issues(
+    cables: Sequence[SpecCable], groups: Collection[str], sheet: str | None = None
+) -> list[Issue]:
+    """Предупреждения о выборе инженера, рядом с результатом: что не вошло (кроме существующих кабелей и того,
+    что инженер снял сам) и сомнения о кабелях, которые он добавил к входящим по умолчанию."""
+    defaults = default_groups(cables)
+    issues: list[Issue] = []
+    for cable in cables:
+        group = note_group(cable)
+        if group in groups or group in defaults or is_existing_note(cable.note):
+            continue
+        value = f"{cable.number} ({cable.note})" if cable.note else cable.number
+        if _is_other_project(group):
+            message = "Кабель другого проекта: в спецификацию не вошёл."
+            issues.append(_warning(cable, "gks.other_project", "number", message, value, sheet))
+        else:
+            message = "Демонтируемый кабель (по примечанию) в спецификацию не вошёл."
+            issues.append(_warning(cable, "gks.dismantled", "number", message, value, sheet))
+    added = [c for c in select(cables, groups) if note_group(c) not in defaults]
+    return issues + _check_included(added, False, sheet)  # без «*» — так и задумано: включил инженер

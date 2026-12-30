@@ -71,6 +71,13 @@ export async function saveCells(jobId: string, filename: string, edits: CellEdit
   );
 }
 
+/** Строит остальные файлы результата заново по таблице с правками. */
+export async function rebuildJob(jobId: string): Promise<Job> {
+  return unwrap(
+    await api.POST('/api/jobs/{job_id}/rebuild', { params: { path: { job_id: jobId } } }),
+  );
+}
+
 /** Готовый файл целиком: чтобы передать его следующему инструменту. */
 export async function getOutput(jobId: string, filename: string): Promise<File> {
   const response = await fetch(downloadUrl(jobId, filename));

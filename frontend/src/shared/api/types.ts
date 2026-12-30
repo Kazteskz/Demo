@@ -6,6 +6,7 @@ type Schemas = components['schemas'];
 export type ToolInfo = Schemas['ToolInfo'];
 export type ToolInput = Schemas['ToolInput'];
 export type ToolParam = Schemas['ToolParam'];
+export type ParamOption = Schemas['ParamOption'];
 export type ToolSection = ToolInfo['section'];
 export type AppMeta = Schemas['AppMeta'];
 export type AgskStatus = Schemas['AgskStatus'];

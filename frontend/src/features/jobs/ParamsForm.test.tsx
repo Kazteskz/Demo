@@ -40,6 +40,29 @@ describe('ParamsForm', () => {
     expect(onChange).toHaveBeenCalledWith('code', '1/2-СС');
   });
 
+  it('галочки: одна отдаёт 1 или 0, несколько — отмеченные по строке в порядке списка', () => {
+    const onChange = vi.fn();
+    const flags: ToolParam[] = [
+      { ...base, key: 'title', title: 'Заголовок', type: 'flag', default: 0 },
+      { ...base, key: 'notes', title: 'Примечания', type: 'multi' },
+    ];
+    const options = {
+      notes: [
+        { value: 'Новый', label: 'Новый — 5' },
+        { value: 'Старый', label: 'Старый — 2' },
+      ],
+    };
+    const props = { params: flags, options, disabled: false, onChange };
+    const { rerender } = render(<ParamsForm {...props} values={{ title: 0, notes: 'Старый' }} />);
+    fireEvent.click(screen.getByLabelText('Заголовок'));
+    expect(onChange).toHaveBeenLastCalledWith('title', 1);
+    fireEvent.click(screen.getByLabelText('Новый — 5'));
+    expect(onChange).toHaveBeenLastCalledWith('notes', 'Новый\nСтарый');
+
+    rerender(<ParamsForm {...props} values={{ title: 1, notes: '' }} />);
+    expect(screen.getByText(/Укажите значение/)).toBeInTheDocument();
+  });
+
   it('выбор из списка показывает все варианты и отдаёт выбранный', () => {
     const onChange = vi.fn();
     const title: ToolParam = {

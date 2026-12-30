@@ -61,6 +61,7 @@ export function JobRunner({ tool }: { tool: ToolInfo }) {
                 <ParamsForm
                   params={tool.params}
                   values={flow.params.values}
+                  options={job.options}
                   disabled={flow.running}
                   onChange={flow.params.setValue}
                 />
@@ -77,7 +78,12 @@ export function JobRunner({ tool }: { tool: ToolInfo }) {
           <Spin spinning={busy !== null} description={busy}>
             {step === 'check' && job && <CheckReport key={job.id} job={job} />}
             {step === 'result' && job && (
-              <JobResult job={job} nextTool={nextTool} editable={tool.editable} />
+              <JobResult
+                job={job}
+                nextTool={nextTool}
+                editable={tool.editable}
+                rebuild={tool.rebuild}
+              />
             )}
           </Spin>
         )}

@@ -110,6 +110,12 @@ def edit_cells(job_id: str, filename: str, body: CellEdits) -> Job:
     return jobs_service.edit_output(job_id, filename, body.edits)
 
 
+@router.post("/jobs/{job_id}/rebuild", response_model=Job)
+def rebuild_job(job_id: str) -> Job:
+    """Строит остальные файлы результата заново по таблице с правками."""
+    return jobs_service.rebuild_job(job_id)
+
+
 @router.get("/jobs/{job_id}/files/{filename}/drawing", response_class=Response)
 def drawing(job_id: str, filename: str) -> Response:
     """Готовый чертёж DXF или листы EPLAN (.emp) картинкой SVG; без кэша — пересчёт перезаписывает файл."""

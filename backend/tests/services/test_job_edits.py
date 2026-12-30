@@ -129,5 +129,5 @@ def test_impossible_edit(client: TestClient, data_dir: Path, change: dict[str, o
 
 
 def test_only_editable_tools(client: TestClient, data_dir: Path) -> None:
-    response = save(client, make_job(data_dir, "gks"), edit(2, 1, "ДА", "НЕТ"))
+    response = save(client, make_job(data_dir, "ks-materials"), edit(2, 1, "ДА", "НЕТ"))
     assert response.status_code == 400 and "не правится" in response.json()["message"]

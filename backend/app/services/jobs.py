@@ -21,7 +21,7 @@ from app.infra.eplan import EmpReadError, emp_to_svg
 from app.infra.excel import CellEditError, WorkbookReadError, edit_cells, read_preview, sheet_names
 from app.infra.images import SignatureError, read_signature
 from app.infra.storage.jobs import JobStorage, safe_filename
-from app.tools.base import Outputs, ParamValue, Tool, ToolFile, ToolInput, ToolParam
+from app.tools.base import Outputs, ParamOption, ParamValue, Tool, ToolFile, ToolInput, ToolParam
 from app.tools.registry import get_tool
 
 log = logging.getLogger(__name__)
@@ -59,6 +59,8 @@ class Job(BaseModel):
 
     issues — проблемы входных файлов, run_issues — предупреждения последнего запуска (о параметрах).
     edited — готовый файл → его копия с правками пользователя (она тоже в outputs); пересчёт её сбрасывает.
+    stale — таблицу правили после построения остальных файлов: их нужно пересобрать (rebuild_job).
+    notes — справка о результате (Outputs.notes); options — варианты параметров multi, подобранные по файлам.
     """
 
     id: str
@@ -70,8 +72,11 @@ class Job(BaseModel):
     run_issues: list[Issue] = []
     outputs: list[str] = []
     edited: dict[str, str] = {}
+    stale: bool = False
+    notes: list[str] = []
     params: dict[str, ParamValue] = {}
     defaults: dict[str, ParamValue] = {}  # параметры, подобранные по файлам при проверке
+    options: dict[str, list[ParamOption]] = {}
 
 
 def _storage() -> JobStorage:
@@ -135,8 +140,8 @@ def _failure_guard(storage: JobStorage, job: Job, stage: str) -> Iterator[None]:
 def _validate(storage: JobStorage, tool: Tool, job: Job) -> Job:
     """Проверяет файлы задания и выставляет статус invalid/ready; сбой проверки — AppError."""
     with _failure_guard(storage, job, "проверке файла"):
-        issues, defaults = tool.check(_tool_files(storage, job))
-    job.issues, job.defaults = issues, dict(defaults)
+        checked = tool.check(_tool_files(storage, job))
+    job.issues, job.defaults, job.options = checked.issues, dict(checked.defaults), dict(checked.options)
     job.status = JobStatus.INVALID if has_errors(job.issues) else JobStatus.READY
     return _save(storage, job)
 
@@ -226,6 +231,7 @@ def select_sheets(job_id: str, choice: dict[str, str]) -> Job:
             raise AppError(f"В файле «{item.filename}» нет листа «{sheet}».")
         item.sheet = sheet
     job.outputs, job.edited, job.run_issues = [], {}, []
+    job.stale, job.notes = False, []
     return _validate(_storage(), get_tool(job.tool_id), job)
 
 
@@ -244,7 +250,20 @@ def _check_number(definition: ToolParam, value: ParamValue) -> float:
             if part
         )
         raise AppError(f"«{definition.title}»: значение должно быть {bounds}.")
+    if definition.type == "flag" and value not in (0, 1):
+        raise AppError(f"«{definition.title}»: поставьте или снимите галочку.")
     return value
+
+
+def _check_multi(definition: ToolParam, value: ParamValue, options: Sequence[ParamOption]) -> str:
+    """Отмеченные варианты по одному в строке; ничего не отмечено или нет такого — AppError."""
+    chosen = {line for line in str(value).split("\n") if line}
+    known = [option.value for option in options]
+    if chosen - set(known):
+        raise AppError(f"«{definition.title}»: отметьте варианты из списка.")
+    if not chosen and definition.required:
+        raise AppError(f"«{definition.title}»: отметьте хотя бы один вариант.")
+    return "\n".join(name for name in known if name in chosen)
 
 
 def _check_text(definition: ToolParam, value: ParamValue) -> str:
@@ -271,7 +290,10 @@ def _check_text(definition: ToolParam, value: ParamValue) -> str:
 
 
 def _resolve_params(
-    definitions: list[ToolParam], given: dict[str, ParamValue], suggested: dict[str, ParamValue]
+    definitions: list[ToolParam],
+    given: dict[str, ParamValue],
+    suggested: dict[str, ParamValue],
+    options: dict[str, list[ParamOption]],
 ) -> dict[str, ParamValue]:
     """Параметры запуска; не присланные — подобранные по файлам (suggested), затем умолчания;
     нет обязательного или значение не подходит — AppError.
@@ -287,7 +309,12 @@ def _resolve_params(
         value = given.get(d.key, suggested.get(d.key, d.default))
         if value is None:
             raise AppError(f"Укажите «{d.title}».")
-        result[d.key] = _check_number(d, value) if d.type == "number" else _check_text(d, value)
+        if d.type in ("number", "flag"):
+            result[d.key] = _check_number(d, value)
+        elif d.type == "multi":
+            result[d.key] = _check_multi(d, value, options.get(d.key, []))
+        else:
+            result[d.key] = _check_text(d, value)
     return result
 
 
@@ -298,7 +325,7 @@ def run_job(job_id: str, params: dict[str, ParamValue] | None = None) -> Job:
     """
     job = get_job(job_id)
     tool = get_tool(job.tool_id)
-    resolved = _resolve_params(tool.info.params, params or {}, job.defaults)
+    resolved = _resolve_params(tool.info.params, params or {}, job.defaults, job.options)
     if job.status is JobStatus.DONE and resolved == job.params:
         return job
     if job.status not in (JobStatus.READY, JobStatus.DONE):
@@ -307,10 +334,11 @@ def run_job(job_id: str, params: dict[str, ParamValue] | None = None) -> Job:
     storage = _storage()
     with _failure_guard(storage, job, "обработке"):
         outputs = tool.run(_tool_files(storage, job), storage.output_dir(job.id), resolved)
-        job.run_issues = tool.param_issues(resolved)
+        job.run_issues, job.notes = tool.param_issues(resolved), []
         if isinstance(outputs, Outputs):
             job.run_issues += outputs.issues
-    job.outputs, job.edited = [path.name for path in outputs], {}
+            job.notes = outputs.notes
+    job.outputs, job.edited, job.stale = [path.name for path in outputs], {}, False
     job.params = resolved
     job.status = JobStatus.DONE
     return _save(storage, job)
@@ -367,7 +395,32 @@ def edit_output(job_id: str, filename: str, edits: Sequence[CellEdit]) -> Job:
         if original not in job.edited:
             job.edited[original] = copy
             job.outputs.insert(job.outputs.index(original) + 1, copy)
+        job.stale = get_tool(job.tool_id).info.rebuild is not None
         return _save(_storage(), job)
+
+
+def rebuild_job(job_id: str) -> Job:
+    """Строит остальные файлы результата заново по правленой таблице; таблицы и предупреждения не меняются.
+
+    Новые файлы заменяют прежние того же типа. Инструмент этого не умеет или правок нет — AppError.
+    """
+    with _edit_lock:
+        job = get_job(job_id)
+        tool = get_tool(job.tool_id)
+        if tool.info.rebuild is None or not job.edited:
+            raise AppError("Пересобирать нечего: сначала внесите правки в таблицу результата.")
+        storage = _storage()
+        folder = storage.output_dir(job.id)
+        with _failure_guard(storage, job, "пересборке"):
+            try:
+                outputs = tool.rebuild(folder / next(iter(job.edited.values())), folder, job.params)
+            except PermissionError:
+                raise AppError("Файл сейчас занят: его скачивают. Повторите ещё раз.") from None
+        replaced = {path.suffix for path in outputs}
+        job.outputs = [name for name in job.outputs if Path(name).suffix not in replaced]
+        job.outputs += [path.name for path in outputs]
+        job.notes, job.stale = outputs.notes, False
+        return _save(storage, job)
 
 
 def output_drawing(job_id: str, filename: str) -> str:

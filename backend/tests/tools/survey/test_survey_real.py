@@ -167,7 +167,8 @@ def test_panels_outside_networks(project: Project) -> None:
 def test_book_and_split(tmp_path: Path) -> None:
     files = {"pdf": ToolFile(PDF)}
     tool = SurveyBookTool()
-    issues, defaults = tool.check(files)
+    checked = tool.check(files)
+    issues, defaults = checked.issues, checked.defaults
     assert defaults == {"substation": "Буран"}  # так в штампе; пользователь правит в форме
     assert all(i.severity == "warning" for i in issues)
     [path] = tool.run(files, tmp_path, {"substation": "Боран"})
@@ -186,7 +187,7 @@ def test_book_and_split(tmp_path: Path) -> None:
     out.mkdir()
     split = SurveySplitTool()
     split_files = {"book": ToolFile(path)}
-    split_issues, _ = split.check(split_files)
+    split_issues = split.check(split_files).issues
     # Датчики с расхождением: строки есть в книге, а пока их не проверили — предупреждение при нарезке
     assert {(i.code, i.value) for i in split_issues} == {
         ("book.sensor_check", f"{code}-P1") for code in ("=D00+N52", "=D00+N54", "=W00+N52", "=W00+N54")
@@ -228,7 +229,7 @@ def test_merge_reference_files(tmp_path: Path) -> None:
     paths = tuple(sorted(p for p in DOCS.iterdir() if p.suffix in (".xlsx", ".csv")))
     tool = SurveyMergeTool()
     files = {"files": ToolFile(paths[0], paths=paths)}
-    issues, _ = tool.check(files)
+    issues = tool.check(files).issues
     assert all(i.severity == "warning" for i in issues)
     unknown = {(i.sheet, i.value) for i in issues if i.code == "merge.unknown_cabinet"}
     assert unknown == {("SIMIAS T", "=K02+Q1")}  # датчик ГРП: шкафа нет ни в одном списке шкафов

@@ -2,17 +2,12 @@
 
 from collections import Counter
 from collections.abc import Sequence
+from dataclasses import replace
 
 from app.core.issues import Issue, Severity
-from app.domain.tools.kj.gks.logic import (
-    COLUMN_TITLES,
-    SpecCable,
-    is_existing_note,
-    is_other_project_note,
-)
+from app.domain.tools.kj.gks.logic import COLUMN_TITLES, SpecCable, default_groups, note_group
 from app.domain.tools.kj.sks_scheme.journal import JournalCable, PageTables
 from app.domain.tools.kj.sks_scheme.journal import read_cables as read_journal
-from app.domain.tools.kj.sks_scheme.links import is_dismantled
 
 
 def _issue(severity: Severity, code: str, column: str, message: str, value: str) -> Issue:
@@ -32,47 +27,55 @@ def read_pdf(pages: Sequence[PageTables]) -> tuple[list[SpecCable] | None, list[
     return _checked(cables)
 
 
-def _checked(cables: Sequence[JournalCable]) -> tuple[list[SpecCable], list[Issue]]:
-    """Кабели спецификации и проблемы.
+def _spec_cable(cable: JournalCable) -> SpecCable:
+    """Кабель журнала для спецификации; длина не числом — None (о ней скажет _problems)."""
+    length = None if isinstance(cable.length, str) else cable.length
+    return SpecCable(cable.number, cable.brand, cable.cores, length, cable.note)
 
-    Ошибки: нет марки, длина не числом (у существующих не важны). Предупреждения: второе соединение под тем же
-    номером, повтор номера, демонтируемый кабель среди прочих (не входит; журнал только из демонтируемых
-    считается целиком, как лист «Демонтируемый кабель»).
-    """
+
+def _problems(cable: JournalCable, seconds: Sequence[JournalCable], severity: Severity) -> list[Issue]:
+    """Длина не числом, нет марки (severity) и другие соединения под тем же номером (предупреждения)."""
     issues: list[Issue] = []
-    found = [c for c in cables if not is_existing_note(c.note)]
-    mixed = any(not is_dismantled(c.note) for c in found)
+    for second in seconds:
+        message = (
+            "Под одним номером в КЖ ещё одно соединение, между другими шкафами: в спецификации кабель "
+            "посчитан один раз. Если это другой кабель, дайте ему свой номер."
+        )
+        value = f"{cable.number} ({second.source or '?'} → {second.target or '?'})"
+        issues.append(_issue(Severity.WARNING, "kj.second_link", "number", message, value))
+    if isinstance(cable.length, str):
+        message = "Длина кабеля — не число. Исправьте её или оставьте пустой, если она неизвестна."
+        value = f"{cable.number}: {cable.length}"
+        issues.append(_issue(severity, "length.not_number", "length", message, value))
+    if not cable.brand:
+        message = "Не указана марка кабеля: по ней кабель попадает в строку спецификации."
+        issues.append(_issue(severity, "gks.no_brand", "brand", message, cable.number))
+    return issues
+
+
+def _checked(cables: Sequence[JournalCable]) -> tuple[list[SpecCable], list[Issue]]:
+    """Все кабели журнала, каждый один раз, и проблемы тех, что входят в спецификацию по умолчанию.
+
+    Проблемы остальных — в SpecCable.doubts: они важны, только если инженер включит эти кабели.
+    """
+    seconds: dict[str, list[JournalCable]] = {}
+    for cable in cables:
+        if cable.second:
+            seconds.setdefault(cable.number, []).append(cable)
+    firsts = [(cable, _spec_cable(cable)) for cable in cables if not cable.second]
+    defaults = default_groups([spec for _, spec in firsts])
+
+    issues: list[Issue] = []
     result: list[SpecCable] = []
     numbers: Counter[str] = Counter()
-    for cable in found:
-        if mixed and is_dismantled(cable.note):
-            if not cable.second:
-                message = "Демонтируемый кабель (по примечанию) в спецификацию не входит."
-                issues.append(_issue(Severity.WARNING, "gks.dismantled", "number", message, cable.number))
-            continue
-        if is_other_project_note(cable.note):  # не входит: ошибки в нём не важны, см. check_cables
-            if not cable.second:
-                result.append(SpecCable(cable.number, cable.brand, cable.cores, None, cable.note))
-            continue
-        if cable.second:
-            message = (
-                "Под одним номером в КЖ ещё одно соединение, между другими шкафами: в спецификации кабель "
-                "посчитан один раз. Если это другой кабель, дайте ему свой номер."
-            )
-            value = f"{cable.number} ({cable.source or '?'} → {cable.target or '?'})"
-            issues.append(_issue(Severity.WARNING, "kj.second_link", "number", message, value))
-            continue
-        numbers[cable.number] += 1
-        length = cable.length
-        if isinstance(length, str):
-            message = "Длина кабеля — не число. Исправьте её или оставьте пустой, если она неизвестна."
-            value = f"{cable.number}: {length}"
-            issues.append(_issue(Severity.ERROR, "length.not_number", "length", message, value))
-            length = None
-        if not cable.brand:
-            message = "Не указана марка кабеля: без неё кабель не попадёт в спецификацию."
-            issues.append(_issue(Severity.ERROR, "gks.no_brand", "brand", message, cable.number))
-        result.append(SpecCable(cable.number, cable.brand, cable.cores, length, cable.note))
+    for cable, spec in firsts:
+        others = seconds.pop(cable.number, [])
+        if note_group(spec) in defaults:
+            numbers[cable.number] += 1
+            issues += _problems(cable, others, Severity.ERROR)
+            result.append(spec)
+        else:
+            result.append(replace(spec, doubts=tuple(_problems(cable, others, Severity.WARNING))))
     message = (
         "Номер кабеля встречается в журнале несколько раз: в спецификацию вошли все строки, проверьте их."
     )

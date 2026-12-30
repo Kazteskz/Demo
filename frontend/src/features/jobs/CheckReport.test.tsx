@@ -17,6 +17,9 @@ function job(status: Job['status'], issues: Issue[]): Job {
     run_issues: [],
     edited: {},
     defaults: {},
+    options: {},
+    notes: [],
+    stale: false,
     params: {},
   };
 }

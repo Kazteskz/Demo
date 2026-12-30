@@ -86,6 +86,9 @@ function job(
     run_issues: [],
     edited: {},
     defaults: {},
+    options: {},
+    notes: [],
+    stale: false,
   };
 }
 

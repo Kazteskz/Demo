@@ -51,6 +51,16 @@ class DxfPolyline:
 
 
 @dataclass(frozen=True)
+class DxfLine:
+    """Отрезок LINE со своей толщиной (сотые мм), а не толщиной слоя."""
+
+    start: tuple[float, float]
+    end: tuple[float, float]
+    layer: str
+    lineweight: int
+
+
+@dataclass(frozen=True)
 class DxfText:
     """Текст: точка вставки, привязка всех строк вместе (ключ _ATTACH), высота, поворот, °.
     Каждая строка («\n») — отдельный TEXT."""
@@ -73,7 +83,7 @@ class DxfGroup:
     lines: tuple[DxfPolyline, ...]
 
 
-type DxfEntity = DxfPolyline | DxfText | DxfGroup
+type DxfEntity = DxfPolyline | DxfLine | DxfText | DxfGroup
 
 
 def _add_line(layout: BaseLayout, line: DxfPolyline, color: int, dx: float = 0, dy: float = 0) -> None:
@@ -129,6 +139,13 @@ def write_dxf(path: Path, layers: Sequence[DxfLayer], entities: Sequence[DxfEnti
         match entity:
             case DxfPolyline():
                 _add_line(model, entity, colors[entity.layer])
+            case DxfLine():
+                attribs = {
+                    "layer": entity.layer,
+                    "color": colors[entity.layer],
+                    "lineweight": entity.lineweight,
+                }
+                model.add_line(entity.start, entity.end, dxfattribs=attribs)
             case DxfText():
                 _add_text(model, entity, colors[entity.layer])
             case DxfGroup():

@@ -3,9 +3,9 @@
 import pytest
 
 from app.core.filenames import safe_name
-from app.domain.tools.kj.gks import logic as gks
 from app.domain.tools.survey.survey_book.book import output_name
 from app.infra.storage.jobs import safe_filename
+from app.tools.kj.gks import source_name
 
 
 @pytest.mark.parametrize(
@@ -38,5 +38,5 @@ def test_safe_filename(name: str, expected: str) -> None:
 
 
 def test_output_names_from_content() -> None:
-    assert gks.output_name("Лист <1>") == "Лист -1- ГСИКБ.xlsx"
+    assert source_name("Лист <1>") == "Лист -1-"
     assert output_name("ПС-220/35 Тест") == "ПС ПС-220-35 Тест. Обследование.xlsx"

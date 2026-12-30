@@ -6,6 +6,7 @@ import { InputIssues } from './InputIssues';
 import { IssuesTable } from './IssuesTable';
 import { NextStep } from './NextStep';
 import { OutputFile } from './OutputFile';
+import { RebuildNotice } from './RebuildNotice';
 
 interface Props {
   job: Job;
@@ -13,11 +14,13 @@ interface Props {
   nextTool?: ToolInfo;
   /** Таблицы результата можно править в приложении (ToolInfo.editable). */
   editable?: boolean;
+  /** Кнопка пересборки файлов по правленой таблице (ToolInfo.rebuild). */
+  rebuild?: string | null;
 }
 
-/** Файлы результата, под ними — переход к следующему инструменту цепочки (nextTool), предупреждения запуска
+/** Файлы результата и справка о них (job.notes), под ними — переход к следующему инструменту цепочки (nextTool), предупреждения запуска
  * (job.run_issues) и свёрнутые предупреждения проверки входных файлов (job.issues), если они есть. */
-export function JobResult({ job, nextTool, editable }: Props) {
+export function JobResult({ job, nextTool, editable, rebuild }: Props) {
   return (
     <div className="flex flex-col gap-6">
       <section className="flex flex-col gap-2">
@@ -27,6 +30,12 @@ export function JobResult({ job, nextTool, editable }: Props) {
           </span>
           Готово
         </h2>
+        {job.notes.map((note) => (
+          <p key={note} className="m-0 text-muted">
+            {note}
+          </p>
+        ))}
+        {rebuild && job.stale && <RebuildNotice job={job} label={rebuild} />}
         <div className="divide-y divide-line rounded-lg border border-line bg-surface">
           {job.outputs.map((name) => (
             <OutputFile

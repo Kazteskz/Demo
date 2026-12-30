@@ -41,7 +41,9 @@ class ToolParam(BaseModel):
     """Параметр запуска, который пользователь вводит в форме перед расчётом.
 
     type — вид поля: число, текст, дата (значение — строка «ГГГГ-ММ-ДД») или картинка
-    PNG/JPG (data URL, пустая строка — не загружена), выбор одного из options;
+    PNG/JPG (data URL, пустая строка — не загружена), выбор одного из options, flag — галочка (1 или 0),
+    multi — несколько галочек: варианты зависят от файла (Prepared.options), значение — отмеченные, по строке
+    на каждый;
     multiline — текст в несколько строк; required=False — текст можно оставить пустым.
     default — None: значения по умолчанию нет. auto — умолчание на момент открытия формы: сегодняшняя дата
     или текущий год (см. with_auto_default).
@@ -52,7 +54,7 @@ class ToolParam(BaseModel):
     key: str
     title: str
     description: str = ""
-    type: Literal["number", "text", "date", "image", "select"] = "number"
+    type: Literal["number", "text", "date", "image", "select", "flag", "multi"] = "number"
     options: list[str] = []
     multiline: bool = False
     required: bool = True
@@ -103,7 +105,8 @@ class ToolInfo(BaseModel):
     summary — одна строка для карточки (полное description — на странице инструмента); icon — её значок;
     chain — название цепочки: результат одного инструмента идёт на вход следующего, на странице раздела у неё
     своя строка с этим заголовком (None — вне цепочек). Инструменты цепочки регистрируются подряд;
-    editable — таблицу результата (.xlsx) инженер правит прямо в приложении.
+    editable — таблицу результата (.xlsx) инженер правит прямо в приложении;
+    rebuild — надпись кнопки, которая заново строит остальные файлы по правленой таблице (Tool.rebuild).
     """
 
     id: str
@@ -117,6 +120,14 @@ class ToolInfo(BaseModel):
     accent: Literal["teal", "yellow"] | None = None
     chain: str | None = None
     editable: bool = False
+    rebuild: str | None = None
+
+
+class ParamOption(BaseModel):
+    """Вариант параметра multi: value уходит в запуск, label видит пользователь."""
+
+    value: str
+    label: str
 
 
 type ParamValue = float | str
@@ -141,9 +152,9 @@ class Tool(Protocol):
 
     info: ToolInfo
 
-    def check(self, files: dict[str, ToolFile]) -> tuple[list[Issue], Params]:
-        """Проверяет входные файлы (ключи — ToolInput.key) до запуска: проблемы (пусто — всё в порядке) и
-        значения параметров, подобранные по файлам, — ими заполняется форма."""
+    def check(self, files: dict[str, ToolFile]) -> "Checked":
+        """Проверяет входные файлы (ключи — ToolInput.key) до запуска; значения и варианты параметров,
+        подобранные по файлам, заполняют форму."""
         ...
 
     def run(self, files: dict[str, ToolFile], out_dir: Path, params: Params) -> list[Path]:
@@ -155,25 +166,44 @@ class Tool(Protocol):
         """Предупреждения о параметрах запуска: показываются рядом с готовым результатом."""
         ...
 
+    def rebuild(self, table: Path, out_dir: Path, params: Params) -> "Outputs":
+        """Строит остальные файлы результата по правленой таблице table; только при ToolInfo.rebuild."""
+        ...
+
+
+@dataclass(frozen=True)
+class Checked:
+    """Итог проверки файлов: проблемы, подобранные значения (defaults) и варианты (options) параметров."""
+
+    issues: list[Issue]
+    defaults: Params
+    options: Mapping[str, list[ParamOption]]
+
 
 @dataclass
 class Prepared[T]:
     """Итог чтения и проверки файлов: проблемы и данные для run (None — файлы прочитать не удалось).
 
-    defaults — параметры запуска, подобранные по файлам: пользователь видит их в форме и может изменить."""
+    defaults — параметры запуска, подобранные по файлам: пользователь видит их в форме и может изменить.
+    options — варианты параметров multi: ToolParam.key → список."""
 
     issues: list[Issue] = field(default_factory=list)
     data: T | None = None
     defaults: Params = field(default_factory=dict)
+    options: Mapping[str, list[ParamOption]] = field(default_factory=dict)
 
 
 class Outputs(list[Path]):
     """Файлы результата вместе с предупреждениями, которые стали известны только при обработке
-    (зависят и от файлов, и от параметров запуска): показываются рядом с готовым результатом."""
+    (зависят и от файлов, и от параметров запуска): показываются рядом с готовым результатом.
+    notes — справка о результате одной фразой («Строк на листе А3: 28 из 31»)."""
 
-    def __init__(self, paths: Iterable[Path], issues: Iterable[Issue] = ()) -> None:
+    def __init__(
+        self, paths: Iterable[Path], issues: Iterable[Issue] = (), notes: Iterable[str] = ()
+    ) -> None:
         super().__init__(paths)
         self.issues = list(issues)
+        self.notes = list(notes)
 
 
 class PreparedTool[T](ABC):
@@ -197,14 +227,18 @@ class PreparedTool[T](ABC):
         """Предупреждения о параметрах запуска (Tool.param_issues); по умолчанию их нет."""
         return []
 
+    def rebuild(self, table: Path, out_dir: Path, params: Params) -> Outputs:
+        """Пересборка по правленой таблице (Tool.rebuild); без ToolInfo.rebuild сервис её не вызывает."""
+        raise NotImplementedError(f"{self.info.id}: пересборка не поддерживается")
+
     def validate(self, files: dict[str, ToolFile]) -> list[Issue]:
         """Только проблемы во входных файлах."""
         return self.prepare(files).issues
 
-    def check(self, files: dict[str, ToolFile]) -> tuple[list[Issue], Params]:
+    def check(self, files: dict[str, ToolFile]) -> Checked:
         """Проблемы и подобранные параметры (Tool.check)."""
         prepared = self.prepare(files)
-        return prepared.issues, prepared.defaults
+        return Checked(prepared.issues, prepared.defaults, prepared.options)
 
     def run(self, files: dict[str, ToolFile], out_dir: Path, params: Params) -> list[Path]:
         """Результаты (Tool.run); с ошибками во входных файлах — ValueError (сервис до этого не допускает)."""

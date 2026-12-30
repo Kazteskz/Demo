@@ -208,6 +208,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/jobs/{job_id}/rebuild": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Rebuild Job
+         * @description Строит остальные файлы результата заново по таблице с правками.
+         */
+        post: operations["rebuild_job_api_jobs__job_id__rebuild_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/jobs/{job_id}/files/{filename}/drawing": {
         parameters: {
             query?: never;
@@ -466,6 +486,8 @@ export interface components {
          *
          *     issues — проблемы входных файлов, run_issues — предупреждения последнего запуска (о параметрах).
          *     edited — готовый файл → его копия с правками пользователя (она тоже в outputs); пересчёт её сбрасывает.
+         *     stale — таблицу правили после построения остальных файлов: их нужно пересобрать (rebuild_job).
+         *     notes — справка о результате (Outputs.notes); options — варианты параметров multi, подобранные по файлам.
          */
         Job: {
             /** Id */
@@ -502,6 +524,16 @@ export interface components {
                 [key: string]: string;
             };
             /**
+             * Stale
+             * @default false
+             */
+            stale: boolean;
+            /**
+             * Notes
+             * @default []
+             */
+            notes: string[];
+            /**
              * Params
              * @default {}
              */
@@ -514,6 +546,13 @@ export interface components {
              */
             defaults: {
                 [key: string]: components["schemas"]["ParamValue"];
+            };
+            /**
+             * Options
+             * @default {}
+             */
+            options: {
+                [key: string]: components["schemas"]["ParamOption"][];
             };
         };
         /**
@@ -557,6 +596,16 @@ export interface components {
             bottom: number;
             /** Right */
             right: number;
+        };
+        /**
+         * ParamOption
+         * @description Вариант параметра multi: value уходит в запуск, label видит пользователь.
+         */
+        ParamOption: {
+            /** Value */
+            value: string;
+            /** Label */
+            label: string;
         };
         ParamValue: number | string;
         /**
@@ -688,7 +737,8 @@ export interface components {
          *     summary — одна строка для карточки (полное description — на странице инструмента); icon — её значок;
          *     chain — название цепочки: результат одного инструмента идёт на вход следующего, на странице раздела у неё
          *     своя строка с этим заголовком (None — вне цепочек). Инструменты цепочки регистрируются подряд;
-         *     editable — таблицу результата (.xlsx) инженер правит прямо в приложении.
+         *     editable — таблицу результата (.xlsx) инженер правит прямо в приложении;
+         *     rebuild — надпись кнопки, которая заново строит остальные файлы по правленой таблице (Tool.rebuild).
          */
         ToolInfo: {
             /** Id */
@@ -722,6 +772,8 @@ export interface components {
              * @default false
              */
             editable: boolean;
+            /** Rebuild */
+            rebuild?: string | null;
         };
         /**
          * ToolInput
@@ -784,7 +836,9 @@ export interface components {
          * @description Параметр запуска, который пользователь вводит в форме перед расчётом.
          *
          *     type — вид поля: число, текст, дата (значение — строка «ГГГГ-ММ-ДД») или картинка
-         *     PNG/JPG (data URL, пустая строка — не загружена), выбор одного из options;
+         *     PNG/JPG (data URL, пустая строка — не загружена), выбор одного из options, flag — галочка (1 или 0),
+         *     multi — несколько галочек: варианты зависят от файла (Prepared.options), значение — отмеченные, по строке
+         *     на каждый;
          *     multiline — текст в несколько строк; required=False — текст можно оставить пустым.
          *     default — None: значения по умолчанию нет. auto — умолчание на момент открытия формы: сегодняшняя дата
          *     или текущий год (см. with_auto_default).
@@ -806,7 +860,7 @@ export interface components {
              * @default number
              * @enum {string}
              */
-            type: "number" | "text" | "date" | "image" | "select";
+            type: "number" | "text" | "date" | "image" | "select" | "flag" | "multi";
             /**
              * Options
              * @default []
@@ -1158,6 +1212,37 @@ export interface operations {
                 "application/json": components["schemas"]["CellEdits"];
             };
         };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Job"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    rebuild_job_api_jobs__job_id__rebuild_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                job_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
         responses: {
             /** @description Successful Response */
             200: {

@@ -21,6 +21,9 @@ function doneJob(run_issues: Issue[] = []): Job {
     edited: {},
     outputs: ['1-2.xlsx'],
     defaults: {},
+    options: {},
+    notes: [],
+    stale: false,
     params: {},
   };
 }
@@ -37,6 +40,19 @@ describe('JobResult', () => {
     ]);
     expect(screen.getByText('Проверьте предупреждения')).toBeInTheDocument();
     expect(screen.getByText('Имя отличается')).toBeInTheDocument();
+  });
+
+  it('после правки таблицы предлагает пересобрать чертёж', async () => {
+    const job = { ...doneJob(), stale: true, notes: ['Строк на листе А3: 5 из 31.'] };
+    const rebuild = vi.spyOn(api, 'rebuildJob').mockResolvedValue({ ...job, stale: false });
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <JobResult job={job} editable rebuild="Пересобрать DXF" />
+      </QueryClientProvider>,
+    );
+    expect(screen.getByText('Строк на листе А3: 5 из 31.')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Пересобрать DXF' }));
+    await vi.waitFor(() => expect(rebuild).toHaveBeenCalledWith('1'));
   });
 
   it('без предупреждений таблицы нет', () => {
