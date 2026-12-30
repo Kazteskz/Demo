@@ -1,4 +1,7 @@
-"""Таблица ГКС на чертеже: линии и тексты в миллиметрах 1:1, размеры — с листа +COM/201 (ТЗ, раздел 3)."""
+"""Таблица ГКС на чертеже: линии и тексты в миллиметрах 1:1, размеры — с листа +COM/201 (ТЗ, раздел 3).
+
+Ширина столбцов — своя при той же общей (259 мм): EPLAN рисует текст шире, и в столбцы ТЗ он не помещался.
+"""
 
 from collections.abc import Sequence
 from dataclasses import dataclass
@@ -13,7 +16,8 @@ THICK, THIN = 35, 25  # толщина контура и сетки, сотые 
 TITLE = "Групповая спецификация изделий кабельной продукции"
 A3_ORIGIN = (88.0, 274.6)  # левый верхний угол таблицы на листе А3
 
-_WIDTHS = (96.0, 49.0, 48.0, 37.0, 29.0)
+_WIDTHS = (114.0, 31.0, 54.0, 29.0, 31.0)  # в ТЗ — 96, 49, 48, 37, 29
+_EPLAN_WIDTH = 1.2  # во сколько раз текст в EPLAN 2.4 шире Arial: по снимку экрана 1,14–1,2
 _ROW_HEIGHT = 7.0
 _TEXT_HEIGHT = 3.2
 _TITLE_HEIGHT = 5.0
@@ -43,8 +47,8 @@ class Text:
 
 
 def _fit(text: str, width: float) -> float:
-    """Высота текста: по ТЗ, а длинному (Arial, без запаса на шрифт EPLAN) — меньше, чтобы был в ячейке."""
-    need = text_width(text, _TEXT_HEIGHT) / RESERVE
+    """Высота текста: по ТЗ, а длинному — меньше, чтобы и шрифтом EPLAN был в ячейке."""
+    need = text_width(text, _TEXT_HEIGHT) / RESERVE * _EPLAN_WIDTH
     return _TEXT_HEIGHT if need <= width else round(_TEXT_HEIGHT * width / need, 2)
 
 

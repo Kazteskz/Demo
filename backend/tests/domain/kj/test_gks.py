@@ -258,6 +258,23 @@ def test_edited_table_is_read_back() -> None:
     assert spec.read_table([["Другое"], *table[1:]]) is None
 
 
+def test_drawing_fits_eplan_font() -> None:
+    """Ширина надписей в EPLAN 2.4 снята со снимка экрана: при буквах 3,2 мм они не выходят за столбец."""
+    widths = {
+        "ОВК-Б-нг(А) HF – 2Г – 2,7 кН ST-ST 100,0 м": 107.2,
+        "Код заказа": 26.8,
+        "Завод-изготовитель": 48.8,
+        "Длина, м": 24.4,
+        "Кол-во, шт": 25.8,
+    }
+    items = drawing.draw([SpecRow(next(iter(widths)), "", "", 100.0, 1)])
+    edges = sorted({i.start[0] for i in items if isinstance(i, drawing.Line) and i.start[0] == i.end[0]})
+    texts = {i.text: i for i in items if isinstance(i, drawing.Text)}
+    for text, width in widths.items():
+        assert texts[text].height == 3.2
+        assert texts[text].x + width < min(edge for edge in edges if edge > texts[text].x)
+
+
 def test_drawing_size_and_long_text() -> None:
     long = "Очень длинное название завода-изготовителя кабеля"
     items = drawing.draw([SpecRow("NYCY 3x1,5", "", long, 5.0)] * 30, title=True, a3_place=True)
