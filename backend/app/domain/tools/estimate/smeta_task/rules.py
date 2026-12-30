@@ -13,14 +13,18 @@ class RulesError(Exception):
 class EquipmentRule:
     """Строка проекта (regex по «наименование | тип | номер заказа») → «Марка» листа «Словарь».
 
+    Нужно, только если марка в проекте записана не так, как в Словаре: одинаковые находятся без правила.
+
     hide_mark — марка служебная («Мышь»), в «Тип, марка» не пишется. expect — что должно быть в строке
-    проекта, чтобы модель из Словаря считалась той же; нет — предупреждение.
+    проекта, чтобы изделие из Словаря считалось тем же; нет — предупреждение. given — expect проверяется,
+    только если наименование в Словаре подходит под это выражение (Словарь правят без нас).
     """
 
     match: re.Pattern[str]
     mark: str
     hide_mark: bool
     expect: re.Pattern[str] | None
+    given: re.Pattern[str] | None
 
 
 @dataclass(frozen=True)
@@ -66,6 +70,7 @@ def parse_rules(data: Mapping[str, object]) -> Rules:
                     item["mark"],
                     item.get("hide_mark", False),
                     _regex(item["expect"]) if "expect" in item else None,
+                    _regex(item["given"]) if "given" in item else None,
                 )
                 for item in raw["equipment"]
             ),

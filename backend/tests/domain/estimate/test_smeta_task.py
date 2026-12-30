@@ -100,6 +100,56 @@ def test_unknown_item_and_other_model_are_yellow() -> None:
     assert codes["smeta.model"] == ["в проекте Ноутбук Asus, в Словаре LOQ 15IRX9"]
 
 
+def _with_materials(*materials: Material) -> Dictionary:
+    """Словарь только из этих материалов."""
+    return Dictionary({}, {match_key(m.mark): m for m in materials}, {})
+
+
+def test_item_is_found_by_mark_from_project() -> None:
+    dictionary = _with_materials(
+        Material("Доп. контакт", "5ST3 010", "247-217-3500", "шт"),
+        Material("Ноутбук, Core i7", "Ноутбук Asus FX608JMI", "552-106-0800", "шт"),
+    )
+    contact = ["-F1", "Контакт", "5ST3010", "541-503-1103- 0072", "", "4", "Siemens"]
+    notebook = ["-A73", "Notebook", "Ноутбук Asus FX608JMI", "", "", "1", "NN"]
+    task, issues = build_task(parse_project([_equipment_page(contact, notebook)]), [], dictionary, RULES)
+    assert [(i.name, i.mark, i.code, i.attention) for i in task.equipment] == [
+        ("Доп. контакт", "5ST3 010", "247-217-3500", False),
+        ("Ноутбук, Core i7", "Ноутбук Asus FX608JMI", "552-106-0800", False),
+    ]
+    assert not {"smeta.unknown_item", "smeta.model"} & {i.code for i in issues}
+
+
+def test_ambiguous_mark_is_not_guessed() -> None:
+    dictionary = _with_materials(Material("Один", "AB 1", "1", "шт"), Material("Другой", "A B1", "2", "шт"))
+    page = _equipment_page(["-F1", "Прибор", "AB1", "", "", "1", "NN"], ADAPTER)
+    task, _ = build_task(parse_project([page]), [], dictionary, RULES)
+    assert (task.equipment[0].name, task.equipment[0].code) == ("Прибор", "")
+
+
+@pytest.mark.parametrize(
+    ("mark", "name", "project", "replaced"),
+    [
+        ("E530", "Удлинитель, 5 розеток", "Блок розеток с 7 гнездами", True),
+        ("E530", "Удлинитель, 5 розеток", "Блок розеток с 5 гнездами", False),
+        ("E530", "Удлинитель, 7 розеток", "Блок розеток с 7 гнездами", False),
+        ("Клавиатура", "Клавиатура Delux, Wireless", "Клавиатура проводная USB", True),
+        ("Клавиатура", "Клавиатура Delux, Wireless", "Клавиатура беспроводная", False),
+        ("Клавиатура", "Клавиатура Delux, USB", "Клавиатура проводная USB", False),
+        ("BExS120DFAC230AB1A1R", "Сирена взрывозащищенная", "Ревун IP66/67 BExS120D", True),
+        ("BExS120DFAC230AB1A1R", "Сирена взрывозащищенная", "Сирена взрывозащищённая BExS120D", False),
+    ],
+)
+def test_replaced_item_is_reported(mark: str, name: str, project: str, replaced: bool) -> None:
+    dictionary = _with_materials(Material(name, mark, "541-801-4403", "шт"))
+    page = _equipment_page(["-A1", project, "", "", "", "1", "NN"], ADAPTER)
+    task, issues = build_task(parse_project([page]), [], dictionary, RULES)
+    values = [i.value for i in issues if i.code == "smeta.model"]
+    assert values == ([f"в проекте {project}, в Словаре {name}"] if replaced else [])
+    assert task.equipment[0].attention == replaced
+    assert task.equipment[0].code == "541-801-4403"
+
+
 def test_row_without_quantity_is_reported() -> None:
     broken = ["-A9", "Прибор без количества", "Q", "Q", "", "?", "NN"]
     _, codes = _build([_equipment_page(CABINETS, ADAPTER, broken), PANELS], [])

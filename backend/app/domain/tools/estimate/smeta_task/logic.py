@@ -18,10 +18,10 @@ from app.domain.tools.estimate.smeta_task.cables import (
     select_new,
     warning,
 )
-from app.domain.tools.estimate.smeta_task.rules import Rules
+from app.domain.tools.estimate.smeta_task.rules import EquipmentRule, Rules
 from app.domain.tools.estimate.smeta_task.sheets import Project, RawItem, is_cabinet
 from app.domain.tools.kj.ks_materials import norms
-from app.domain.tools.kj.ks_materials.dictionary import Dictionary, match_key
+from app.domain.tools.kj.ks_materials.dictionary import Dictionary, Material, match_key
 from app.domain.tools.kj.ks_materials.logic import (
     SpecLine,
     check_cable_list,
@@ -70,11 +70,35 @@ def _raw_item(raw: RawItem, source: str) -> Item:
     )
 
 
+def _by_mark(raw: RawItem, dictionary: Dictionary) -> Material | None:
+    """Материал, чья «Марка» — тип или номер заказа из проекта, без учёта пробелов («5ST3010» = «5ST3 010»).
+
+    Подходит несколько — None: наугад не выбираем.
+    """
+    for text in (raw.type, raw.order):
+        key = match_key(text).replace(" ", "")
+        found = [m for mark, m in dictionary.materials.items() if key and mark.replace(" ", "") == key]
+        if len(found) == 1:
+            return found[0]
+    return None
+
+
+def _replaced(raw: RawItem, origin: str, rule: EquipmentRule, material: Material) -> str:
+    """Значение предупреждения, если правило подставило из Словаря другое изделие; пусто — то же самое."""
+    if rule.expect is None or rule.expect.search(origin):
+        return ""
+    if rule.given is None:
+        return f"в проекте {raw.type}, в Словаре {material.mark}"
+    return f"в проекте {raw.name}, в Словаре {material.name}" if rule.given.search(material.name) else ""
+
+
 def _equipment_item(
     raw: RawItem, source: str, dictionary: Dictionary, rules: Rules
 ) -> tuple[Item, list[Issue]]:
-    """Изделие проекта с наименованием и кодом из Словаря."""
+    """Изделие проекта с наименованием и кодом из Словаря: сначала по марке из проекта, затем по правилам."""
     item = _raw_item(raw, source)
+    if exact := _by_mark(raw, dictionary):
+        return replace(item, name=exact.name, mark=exact.mark, code=exact.code, attention=False), []
     rule = next((r for r in rules.equipment if r.match.search(item.origin)), None)
     material = dictionary.materials.get(match_key(rule.mark)) if rule else None
     if rule is None or material is None:
@@ -84,20 +108,20 @@ def _equipment_item(
         )
         return item, [warning("smeta.unknown_item", message, raw.name)]
     issues: list[Issue] = []
-    mismatch = rule.expect is not None and not rule.expect.search(item.origin)
-    if mismatch:
+    replaced = _replaced(raw, item.origin, rule, material)
+    if replaced:
         message = (
-            "Модель в проекте отличается от модели в Словаре. В задании наименование из Словаря: "
+            "Изделие в проекте отличается от изделия в Словаре. В задании наименование из Словаря: "
             "проверьте и исправьте."
         )
-        issues.append(warning("smeta.model", message, f"в проекте {raw.type}, в Словаре {material.mark}"))
+        issues.append(warning("smeta.model", message, replaced))
     return replace(
         item,
         name=material.name,
         mark="" if rule.hide_mark else material.mark,
         code=material.code,
-        comment="Модель в проекте другая" if mismatch else "",
-        attention=mismatch,
+        comment="Изделие в проекте другое" if replaced else "",
+        attention=bool(replaced),
     ), issues
 
 
