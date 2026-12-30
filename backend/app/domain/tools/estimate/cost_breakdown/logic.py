@@ -161,7 +161,7 @@ def _money(value: float) -> str:
 
 def _sort_key(number: str) -> tuple[tuple[int, int | str], ...]:
     """Естественный порядок номеров: «2-1-10» после «2-1-9»."""
-    return tuple((0, int(p)) if p.isdigit() else (1, p) for p in re.split(r"[-.]", number))
+    return tuple((0, int(p)) if p.isdecimal() else (1, p) for p in re.split(r"[-.]", number))
 
 
 def collect(workbooks: Iterable[Workbook]) -> tuple[Collected, list[Issue]]:
@@ -170,7 +170,8 @@ def collect(workbooks: Iterable[Workbook]) -> tuple[Collected, list[Issue]]:
     Файл без смет и расчётов ПНР — предупреждение. Локальная смета ПНР в строки не входит: ПНР берутся из
     расчёта по Форме 1ПН; если смета ПНР есть, а расчёта нет — предупреждение «ПНР не учтены». Повтор номера
     сметы с теми же суммами (общий файл оферты + отдельные файлы смет) — учитывается один раз, одно
-    предупреждение на файл с копиями; с другими суммами — ошибка. Оборудование Заказчика больше всего
+    предупреждение на файл с копиями; с другими суммами — ошибка. Так же расчёт ПНР из другого файла с теми же
+    суммами учитывается один раз, с предупреждением. Оборудование Заказчика больше всего
     оборудования сметы — ошибка. Нет ни одной сметы — ошибка.
     """
     estimates: dict[str, LocalEstimate] = {}
@@ -185,9 +186,23 @@ def collect(workbooks: Iterable[Workbook]) -> tuple[Collected, list[Issue]]:
             if is_commissioning_calc(rows):
                 found += 1
                 calc = parse_commissioning(rows, book.file, sheet)
-                issues.extend(calc.issues)
-                if not calc.issues:
-                    commissioning.append(calc)
+                if calc.issues:
+                    issues.extend(calc.issues)
+                    continue
+                same = next((c for c in commissioning if c.file != book.file and c.same_as(calc)), None)
+                if same:
+                    issues.append(
+                        _issue(
+                            Severity.WARNING,
+                            "commissioning.copy",
+                            f"Расчёт ПНР в «{book.file}» совпадает с расчётом в «{same.file}» — учтён один "
+                            "раз. Если это разные работы с одинаковой суммой, объедините расчёты в один файл "
+                            "на разных листах.",
+                            book.file,
+                        )
+                    )
+                    continue
+                commissioning.append(calc)
                 continue
             if (number := statement_number(rows)) is not None:
                 if (amount := customer_equipment(rows)) is not None:

@@ -313,3 +313,22 @@ def test_build_without_customer_equipment_and_commissioning() -> None:
 )
 def test_output_name(construction: str, name: str) -> None:
     assert logic.output_name(construction) == name
+
+
+def test_same_commissioning_in_two_files_counts_once() -> None:
+    calc = form1pn(total=41851.161, vat=5772.574)
+    estimates = Workbook("сметы.xlsx", {"1": form4("1", "Демонтаж", 60, DEMOLITION)})
+    collected, issues = logic.collect(
+        [estimates, *(Workbook(name, {"Лист1": calc}) for name in ("ССР.xlsx", "ПНР.xlsx"))]
+    )
+    assert [i.code for i in issues] == ["commissioning.copy"]
+    assert [c.file for c in collected.commissioning] == ["ССР.xlsx"]
+
+
+def test_different_commissioning_calcs_are_all_counted() -> None:
+    first, second = form1pn(total=41851.161, vat=5772.574), form1pn(total=41851.161, vat=5672.574)
+    estimates = Workbook("сметы.xlsx", {"1": form4("1", "Демонтаж", 60, DEMOLITION)})
+    collected, _ = logic.collect(
+        [estimates, Workbook("ПНР РЗА.xlsx", {"1": first}), Workbook("ПНР СС.xlsx", {"1": second})]
+    )
+    assert len(collected.commissioning) == 2

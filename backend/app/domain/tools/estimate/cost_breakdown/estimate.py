@@ -5,6 +5,7 @@
 Оборудование Заказчика берётся из ведомости: «Итого оборудование (заказчика)».
 """
 
+import math
 import re
 from collections.abc import Sequence
 from dataclasses import dataclass, field
@@ -98,9 +99,10 @@ def to_number(value: object) -> float | None:
         return float(value)
     text = normalize(value).replace(" ", "").replace(",", ".")
     try:
-        return float(text) if text else None
+        number = float(text) if text else None
     except ValueError:
         return None
+    return number if number is not None and math.isfinite(number) else None
 
 
 def texts(row: Sequence[object]) -> list[tuple[int, str]]:

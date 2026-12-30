@@ -50,6 +50,10 @@ class CommissioningCalc:
         """Сумма ПНР без НДС, с тиынами."""
         return round(self.base * (1 + self.profit_rate), 2)
 
+    def same_as(self, other: "CommissioningCalc") -> bool:
+        """Тот же расчёт: совпадают база и прибыль."""
+        return (self.base, self.profit_rate) == (other.base, other.profit_rate)
+
     @property
     def title(self) -> str:
         """Заголовок столбца раскладки по имени файла: «Сметы на ПНР РЗА» → «ПНР РЗА, тенге» (как у сметчиков
