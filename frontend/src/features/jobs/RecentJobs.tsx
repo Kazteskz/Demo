@@ -1,4 +1,4 @@
-/** Блок «Недавние задания» на главной: последние результаты этого браузера по всем разделам. */
+/** Список недавних заданий на главной: последние результаты этого браузера по всем разделам. */
 import { Button, Table } from 'antd';
 import type { ColumnsType } from 'antd/es/table';
 import dayjs from 'dayjs';
@@ -6,6 +6,7 @@ import { Link } from 'react-router';
 import { SECTIONS, toolPath } from '@/features/tools/sections';
 import { useAllTools } from '@/features/tools/useTools';
 import type { ToolInfo } from '@/shared/api/types';
+import { QueryState } from '@/shared/ui/QueryState';
 import { TableFrame } from '@/shared/ui/TableFrame';
 import { RecentDownload } from './RecentDownload';
 import { clearRecentJobs, useRecentJobs, type RecentJob } from './recentStore';
@@ -54,33 +55,42 @@ const columns: ColumnsType<Row> = [
   },
 ];
 
-/** Пока заданий нет или список инструментов не загружен — ничего; задания удалённых инструментов не показываются. */
+/** Заданий нет — подсказка, где взять инструмент; задания удалённых инструментов не показываются. */
 export function RecentJobs() {
-  const { data: tools = [] } = useAllTools();
+  const query = useAllTools();
+  const tools = query.data ?? [];
   const rows = useRecentJobs().flatMap((job): Row[] => {
     const tool = tools.find((item) => item.id === job.toolId);
     return tool ? [{ job, tool }] : [];
   });
-  if (rows.length === 0) return null;
 
   return (
-    <section>
-      <div className="mb-2 flex items-center justify-between gap-4">
-        <h2 className="m-0 text-sm font-semibold text-muted">Недавние задания</h2>
-        <Button type="text" size="small" onClick={clearRecentJobs}>
-          Очистить список
-        </Button>
-      </div>
-      <TableFrame>
-        <Table<Row>
-          size="small"
-          rowKey={({ job }) => job.id}
-          columns={columns}
-          dataSource={rows}
-          scroll={{ x: 800 }}
-          pagination={false}
-        />
-      </TableFrame>
-    </section>
+    <QueryState
+      query={{ ...query, data: query.data && rows }}
+      empty="Здесь появятся ваши последние выполненные задания. Выберите инструмент в панели слева."
+    >
+      {(shown) => (
+        <>
+          <div className="mb-3 flex items-center justify-between gap-4">
+            <p className="m-0 text-muted">
+              Последние задания, выполненные в этом браузере. Файлы хранятся на сервере две недели.
+            </p>
+            <Button type="text" size="small" onClick={clearRecentJobs}>
+              Очистить список
+            </Button>
+          </div>
+          <TableFrame>
+            <Table<Row>
+              size="small"
+              rowKey={({ job }) => job.id}
+              columns={columns}
+              dataSource={shown}
+              scroll={{ x: 800 }}
+              pagination={false}
+            />
+          </TableFrame>
+        </>
+      )}
+    </QueryState>
   );
 }

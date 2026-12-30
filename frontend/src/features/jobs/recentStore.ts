@@ -15,6 +15,8 @@ export interface RecentJob {
 
 const STORAGE_KEY = 'recentJobs';
 const LIMIT = 8;
+/** Сколько дней сервер хранит задание (KEEP_JOBS в services/cleanup.py): дальше ссылка никуда не ведёт. */
+const KEEP_DAYS = 14;
 const listeners = new Set<() => void>();
 
 const isStrings = (value: unknown) =>
@@ -33,11 +35,12 @@ function isRecentJob(value: unknown): value is RecentJob {
   );
 }
 
-/** Разбирает сохранённый список; испорченные записи пропускаются. */
+/** Разбирает сохранённый список; испорченные записи и задания, уже удалённые с сервера по сроку, пропускаются. */
 function parse(raw: string | null): RecentJob[] {
   try {
     const list: unknown = JSON.parse(raw ?? '[]');
-    return Array.isArray(list) ? list.filter(isRecentJob) : [];
+    const oldest = Date.now() - KEEP_DAYS * 24 * 60 * 60 * 1000;
+    return Array.isArray(list) ? list.filter(isRecentJob).filter((job) => job.at > oldest) : [];
   } catch {
     return [];
   }

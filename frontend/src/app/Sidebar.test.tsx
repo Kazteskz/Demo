@@ -33,7 +33,7 @@ describe('Sidebar', () => {
   });
 
   it('отмечает открытый инструмент; «Архив» закрыт', () => {
-    renderSidebar('/tools/gks');
+    renderSidebar('/kj/tools/gks');
     expect(screen.getByRole('link', { name: 'ГКС' })).toHaveAttribute('aria-current', 'page');
     expect(screen.getByRole('link', { name: 'Кабель СКС' })).toHaveClass('hidden');
     fireEvent.click(screen.getByRole('button', { name: 'Развернуть раздел «Архив»' }));
@@ -43,6 +43,14 @@ describe('Sidebar', () => {
   it('в закрытом разделе остаётся виден открытый инструмент', () => {
     renderSidebar('/archive/tools/sks-cable');
     expect(screen.getByRole('link', { name: 'Кабель СКС' })).not.toHaveClass('hidden');
+  });
+
+  it('название ведёт на главную, «КЖ» — отдельный раздел и на главной не отмечен', () => {
+    renderSidebar('/');
+    expect(screen.getByRole('link', { name: 'Приложение' })).toHaveAttribute('href', '/');
+    const section = screen.getByRole('link', { name: /КЖ$/ });
+    expect(section).toHaveAttribute('href', '/kj');
+    expect(section).toHaveClass('text-muted');
   });
 
   it('сворачивается до значков разделов и запоминает это', () => {

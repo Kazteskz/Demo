@@ -1,15 +1,21 @@
 """Хранилище заданий на диске: data/jobs/<id>/{input/<вход>/, output/, job.json}. БД для заданий не нужна."""
 
 import json
+import logging
 import re
+import shutil
 import unicodedata
 import uuid
+from datetime import datetime
 from pathlib import Path
 from typing import Any
 
 from app.core.filenames import safe_name
 
+log = logging.getLogger(__name__)
+
 _JOB_ID_RE = re.compile(r"^[0-9a-f]{32}$")
+_DELETED = ".deleted"  # окончание имени папки, которую начали удалять
 
 
 class JobStorage:
@@ -65,6 +71,32 @@ class JobStorage:
     def read_state(self, job_id: str) -> dict[str, Any]:
         """Читает состояние задания из job.json."""
         return json.loads((self._job_dir(job_id) / "job.json").read_text(encoding="utf-8"))
+
+    def remove_older_than(self, moment: datetime) -> int:
+        """Удаляет задания, последний раз изменённые раньше moment; возвращает, сколько удалено.
+
+        Возраст — по job.json (он переписывается при каждой проверке, запуске и правке), без него — по папке.
+        Сначала папка переименовывается: если файл открыт (Windows), она остаётся целой до следующего раза.
+        Недоудалённое в прошлый раз удаляется, посторонние папки не трогаются.
+        """
+        if not self.root.is_dir():
+            return 0
+        removed = 0
+        for folder in list(self.root.iterdir()):
+            try:
+                if _JOB_ID_RE.match(folder.name):
+                    state = folder / "job.json"
+                    changed = (state if state.is_file() else folder).stat().st_mtime
+                    if changed >= moment.timestamp():
+                        continue
+                    folder = folder.rename(folder.with_name(folder.name + _DELETED))
+                    removed += 1
+                elif not _JOB_ID_RE.match(folder.name.removesuffix(_DELETED)):
+                    continue
+                shutil.rmtree(folder)
+            except OSError as exc:
+                log.warning("Старое задание %s пока не удалено: %s", folder.name, exc)
+        return removed
 
     def _job_dir(self, job_id: str) -> Path:
         """Папка задания; некорректный id — ValueError (защита от путей вида ../..)."""

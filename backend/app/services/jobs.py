@@ -213,7 +213,7 @@ def get_job(job_id: str) -> Job:
     """Задание по id или NotFoundError (в т.ч. для заданий старого формата)."""
     storage = _storage()
     if not storage.exists(job_id):
-        raise NotFoundError("Задание не найдено. Загрузите файл заново.")
+        raise NotFoundError("Задание не найдено: задания хранятся две недели. Загрузите файл заново.")
     try:
         return Job.model_validate(storage.read_state(job_id))
     except ValidationError:
@@ -327,7 +327,7 @@ def run_job(job_id: str, params: dict[str, ParamValue] | None = None) -> Job:
     tool = get_tool(job.tool_id)
     resolved = _resolve_params(tool.info.params, params or {}, job.defaults, job.options)
     if job.status is JobStatus.DONE and resolved == job.params:
-        return job
+        return _save(_storage(), job)  # заданием пользуются: срок хранения отсчитывается заново
     if job.status not in (JobStatus.READY, JobStatus.DONE):
         raise AppError("Запуск невозможен: сначала исправьте ошибки в файле и загрузите его заново.")
 

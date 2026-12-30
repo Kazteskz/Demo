@@ -20,7 +20,7 @@ interface Section {
 /** Порядок записей — порядок в навигации. */
 export const SECTIONS: Record<ToolSection, Section> = {
   kj: {
-    path: '/',
+    path: '/kj',
     label: 'КЖ',
     icon: NodeIndexOutlined,
     title: 'Кабельные журналы',
@@ -61,12 +61,12 @@ export const SECTIONS: Record<ToolSection, Section> = {
 
 export const SECTION_IDS = Object.keys(SECTIONS) as ToolSection[];
 
-/** Раздел страницы по её адресу; всё, что не под другими разделами, — «КЖ». */
-export function sectionOf(pathname: string): ToolSection {
-  return SECTION_IDS.find((id) => id !== 'kj' && pathname.startsWith(SECTIONS[id].path)) ?? 'kj';
+/** Раздел страницы по её адресу; главная и неизвестный адрес — вне разделов (undefined). */
+export function sectionOf(pathname: string): ToolSection | undefined {
+  return SECTION_IDS.find((id) => `${pathname}/`.startsWith(`${SECTIONS[id].path}/`));
 }
 
-/** Адрес страницы инструмента: под адресом своего раздела, чтобы в навигации был отмечен этот раздел; «КЖ» — под корнем. */
+/** Адрес страницы инструмента: под адресом своего раздела, чтобы в навигации был отмечен этот раздел. */
 export function toolPath(tool: Pick<ToolInfo, 'id' | 'section'>): string {
-  return `${SECTIONS[tool.section].path.replace(/\/$/, '')}/tools/${tool.id}`;
+  return `${SECTIONS[tool.section].path}/tools/${tool.id}`;
 }

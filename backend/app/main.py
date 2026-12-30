@@ -10,6 +10,7 @@ from fastapi.responses import FileResponse, JSONResponse
 from app.api import agsk3, jobs, meta, tools
 from app.core.config import get_settings
 from app.core.errors import AppError, NotFoundError
+from app.services.cleanup import cleanup_lifespan
 from app.tools.catalog import register_all
 
 # Типы файлов фронтенда — явно: в Windows они берутся из реестра, где у .js бывает text/plain, и тогда браузер
@@ -28,7 +29,7 @@ def create_app() -> FastAPI:
     register_all()
     for suffix, media_type in _FRONTEND_TYPES.items():
         mimetypes.add_type(media_type, suffix)
-    app = FastAPI(title=settings.app_name)
+    app = FastAPI(title=settings.app_name, lifespan=cleanup_lifespan)
     app.include_router(meta.router)
     app.include_router(tools.router)
     app.include_router(jobs.router)

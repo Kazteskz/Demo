@@ -3,7 +3,7 @@ import { Button } from 'antd';
 import { useNavigate } from 'react-router';
 import { PageBar } from '@/shared/ui/PageBar';
 
-/** Сообщение и кнопка возврата к списку инструментов. */
+/** Сообщение и кнопка возврата на главную. */
 export function NotFoundPage() {
   const navigate = useNavigate();
 
@@ -13,7 +13,7 @@ export function NotFoundPage() {
       <div className="flex flex-col items-start gap-4 p-5">
         <p className="m-0 text-muted">Такого адреса в приложении нет: проверьте ссылку.</p>
         <Button type="primary" onClick={() => void navigate('/')}>
-          К списку инструментов
+          На главную
         </Button>
       </div>
     </>

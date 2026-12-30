@@ -39,8 +39,8 @@ describe('RecentJobs', () => {
 
     const links = screen.getAllByRole('link', { name: 'ГКС' });
     expect(links.map((link) => link.getAttribute('href'))).toEqual([
-      '/tools/gks?job=a',
-      '/tools/gks?job=b',
+      '/kj/tools/gks?job=a',
+      '/kj/tools/gks?job=b',
     ]);
     expect(screen.getByRole('link', { name: 'Скачать «new.xlsx»' })).toHaveAttribute(
       'href',
@@ -55,12 +55,27 @@ describe('RecentJobs', () => {
     renderRecent();
     expect(screen.getAllByRole('link', { name: 'ГКС' })).toHaveLength(8);
     fireEvent.click(screen.getByRole('button', { name: 'Очистить список' }));
-    expect(screen.queryByText('Недавние задания')).not.toBeInTheDocument();
+    expect(screen.getByText(/Здесь появятся/)).toBeInTheDocument();
+  });
+
+  it('задания старше двух недель не показываются', () => {
+    const day = 24 * 60 * 60 * 1000;
+    const entry = (id: string, days: number) => ({
+      id,
+      toolId: tool.id,
+      files: [`${id}.pdf`],
+      outputs: ['out.xlsx'],
+      at: Date.now() - days * day,
+    });
+    localStorage.setItem('recentJobs', JSON.stringify([entry('new', 13), entry('old', 15)]));
+    renderRecent();
+    expect(screen.getByText('new.pdf')).toBeInTheDocument();
+    expect(screen.queryByText('old.pdf')).not.toBeInTheDocument();
   });
 
   it.each(['не json', '{}', '[null, {"id": 1}]'])('испорченная запись %s не мешает', (raw) => {
     localStorage.setItem('recentJobs', raw);
     renderRecent();
-    expect(screen.queryByText('Недавние задания')).not.toBeInTheDocument();
+    expect(screen.getByText(/Здесь появятся/)).toBeInTheDocument();
   });
 });
